@@ -1,4 +1,4 @@
-// Arcane World V0.10.1 — primeira etapa modular
+// Arcane World V0.13 — iluminação cinematográfica
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -12,12 +12,12 @@ scene.fog = new THREE.Fog(0x46585b, 24, 78);
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.shadowMap.enabled = true;
-renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.15;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.08;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.0005;scene.add(sun,sun.target);
+const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun,sun.target);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});
 // Locally generated, seamless painterly surface texture.
 const texCanvas=document.createElement('canvas');texCanvas.width=texCanvas.height=512;
@@ -26,7 +26,7 @@ const tr=rng(4451);for(let i=0;i<42000;i++){const x=tr()*512,y=tr()*512,v=130+Ma
 // Fine mineral grains and irregular organic patches, baked once.
 for(let i=0;i<6500;i++){const x=tr()*512,y=tr()*512,rad=.5+tr()*2.8;tc.fillStyle=tr()<.5?'rgba(65,59,48,.18)':'rgba(248,240,218,.19)';tc.beginPath();tc.ellipse(x,y,rad,rad*.45,tr()*Math.PI,0,Math.PI*2);tc.fill();}
 const groundTex=new THREE.CanvasTexture(texCanvas);groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping;groundTex.repeat.set(16,16);groundTex.colorSpace=THREE.SRGBColorSpace;groundTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-const grass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:groundTex});
+const grass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:groundTex,bumpMap:groundTex,bumpScale:.10});
 function river(z){return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061);}
 function road(x){return -12+9*Math.sin(x*.035);}
 // Sites occupy the interior of a chunk, with a clear buffer around the river.
@@ -48,12 +48,14 @@ const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.Icos
 groundGeo.rotateX(-Math.PI/2);
 function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 // Procedural organic surfaces: shared geometry and textures.
-function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=128;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,128,128);for(let i=0;i<2200;i++){const x=r()*128,y=r()*128,v=Math.floor(60+r()*170);t.fillStyle=`rgba(${v},${v},${v},${.08+r()*.25})`;t.fillRect(x,y,kind==='bark'?1+r()*2:2+r()*5,kind==='bark'?8+r()*35:1+r()*4);}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;}
+function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,512,512);for(let i=0;i<18000;i++){const x=r()*512,y=r()*512,v=Math.floor(35+r()*200);t.fillStyle=`rgba(${v},${v},${v},${.05+r()*.23})`;t.fillRect(x,y,kind==='bark'?1+r()*5:2+r()*10,kind==='bark'?12+r()*80:1+r()*8);}if(kind==='bark'){for(let i=0;i<110;i++){let x=r()*512;t.strokeStyle='rgba(35,24,16,.32)';t.lineWidth=1+r()*3;t.beginPath();t.moveTo(x,0);for(let y=0;y<=512;y+=16)t.lineTo(x+Math.sin(y*.045+i)*5,y);t.stroke();}}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;}
+function masonry(){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(718);t.fillStyle='#514b43';t.fillRect(0,0,512,512);for(let j=0;j<8;j++)for(let i=-1;i<5;i++){const x=i*128+(j%2)*64,y=j*64,v=110+Math.floor(r()*65);t.fillStyle=`rgb(${v},${v-5},${v-12})`;t.fillRect(x+3,y+3,122,58);t.fillStyle='rgba(255,255,255,.16)';t.fillRect(x+4,y+4,120,3);t.fillStyle='rgba(0,0,0,.22)';t.fillRect(x+4,y+57,120,4);}for(let i=0;i<14000;i++){const x=r()*512,y=r()*512;t.fillStyle=r()<.5?'rgba(30,25,20,.14)':'rgba(220,215,190,.13)';t.fillRect(x,y,1+r()*5,1+r()*4);}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;}
+
 bark.map=surface(19,'#b0a59a','bark');stone.map=surface(24,'#b9b9b9','rock');bark.bumpMap=bark.map;bark.bumpScale=.075;stone.bumpMap=stone.map;stone.bumpScale=.045;
 
 function organic(g,seed,amount){const a=g.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);const k=1+amount*(Math.sin(x*7+y*4+seed)*Math.cos(z*5-y*3)+.4*Math.sin(z*13+x*8));a.setXYZ(i,x*k,y*k,z*k);}g.computeVertexNormals();return g;}
-const canopy=organic(new THREE.IcosahedronGeometry(1.65,2),3,.10), crag=organic(new THREE.IcosahedronGeometry(1,1),7,.25);
-for(const m of leaves){m.map=surface(98,'#a8b29a','rock');}
+const canopy=organic(new THREE.IcosahedronGeometry(1.65,2),3,.10), crag=organic(new THREE.IcosahedronGeometry(1,2),7,.25);
+for(const m of leaves){m.map=surface(98,'#a8b29a','rock');m.bumpMap=m.map;m.bumpScale=.045;}
 const moss=mat(0x4d6240), twig=mat(0x4b4036);
 const fernGeo=new THREE.BufferGeometry(),fv=[];for(let j=0;j<7;j++){const a=j*2.399;for(let k=1;k<8;k++){const u=k/8,d=u*.85,y=Math.sin(u*2.4)*.48,w=.19*Math.sin(u*Math.PI);for(const sign of [-1,1]){const X=Math.cos(a),Z=Math.sin(a);fv.push(X*d,y,Z*d,X*(d+.12)-Z*w*sign,y+.035,Z*(d+.12)+X*w*sign,X*(d+.15),y+.02,Z*(d+.15));}}}fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({color:0x496344,side:THREE.DoubleSide,roughness:1});
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
@@ -61,13 +63,13 @@ const waterMat=new THREE.ShaderMaterial({uniforms:{time:{value:0}, daylight:{val
 void main(){float center=19.+12.*sin(wp.z*.025)+5.*sin(wp.z*.061);float d=abs(wp.x-center);float t=time*.65;float a=sin(wp.x*2.4+wp.z*.7+t+sin(wp.z*.8-t)*1.3);float b=sin(wp.x*4.7-wp.z*1.1+t*.8+sin(wp.z*1.6)*.8);float wave=pow(max(0.,a*.65+b*.35),5.);float bank=smoothstep(2.4,3.7,d);vec3 c=mix(vec3(.018,.065,.085),vec3(.085,.18,.15),bank);c+=vec3(.12,.17,.17)*wave;
 float ripple=sin(wp.z*8.0+wp.x*3.0-t*2.0+sin(wp.x*5.0+t));
 float glint=pow(max(0.,ripple),12.)*pow(max(0.,a),3.);
-c+=vec3(.09,.13,.15)*glint*daylight;float foam=smoothstep(3.35,3.65,d+sin(wp.z*2.8+t)*.12)*(.35+.65*pow(.5+.5*sin(wp.z*1.7-t),3.));c=mix(c,vec3(.38,.51,.48),foam*.65);gl_FragColor=vec4(c*mix(.32,1.,daylight),1.);
+vec3 viewDir=normalize(cameraPosition-wp);vec3 normal=normalize(vec3(.12*cos(wp.x*2.4+wp.z*.7+t),1.,.09*cos(wp.z*4.7-t)));float fresnel=pow(1.-clamp(dot(viewDir,normal),0.,1.),4.);c=mix(c,vec3(.28,.39,.43)*mix(.25,1.,daylight),fresnel*.65);c+=vec3(.09,.13,.15)*glint*daylight;float foam=smoothstep(3.35,3.65,d+sin(wp.z*2.8+t)*.12)*(.35+.65*pow(.5+.5*sin(wp.z*1.7-t),3.));c=mix(c,vec3(.38,.51,.48),foam*.65);gl_FragColor=vec4(c*mix(.32,1.,daylight),1.);
 #include <colorspace_fragment>
 }`});
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
-const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=stone.map;
-const tuftGeo=new THREE.BufferGeometry();const tv=[];for(let i=0;i<5;i++){const a=i*2.4,x=Math.cos(a)*.12,z=Math.sin(a)*.12;tv.push(x-.045,0,z,x+.045,0,z,x*2,.38+(i%3)*.09,z*2);}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
+const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
+const tuftGeo=new THREE.BufferGeometry();const tv=[];for(let i=0;i<7;i++){const a=i*2.4,x=Math.cos(a)*.12,z=Math.sin(a)*.12,hh=.38+(i%3)*.09,wx=Math.cos(a+1.57)*.035,wz=Math.sin(a+1.57)*.035;tv.push(x-wx,0,z-wz,x+wx,0,z+wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x-wx,0,z-wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*2.4,hh,z*2.4);}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
 const identity=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),branchGeo=new THREE.CylinderGeometry(.52,1,1,7),capGeo=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),mushStem=mat(0x9b8c77),mushCap=mat(0x75463b),glowMush=new THREE.MeshStandardMaterial({color:0x5b9d98,emissive:0x247e78,emissiveIntensity:.65});
 const chunks=new Map(), SIZE=64, LIMIT=5000;
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
@@ -146,7 +148,8 @@ function free(x,z){if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;for(cons
 const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),down=new THREE.Vector3(1,0,1).normalize();let phase=0,lastMap=0;const dustGeo=new THREE.BufferGeometry(),dustPositions=new Float32Array(180*3),dustR=rng(873);for(let i=0;i<180;i++){dustPositions[i*3]=(dustR()-.5)*48;dustPositions[i*3+1]=dustR()*9;dustPositions[i*3+2]=(dustR()-.5)*48;}dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc8d6c2,size:.065,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);updateChunks();
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(new THREE.Vector3(-25,40,15));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.12.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+const sunOffset=new THREE.Vector3();
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.19';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
