@@ -1,19 +1,38 @@
+// Arcane World V0.25.1 — procedural humanoid
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots) {
-const player=new THREE.Group();scene.add(player);
-const legs=[],arms=[];const leather=mat(0x30282b),trim=mat(0xa98b50),hood=mat(0x302b48),robe=mat(0x423653);robe.map=surface(77,'#bcb5b5','cloth');
-mesh(new THREE.CylinderGeometry(.29,.43,.83,12),robe,player,0,1.19,0);
-mesh(new THREE.CylinderGeometry(.38,.53,.65,12),robe,player,0,.73,0);
-mesh(new THREE.CylinderGeometry(.41,.41,.105,12),leather,player,0,1.03,0);
-mesh(new THREE.BoxGeometry(.18,.15,.09),trim,player,0,1.03,.42);
-mesh(new THREE.SphereGeometry(.29,16,12),hood,player,0,1.84,-.035).scale.set(1.13,1.23,1.05);
-mesh(new THREE.SphereGeometry(.205,12,10),skin,player,0,1.81,.17).scale.set(.82,1.13,.65);
-mesh(new THREE.ConeGeometry(.34,.43,12),hood,player,0,2.12,-.07).rotation.x=-.25;
-const cape=mesh(new THREE.CylinderGeometry(.31,.57,1.22,12,1,true,Math.PI/2,Math.PI),new THREE.MeshStandardMaterial({color:0x292638,side:THREE.DoubleSide,roughness:1}),player,0,.99,0);cape.rotation.y=Math.PI/2;
-for(const side of [-1,1]){const leg=new THREE.Group();leg.position.set(side*.2,.65,0);player.add(leg);legs.push(leg);mesh(new THREE.CylinderGeometry(.115,.1,.48,8),leather,leg,0,-.22,0);mesh(new THREE.BoxGeometry(.23,.19,.36),boots,leg,0,-.53,.075);const arm=new THREE.Group();arm.position.set(side*.4,1.45,0);player.add(arm);arms.push(arm);mesh(new THREE.SphereGeometry(.23,12,8),trim,arm,0,0,0).scale.set(1.15,.65,1);mesh(new THREE.CylinderGeometry(.12,.095,.46,10),robe,arm,side*.055,-.26,0);mesh(new THREE.CylinderGeometry(.12,.11,.16,10),leather,arm,side*.055,-.48,0);mesh(new THREE.SphereGeometry(.095,10,8),skin,arm,side*.055,-.59,0);mesh(new THREE.SphereGeometry(.026,8,6),boots,player,side*.075,1.85,.285);}
-const silver=mat(0x777d85);
-for(const side of [-1,1]){mesh(new THREE.BoxGeometry(.045,.48,.045),trim,player,side*.15,1.36,.30).rotation.z=side*.18;mesh(new THREE.SphereGeometry(.034,8,6),skin,player,side*.045,1.77,.29);mesh(new THREE.BoxGeometry(.15,.07,.07),silver,arms[side===-1?0:1],side*.055,-.43,.075);}
-mesh(new THREE.BoxGeometry(.07,.12,.08),skin,player,0,1.80,.30);
-mesh(new THREE.OctahedronGeometry(.095),trim,player,0,1.46,.33);
-player.scale.setScalar(1.15);
-return {player,legs,arms,cape};
+  const player=new THREE.Group(); scene.add(player);
+  const legs=[],arms=[];
+  const cloth=mat(0x423653), leather=mat(0x30282b), trim=mat(0xa98b50), hood=mat(0x302b48);
+  cloth.map=surface(77,'#bcb5b5','cloth');
+  const ell=(p,m,x,y,z,a,b,c)=>{const o=mesh(new THREE.SphereGeometry(1,16,12),m,p,x,y,z);o.scale.set(a,b,c);return o;};
+  // Smooth elliptical cross sections, from bottom to top.
+  function form(p,m,rings){const v=[],idx=[],n=16;for(const [y,rx,rz,z] of rings){for(let i=0;i<n;i++){const a=i*2*Math.PI/n;v.push(rx*Math.cos(a),y,z+rz*Math.sin(a));}}for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n,c=a+n,d=b+n;idx.push(a,c,b,b,c,d);}for(let i=1;i<n-1;i++){idx.push(0,i,i+1);const a=(rings.length-1)*n;idx.push(a,a+i+1,a+i);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();return mesh(g,m,p,0,0,0);}
+  form(player,leather,[[.88,.17,.12,0],[.96,.24,.16,0],[1.08,.23,.15,0],[1.13,.20,.14,0]]);
+  form(player,cloth,[[1.04,.20,.14,0],[1.16,.19,.13,0],[1.30,.23,.16,0],[1.45,.29,.18,0],[1.57,.30,.15,0],[1.65,.13,.11,0]]);
+  form(player,leather,[[1.08,.215,.155,0],[1.16,.21,.15,0]]);
+  mesh(new THREE.BoxGeometry(.11,.085,.035),trim,player,0,1.12,.16);
+  ell(player,skin,0,1.68,0,.09,.13,.09);
+  ell(player,hood,0,1.85,-.025,.155,.225,.15);
+  ell(player,skin,0,1.84,.067,.115,.164,.10);
+  for(const s of [-1,1]){ell(player,boots,s*.046,1.87,.154,.015,.009,.009);}
+  ell(player,skin,0,1.83,.164,.021,.037,.027);
+  const cape=mesh(new THREE.PlaneGeometry(.57,.95,8,12),new THREE.MeshStandardMaterial({color:0x292638,side:THREE.DoubleSide,roughness:1}),player,0,1.12,-.19);
+  // Cape follows the existing animation contract; curved back surface.
+  const cp=cape.geometry.attributes.position;for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i);cp.setXYZ(i,x*(1.0-y*.45),y,-.045-.08*(1-Math.abs(x)/.285));}cape.geometry.computeVertexNormals();
+  for(const s of [-1,1]){
+    const leg=new THREE.Group();leg.position.set(s*.125,.99,0);player.add(leg);legs.push(leg);
+    form(leg,cloth,[[-.49,.087,.085,0],[-.39,.105,.10,0],[-.19,.13,.125,0],[-.03,.13,.12,0]]);
+    ell(leg,leather,0,-.48,.012,.087,.095,.088);
+    form(leg,leather,[[-.89,.065,.075,0],[-.72,.082,.085,-.012],[-.58,.095,.09,-.01],[-.48,.082,.08,0]]);
+    ell(leg,boots,0,-.91,.065,.09,.08,.17);
+    const arm=new THREE.Group();arm.position.set(s*.29,1.53,0);player.add(arm);arms.push(arm);
+    ell(arm,cloth,s*.035,-.045,0,.115,.13,.115);
+    form(arm,cloth,[[-.32,.073,.073,0],[-.22,.09,.085,0],[-.08,.10,.10,0],[0,.09,.09,0]]);
+    ell(arm,leather,0,-.32,0,.075,.08,.075);
+    form(arm,leather,[[-.56,.052,.053,0],[-.44,.078,.073,0],[-.33,.073,.07,0]]);
+    ell(arm,skin,0,-.61,.012,.055,.09,.045);
+    ell(arm,skin,-s*.045,-.58,.035,.025,.05,.025);
+  }
+  player.scale.setScalar(1.15);
+  return {player,legs,arms,cape};
 }
