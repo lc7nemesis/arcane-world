@@ -1,4 +1,4 @@
-// Arcane World V0.23.1 — vegetacao rasteira e caminhos
+// Arcane World V0.23.3 — correcao hidrográfica
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -97,13 +97,16 @@ const litterGeo=new THREE.BufferGeometry();litterGeo.setAttribute('position',new
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 // V0.21: shared world-space river shader, independent of camera mode.
 const waterMat=new THREE.ShaderMaterial({
- uniforms:{time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
+ uniforms:{terrainClip:{value:-10},time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
  transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`attribute float bedDepth; varying vec3 wp; varying float depth; varying float viewDepth;
  void main(){wp=(modelMatrix*vec4(position,1.)).xyz;depth=bedDepth;vec4 mv=viewMatrix*vec4(wp,1.);viewDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
  fragmentShader:`varying vec3 wp; varying float depth; varying float viewDepth;
- uniform float time,daylight,fogStart,fogEnd;uniform vec3 skyColor,sunDirection,sunTint;
+ uniform float time,daylight,fogStart,fogEnd,terrainClip;uniform vec3 skyColor,sunDirection,sunTint;
  void main(){
+ float arcMask=1.0-smoothstep(terrainClip-3.0,terrainClip+3.0,viewDepth);
+ float arcNoise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
+ if(arcMask>arcNoise) discard;
  float t=time;vec2 p=wp.xz;
  float a=dot(p,vec2(1.5,2.3))-t*1.6;
  float b=dot(p,vec2(-3.7,1.1))-t*2.1;
@@ -161,12 +164,23 @@ grass.onBeforeCompile=function(shader){
 };
 grass.customProgramCacheKey=()=> 'arcane-terrain-foreground-v075';
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const inSite=(x,z)=>site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27;r();
-// Water ribbon uses world coordinates, so adjoining chunks align.
-const verts=[],idx=[],depths=[];const across=12;
-for(let j=0;j<=64;j++){const z=cz*64+j,center=river(z)-cx*64;const l=Math.max(0,Math.min(64,center-5.8)),rr=Math.max(0,Math.min(64,center+5.8));
- for(let i=0;i<=across;i++){const x=l+(rr-l)*i/across;verts.push(x,-.85,j);depths.push(Math.max(0,-.85-height(cx*64+x,z)));}
- if(j<64)for(let i=0;i<across;i++){const k=j*(across+1)+i;idx.push(k,k+across+1,k+1,k+1,k+across+1,k+across+2);}}
-const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;
+// V0.23.3: intersect the actual terrain triangles with the water level.
+// The shoreline follows the rendered ground, not a fixed-width floating ribbon.
+const verts=[],depths=[],idx=[],level=-.85;
+const groundPos=floor.geometry.attributes.position,groundIdx=floor.geometry.index;
+function clipWater(poly,field){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=field(a),db=field(b);if(da>=0)out.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);out.push(a.map((v,k)=>v+(b[k]-v)*t));}}return out;}
+if(cx*64<=42&&(cx+1)*64>=-4){
+ for(let i=0;i<groundIdx.count;i+=3){let poly=[];
+  for(let k=0;k<3;k++){const n=groundIdx.getX(i+k),x=groundPos.getX(n)+32,z=groundPos.getZ(n)+32,y=groundPos.getY(n);poly.push([x,y,z,x+cx*64-river(z+cz*64)]);}
+  if(poly.every(v=>v[3]>5.8)||poly.every(v=>v[3]<-5.8)||poly.every(v=>v[1]>=level))continue;
+  poly=clipWater(poly,v=>5.8-v[3]);if(poly.length<3)continue;
+  poly=clipWater(poly,v=>5.8+v[3]);if(poly.length<3)continue;
+  poly=clipWater(poly,v=>level-v[1]);if(poly.length<3)continue;
+  const base=verts.length/3;for(const v of poly){verts.push(v[0],level,v[2]);depths.push(Math.max(0,level-v[1]));}
+  for(let k=1;k<poly.length-1;k++)idx.push(base,base+k,base+k+1);
+ }
+}
+if(idx.length){const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;}
 // Instanced vegetation keeps draw calls low on mobile.
 const deco=new THREE.InstancedMesh(bushGeo,bushMat,100),flowers=new THREE.InstancedMesh(bushGeo,flowerMat,35);const dummy=new THREE.Object3D();let nb=0,nf=0;
 for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3)continue;const flower=i%4===0;const obj=flower?flowers:deco;if(flower?nf>=35:nb>=100)continue;dummy.position.set(x,height(wx,wz)+.12,z);dummy.scale.set(flower?.17:.45,flower?.24:.35,flower?.17:.45);dummy.rotation.y=r()*6.28;dummy.updateMatrix();obj.setMatrixAt(flower?nf++:nb++,dummy.matrix);}
@@ -246,7 +260,7 @@ const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.23.2';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.23.3';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
