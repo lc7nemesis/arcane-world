@@ -1,4 +1,4 @@
-// Arcane World V0.7.4
+// Arcane World V0.7.6
 const loading = document.querySelector('#loading-screen');
 async function start() {
 const THREE = await import('three');
@@ -67,31 +67,19 @@ const tuftGeo=new THREE.BufferGeometry();const tv=[];for(let i=0;i<5;i++){const 
 const identity=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),branchGeo=new THREE.CylinderGeometry(.52,1,1,7),capGeo=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),mushStem=mat(0x9b8c77),mushCap=mat(0x75463b),glowMush=new THREE.MeshStandardMaterial({color:0x5b9d98,emissive:0x247e78,emissiveIntensity:.65});
 const chunks=new Map(), SIZE=64, LIMIT=5000;
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
-// Fixed orthographic camera: screen-space selective occlusion, no camera rotation.
-// The mask only affects world fragments in front of the player, not physics.
-const occlusionDepth={value:100};
-const occlusionMaterials=new WeakSet();
-function enableOcclusion(material){
- if(!material || !material.isMeshStandardMaterial || occlusionMaterials.has(material))return;
- occlusionMaterials.add(material);
- const previous=material.onBeforeCompile;
- material.onBeforeCompile=function(shader,renderer){
-  previous.call(this,shader,renderer);
-  shader.uniforms.arcPlayerDepth=occlusionDepth;
-  shader.fragmentShader='uniform float arcPlayerDepth;\n'+shader.fragmentShader;
-  shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-   // vViewPosition is negative view-space position in MeshStandardMaterial.
-   vec2 arcScreen=-vViewPosition.xy-vec2(0.0,0.85);
-   float arcRadius=length(arcScreen/vec2(1.0,1.25));
-   float arcMask=(1.0-smoothstep(2.2,5.5,arcRadius))*smoothstep(1.5,3.0,arcPlayerDepth-vViewPosition.z);
-   // Ordered screen-space dithering keeps opaque depth sorting intact.
-   float arcNoise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
-   if(arcMask>arcNoise) discard;
-  `);
- };
- material.customProgramCacheKey=()=> 'arcane-fixed-occlusion-v073';
- material.needsUpdate=true;
-}
+// Terrain-only foreground clipping for the distant orthographic camera.
+// The virtual foreground plane is independent of the player's screen position.
+const terrainClipDepth={value:80};
+grass.onBeforeCompile=function(shader){
+ shader.uniforms.arcTerrainClipDepth=terrainClipDepth;
+ shader.fragmentShader='uniform float arcTerrainClipDepth;\n'+shader.fragmentShader;
+ shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+  float arcMask=1.0-smoothstep(arcTerrainClipDepth-3.0,arcTerrainClipDepth+3.0,vViewPosition.z);
+  float arcNoise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
+  if(arcMask>arcNoise) discard;
+ `);
+};
+grass.customProgramCacheKey=()=> 'arcane-terrain-foreground-v075';
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];r();
 // Water ribbon uses world coordinates, so adjoining chunks align.
 const verts=[],idx=[];for(let j=0;j<=64;j++){const z=cz*64+j, center=river(z)-cx*64;const l=Math.max(0,Math.min(64,center-3.7)), rr=Math.max(0,Math.min(64,center+3.7));verts.push(l,-.85,j,rr,-.85,j);if(j<64){const k=j*2;idx.push(k,k+2,k+1,k+1,k+2,k+3);}}
@@ -120,7 +108,7 @@ if(cz===0&&cx===0){const z=3,x=river(z),y=.35;for(let j=-5;j<=5;j++){const o=mes
 if(cz===0&&cx===0){const z=3,x=river(z);for(const side of [-1,1]){for(let j=-5;j<=5;j++){const xx=x+j*.85;mesh(blockGeo,stone,group,xx,.87,z+side*1.6).scale.set(.83,.16,.39);if(j%2===0){mesh(blockGeo,ruinMat,group,xx,.72,z+side*1.6).scale.set(.32,.72,.38);}}for(let j=-4;j<=4;j++){const a=Math.PI*j/10;const o=mesh(blockGeo,ruinMat,group,x+Math.sin(a)*3.8,-1.55+Math.cos(a)*1.55,z+side*1.35);o.scale.set(1.1,.48,.48);o.rotation.z=-a;}}for(const side of [-1,1]){mesh(blockGeo,stone,group,x+side*4.1,-.75,z).scale.set(.85,2,3.3);}}
 // Remote ancient standing stones, batched by chunk and kept off paths.
 const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(ar()<.18){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(Math.abs(wx-river(wz))>12&&Math.abs(wz-road(wx))>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
-group.traverse(o=>{if(o.isMesh){for(const m of (Array.isArray(o.material)?o.material:[o.material]))enableOcclusion(m);}});
+
 return {group,obstacles};}
 let lastChunk='';function updateChunks(){const cx=Math.floor(player.position.x/SIZE),cz=Math.floor(player.position.z/SIZE),key=cx+','+cz;if(key===lastChunk)return;lastChunk=key;const keep=new Set();for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){const k=x+','+z;keep.add(k);if(!chunks.has(k))chunks.set(k,makeChunk(x,z));}for(const [k,c] of chunks)if(!keep.has(k)){scene.remove(c.group);c.group.children[0].geometry.dispose();for(const o of c.group.children){if(o.userData.ownedGeometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}chunks.delete(k);}}
 const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();joy.set(0,0);knob.style.transform='translate(-50%, -50%)';pid=null;});
@@ -132,8 +120,8 @@ const map=document.querySelector('#minimap-canvas');map.width=160;map.height=160
 let timer;function notify(t){const el=document.querySelector('#notification');el.textContent=t;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',2500);}document.querySelectorAll('.ability').forEach(b=>b.addEventListener('click',()=>notify('Poderes disponíveis em uma próxima versão.')));
 function free(x,z){if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;for(const c of chunks.values())for(const [ox,oz,r] of c.obstacles)if(Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
 const clock=new THREE.Clock();const offset=new THREE.Vector3(23,19,23).multiplyScalar(3),right=new THREE.Vector3(1,0,-1).normalize(),down=new THREE.Vector3(1,0,1).normalize();let phase=0,lastMap=0;const dustGeo=new THREE.BufferGeometry(),dustPositions=new Float32Array(180*3),dustR=rng(873);for(let i=0;i<180;i++){dustPositions[i*3]=(dustR()-.5)*48;dustPositions[i*3+1]=dustR()*9;dustPositions[i*3+2]=(dustR()-.5)*48;}dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc8d6c2,size:.065,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);updateChunks();
-// Contextual camera: zoom only, preserving movement axes and occlusion depth.
-const cameraModes={explore:1,social:1.45,duel:1.25,battle:.85,legend:1.6};
+// Contextual camera: zoom only, preserving movement axes and terrain foreground clipping.
+const cameraModes={explore:1,social:2.0,duel:1.65,battle:.85,legend:2.3};
 let cameraMode='explore',dynamicCamera=true;
 function setCameraMode(mode){if(Object.prototype.hasOwnProperty.call(cameraModes,mode))cameraMode=mode;}
 const cameraPanel=document.createElement('div');
@@ -144,7 +132,7 @@ for(const [mode,label] of Object.entries({explore:'Exploração',social:'Intera�
 cameraSelect.addEventListener('change',()=>setCameraMode(cameraSelect.value));cameraPanel.appendChild(cameraSelect);
 const toggleLabel=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=true;toggle.addEventListener('change',()=>{dynamicCamera=toggle.checked;});toggleLabel.append(toggle,document.createTextNode(' Dinâmica'));cameraPanel.appendChild(toggleLabel);document.body.appendChild(cameraPanel);
 function updateContextCamera(dt){const desired=dynamicCamera?cameraModes[cameraMode]:1;const next=THREE.MathUtils.lerp(camera.zoom,desired,1-Math.exp(-2.8*dt));if(Math.abs(next-camera.zoom)>0.00001){camera.zoom=Math.abs(next-desired)<.0001?desired:next;camera.updateProjectionMatrix();}}
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=right.clone().multiplyScalar(x).addScaledVector(down,y);if(dir.lengthSq()>.001)target=null;else if(target){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);occlusionDepth.value=offset.length();sun.position.copy(player.position).add(new THREE.Vector3(-25,40,15));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=22+8*haze+fogOffset;scene.fog.far=65+18*haze+fogOffset;renderer.render(scene,camera);}
-document.querySelector('#version').textContent='V0.7.4';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras Ancestrais');
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=right.clone().multiplyScalar(x).addScaledVector(down,y);if(dir.lengthSq()>.001)target=null;else if(target){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);terrainClipDepth.value=offset.length()-26/camera.zoom;sun.position.copy(player.position).add(new THREE.Vector3(-25,40,15));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=22+8*haze+fogOffset;scene.fog.far=65+18*haze+fogOffset;renderer.render(scene,camera);}
+document.querySelector('#version').textContent='V0.7.6';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras Ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
