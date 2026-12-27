@@ -1,4 +1,4 @@
-// Arcane World V0.24.4 — formação das cidades
+// Arcane World V0.24.5 — terras esquecidas
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -71,18 +71,30 @@ for(const [kind,count,radius] of [[1,20,310],[2,50,170]]){
   addUrban(a,z,radius,kind);i++;
  }
 }
+// Ancient settlements, separated from living cities and one another.
+const ancientCenters=[];
+const ancientR=rng(924175);
+for(let tries=0;ancientCenters.length<12&&tries<10000;tries++){
+ const x=Math.floor((ancientR()*8600-4300)/64)*64+32,z=Math.floor((ancientR()*8600-4300)/64)*64+32;
+ const radius=150+ancientR()*110;
+ if(urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+radius+160))continue;
+ if(ancientCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+radius+450))continue;
+ if(riverDistance(x,z)<55||roadDistance(x,z)<65)continue;
+ ancientCenters.push({x,z,radius});
+}
 function architectureSite(cx,cz){
  const a=rng(Math.imul(cx,91873)^Math.imul(cz,31799)^7123);
  const x=cx*64+32,z=cz*64+32;
  const city=urbanCenters.find(c=>Math.hypot(x-c.x,z-c.z)<c.radius);
  const roll=a();
- if(!city&&roll>.035)return null;
+ const ancient=!city&&ancientCenters.find(c=>Math.hypot(x-c.x,z-c.z)<c.radius);
+ if(!city&&roll>(ancient?.radius ? .76 : .009))return null;
  if(city&&roll>.82)return null;
  if(roadDistance(x,z)<34)return null;
  for(let dz=-30;dz<=30;dz+=5)for(let dx=-30;dx<=30;dx+=5)if(riverDistance(x+dx,z+dz)<10||roadDistance(x+dx,z+dz)<3.5)return null;
  let type=5;
  if(city){const t=a();type=t<.68?1:t<.80?3:t<.90?2:t<.96?4:0;}
- return {x,z,type};
+ return {x,z,type,variant:type===5?Math.floor(a()*4):0};
 }
 // Shared hydraulic datum: dry ground >= 0, water = -1.2, bed = -3.5.
 const DRY_MIN=0, RIVER_LEVEL=-1.2, RIVER_BED=-3.5;
@@ -244,7 +256,7 @@ deco.count=nb;flowers.count=nf;group.add(deco,flowers);
 const gr=rng(Math.imul(cx,18313)^Math.imul(cz,99173)^321);const tufts=new THREE.InstancedMesh(tuftGeo,tuftMat,850);let nt=0;
 for(let i=0;i<850;i++){const x=gr()*64,z=gr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;dummy.position.set(x,height(wx,wz),z);dummy.rotation.set(0,gr()*6.28,0);dummy.scale.setScalar(.55+gr()*.9);dummy.updateMatrix();tufts.setMatrixAt(nt,dummy.matrix);tufts.setColorAt(nt++,new THREE.Color().setHSL(.23+gr()*.12,.45,.25+gr()*.15));}tufts.count=nt;group.add(tufts);
 // Deterministic landmarks, including one near the starting area.
-if(!site&&((cx===0&&cz===0)||r()<.06)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>6){const h=height(wx,wz);mesh(blockGeo,ruinMat,group,x,h+.25,z).scale.set(4,.5,4);for(const side of [-1,1]){mesh(blockGeo,ruinMat,group,x+side*1.6,h+1.4,z).scale.set(.65,2.8,.65);}mesh(crystalGeo,crystalMat,group,x,h+1.4,z);for(let j=0;j<4;j++){const a=j*Math.PI/2;const px=x+Math.cos(a)*1.7,pz=z+Math.sin(a)*1.7;mesh(blockGeo,stone,group,px,h+.45,pz).scale.set(.85,.25,.85);mesh(blockGeo,ruinMat,group,px,h+1.1,pz).scale.set(.48,1.2,.48);mesh(blockGeo,stone,group,px,h+1.8,pz).scale.set(.7,.2,.7);}mesh(blockGeo,gold,group,x,h+.65,z).scale.set(1.1,.16,1.1);for(const side of [-1,1]){for(let j=0;j<5;j++){const o=mesh(blockGeo,ruinMat,group,x+side*(1.6-j*.25),h+2.9+j*.22,z);o.scale.set(.52,.38,.65);o.rotation.z=side*.55;}mesh(new THREE.ConeGeometry(.43,.75,4),stone,group,x+side*1.6,h+3.1,z+1.7).userData.ownedGeometry=true;}for(const side of [-1,1]){for(let j=0;j<3;j++){mesh(blockGeo,stone,group,x+side*1.6,h+.45+j*.83,z).scale.set(.78,.13,.78);}mesh(blockGeo,gold,group,x+side*1.6,h+1.65,z+.34).scale.set(.12,.48,.035);}obstacles.push([wx,wz,2.1]);}}
+if(!site&&((cx===0&&cz===0)||r()<.012)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>6){const h=height(wx,wz);mesh(blockGeo,ruinMat,group,x,h+.25,z).scale.set(4,.5,4);for(const side of [-1,1]){mesh(blockGeo,ruinMat,group,x+side*1.6,h+1.4,z).scale.set(.65,2.8,.65);}mesh(crystalGeo,crystalMat,group,x,h+1.4,z);for(let j=0;j<4;j++){const a=j*Math.PI/2;const px=x+Math.cos(a)*1.7,pz=z+Math.sin(a)*1.7;mesh(blockGeo,stone,group,px,h+.45,pz).scale.set(.85,.25,.85);mesh(blockGeo,ruinMat,group,px,h+1.1,pz).scale.set(.48,1.2,.48);mesh(blockGeo,stone,group,px,h+1.8,pz).scale.set(.7,.2,.7);}mesh(blockGeo,gold,group,x,h+.65,z).scale.set(1.1,.16,1.1);for(const side of [-1,1]){for(let j=0;j<5;j++){const o=mesh(blockGeo,ruinMat,group,x+side*(1.6-j*.25),h+2.9+j*.22,z);o.scale.set(.52,.38,.65);o.rotation.z=side*.55;}mesh(new THREE.ConeGeometry(.43,.75,4),stone,group,x+side*1.6,h+3.1,z+1.7).userData.ownedGeometry=true;}for(const side of [-1,1]){for(let j=0;j<3;j++){mesh(blockGeo,stone,group,x+side*1.6,h+.45+j*.83,z).scale.set(.78,.13,.78);}mesh(blockGeo,gold,group,x+side*1.6,h+1.65,z+.34).scale.set(.12,.48,.035);}obstacles.push([wx,wz,2.1]);}}
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
@@ -291,7 +303,17 @@ if(site){
  case 2: for(const x of [-5,5])for(const z of [-8,-4,0,4,8])pillar(x,z,4.5);wall(0,-8,9,.7,3);box(0,-5,3,2,0,1,stone,true);for(const x of [-5,5])box(x,0,1.2,17,4.7,.45,stone);for(const z of [-8,-4,0,4,8])box(0,z,11,.85,4.7,.45,stone);break;
  case 3: tower(0,0);wall(-5,-4,5,.6,1.5);wall(5,-4,5,.6,1.5);break;
  case 4: for(let i=0;i<8;i++){const a=i*Math.PI/4;pillar(Math.cos(a)*7,Math.sin(a)*7,2+(i%3));}box(0,0,3,3,0,.5,stone,true);instance(crag,ruinMat,X,h+3*S,Z,1.1*S,3*S,1.1*S);break;
- case 5: wall(-7,0,.8,14,2.5);wall(7,0,.8,14,3);wall(0,-7,14,.8,2);for(let i=0;i<5;i++)pillar(-5+i*2.5,5,1.5+i%3);break;
+ case 5: {
+ const rr=rng(Math.imul(cx,8137)^Math.imul(cz,2917)^52);
+ switch(site.variant){
+ case 0: wall(-7,-2,.8,10,2.5);wall(7,1,.8,8,3);wall(-2,-7,9,.8,2);for(let i=0;i<5;i++)pillar(-5+i*2.5,5,.8+rr()*2.4);break;
+ case 1: for(const x of [-5,5])for(const z of [-7,-3,1,5])if(rr()>.24)pillar(x,z,.7+rr()*4);box(0,0,7,11,0,.3,stone);wall(0,-7,8,.7,1.4);break;
+ case 2: for(const x of [-6,5])for(const z of [-5,5]){wall(x-2,z,.6,4,1+rr()*2);wall(x,z-2,4,.6,.6+rr()*2);if(rr()>.5)wall(x+2,z,.6,3,1.2);}break;
+ case 3: wall(-4,0,.8,8,4);wall(0,-4,8,.8,3);wall(4,-2,.8,4,2);pillar(-4,-4,5);pillar(4,-4,3);break;
+ }
+ for(let i=0;i<8;i++){const x=rr()*17-8.5,z=rr()*17-8.5;box(x,z,.4+rr(),.4+rr(),0,.2+rr()*.6,stone);}
+ break;
+ }
  }
 }
 
@@ -299,7 +321,7 @@ for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,bat
 // Bridges follow actual road/river crossings; deck tops match movement height.
 for(const b of bridgeIndex.get(cx+','+cz)||[]){if(Math.floor(b.x/64)!==cx||Math.floor(b.z/64)!==cz)continue;const x=b.x-cx*64,z=b.z-cz*64,angle=-Math.atan2(b.uz,b.ux);const deck=mesh(blockGeo,ruinMat,group,x,b.y-.18,z);deck.scale.set(b.length,.36,3.8);deck.rotation.y=angle;for(const side of [-1,1]){const rail=mesh(blockGeo,stone,group,x-b.uz*side*1.8,b.y+.32,z+b.ux*side*1.8);rail.scale.set(b.length,.64,.22);rail.rotation.y=angle;}}
 // Remote ancient standing stones, batched by chunk and kept off paths.
-const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.09){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>12&&roadDistance(wx,wz)>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
+const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>12&&roadDistance(wx,wz)>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
 
 return {group,obstacles};}
 let lastChunk='';function updateChunks(){const cx=Math.floor(player.position.x/SIZE),cz=Math.floor(player.position.z/SIZE),key=cx+','+cz;if(key===lastChunk)return;lastChunk=key;const keep=new Set();for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){const k=x+','+z;keep.add(k);if(!chunks.has(k))chunks.set(k,makeChunk(x,z));}for(const [k,c] of chunks)if(!keep.has(k)){scene.remove(c.group);c.group.children[0].geometry.dispose();for(const o of c.group.children){if(o.userData.ownedGeometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}chunks.delete(k);}}
@@ -340,6 +362,6 @@ const cameraController=createCameraController(THREE,camera,player,terrainClipDep
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.24.4';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.24.5';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
