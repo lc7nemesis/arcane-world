@@ -1,4 +1,4 @@
-// Arcane World V0.22 — agua procedural multicamera
+// Arcane World V0.23 — vegetacao rasteira e caminhos
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -43,7 +43,7 @@ function naturalHeight(x,z){const d=Math.abs(x-river(z));const hills=1-Math.exp(
 const siteCache=new Map();
 function getSite(cx,cz){const key=cx+','+cz;if(!siteCache.has(key))siteCache.set(key,architectureSite(cx,cz));return siteCache.get(key);}
 function height(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=1-THREE.MathUtils.smoothstep(d,26,32);return THREE.MathUtils.lerp(h,naturalHeight(s.x,s.z),t);}
-function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.10+biome*.15+n*.035,.18+n*.13,.19+n*.13);const d=Math.abs(x-river(z));if(d<6)c.lerp(new THREE.Color(0x68665a),Math.max(0,1-Math.abs(d-4)/3));else if(Math.abs(z-road(x))<3)c.lerp(new THREE.Color(0x82715d),Math.min(1,(3-Math.abs(z-road(x)))*.8));else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&Math.abs(z-road(x))>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&Math.abs(z-road(x))>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.10+biome*.15+n*.035,.18+n*.13,.19+n*.13);const d=Math.abs(x-river(z));if(d<6)c.lerp(new THREE.Color(0x68665a),Math.max(0,1-Math.abs(d-4)/3));else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&Math.abs(z-road(x))>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&Math.abs(z-road(x))>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const bark=mat(0x493c36), leaves=[mat(0x34463c),mat(0x465747)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
 const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.IcosahedronGeometry(1.65,1), rockGeo=new THREE.DodecahedronGeometry(1), groundGeo=new THREE.PlaneGeometry(64,64);
 groundGeo.rotateX(-Math.PI/2);
@@ -125,6 +125,16 @@ const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
 const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
 const tuftGeo=new THREE.BufferGeometry();const tv=[];for(let i=0;i<7;i++){const a=i*2.4,x=Math.cos(a)*.12,z=Math.sin(a)*.12,hh=.38+(i%3)*.09,wx=Math.cos(a+1.57)*.035,wz=Math.sin(a+1.57)*.035;tv.push(x-wx,0,z-wz,x+wx,0,z+wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x-wx,0,z-wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*2.4,hh,z*2.4);}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
+// Shared folded leaves and flower heads, built entirely from geometry.
+function groundPlant(kind){const v=[],colors=[];const c=new THREE.Color();
+ function tri(a,b,d,col){v.push(...a,...b,...d);c.setHex(col);for(let i=0;i<3;i++)colors.push(c.r,c.g,c.b);}
+ for(let j=0;j<(kind===0?11:5);j++){const a=j*2.399,ux=Math.cos(a),uz=Math.sin(a),h=kind===0?.22+(j%4)*.09:.32+(j%3)*.08,L=kind===0?.38:.12;
+ const root=[0,0,0],mid=[ux*L*.55,h*.85,uz*L*.55],tip=[ux*L,h*.55,uz*L],w=kind===0?.075:.035;
+ const left=[mid[0]-uz*w,mid[1]-.035,mid[2]+ux*w],right=[mid[0]+uz*w,mid[1]-.035,mid[2]-ux*w];
+ tri(root,left,mid,0x354b26);tri(root,mid,right,0x496333);tri(mid,left,tip,0x627d3c);tri(mid,tip,right,0x476432);
+ if(kind===1){const y=h+.08,x=ux*.08,z=uz*.08;tri([x-.012,0,z],[x+.012,0,z],[x,y,z],0x53703a);tri([x,0,z-.012],[x,0,z+.012],[x,y,z],0x53703a);for(let k=0;k<5;k++){const b=k*1.2566;tri([x,y,z],[x+Math.cos(b-.4)*.075,y+.025,z+Math.sin(b-.4)*.075],[x+Math.cos(b+.4)*.075,y+.025,z+Math.sin(b+.4)*.075],j%2?0xc7b76c:0xa88aa8);}}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+const broadleafGeo=groundPlant(0),bloomGeo=groundPlant(1),groundPlantMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
 const identity=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),branchGeo=new THREE.CylinderGeometry(.52,1,1,7),capGeo=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),mushStem=mat(0x9b8c77),mushCap=mat(0x75463b),glowMush=new THREE.MeshStandardMaterial({color:0x5b9d98,emissive:0x247e78,emissiveIntensity:.65});
 const chunks=new Map(), SIZE=64, LIMIT=5000;
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
@@ -133,6 +143,25 @@ function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223
 const terrainClipDepth={value:80};
 grass.onBeforeCompile=function(shader){
  shader.uniforms.arcTerrainClipDepth=terrainClipDepth;
+ shader.vertexShader='varying vec3 arcGround;\n'+shader.vertexShader;
+ shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n arcGround=(modelMatrix*vec4(position,1.0)).xyz;');
+ shader.fragmentShader=`varying vec3 arcGround;
+ float arcHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float arcNoise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(arcHash(i),arcHash(i+vec2(1,0)),f.x),mix(arcHash(i+vec2(0,1)),arcHash(i+vec2(1,1)),f.x),f.y);}
+ `+shader.fragmentShader;
+ shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+ vec2 p=arcGround.xz;
+ float center=-12.0+9.0*sin(p.x*.035);
+ float side=p.y-center;
+ float width=2.35+.38*sin(p.x*.16)+.35*(arcNoise2(p*.8)-.5);
+ float riverDist=abs(p.x-(19.0+12.0*sin(p.y*.025)+5.0*sin(p.y*.061)));
+ float roadMask=(1.0-smoothstep(width-.45,width+.55,abs(side)))*smoothstep(5.5,7.0,riverDist);
+ float grain=arcNoise2(p*17.0),patch=arcNoise2(p*.85);
+ float rut=exp(-pow((abs(side)-.83)/.19,2.0))*(.45+.55*patch);
+ vec3 dirt=mix(vec3(.115,.077,.046),vec3(.29,.21,.13),patch*.65+grain*.35);
+ dirt*=1.0-.25*rut;
+ diffuseColor.rgb=mix(diffuseColor.rgb,dirt,roadMask*.92);
+ `);
  shader.fragmentShader='uniform float arcTerrainClipDepth;\n'+shader.fragmentShader;
  shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
   float arcMask=1.0-smoothstep(arcTerrainClipDepth-3.0,arcTerrainClipDepth+3.0,vViewPosition.z);
@@ -140,7 +169,7 @@ grass.onBeforeCompile=function(shader){
   if(arcMask>arcNoise) discard;
  `);
 };
-grass.customProgramCacheKey=()=> 'arcane-terrain-foreground-v075';
+grass.customProgramCacheKey=()=> 'arcane-terrain-foreground-v023';
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const inSite=(x,z)=>site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27;r();
 // Water ribbon uses world coordinates, so adjoining chunks align.
 const verts=[],idx=[],depths=[];const across=12;
@@ -174,6 +203,17 @@ const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531);for(let i=0;i<190;i++)
 // Additional small ground details; no changes to existing population or collision.
 const detailR=rng(Math.imul(cx,73471)^Math.imul(cz,15973)^822);
 for(let i=0;i<95;i++){const x=detailR()*64,z=detailR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<4.1)continue;const path=Math.abs(wz-road(wx))<2.8;const k=.07+detailR()*.17;const q=new THREE.Quaternion().setFromAxisAngle(up,detailR()*6.28);instance(crag,path?stone:moss,x,height(wx,wz)+k*.12,z,k*1.5,k*.45,k,q);}
+// Independent seed: existing trees, structures and obstacles remain unchanged.
+const underR=rng(Math.imul(cx,61781)^Math.imul(cz,23917)^230);
+for(let i=0;i<460;i++){const x=underR()*64,z=underR()*64,wx=cx*64+x,wz=cz*64+z,d=Math.abs(wz-road(wx));
+ if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||d<2.15||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+.15))continue;
+ const patch=.5+.5*Math.sin(wx*.24+Math.cos(wz*.17)*2)*Math.cos(wz*.22);if(d>4&&underR()>patch*.85)continue;
+ const k=.55+underR()*.95;instance(i%5===0?bloomGeo:broadleafGeo,groundPlantMat,x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,underR()*6.283));}
+// Scattered gravel and plants along the road shoulders, continuous across chunks.
+for(let i=0;i<160;i++){const x=underR()*64,wx=cx*64+x,side=underR()<.5?-1:1,wz=road(wx)+side*(.35+underR()*3.5),z=wz-cz*64;
+ if(z<0||z>=64||inSite(wx,wz)||Math.abs(wx-river(wz))<7)continue;
+ const k=.035+underR()*.105,q=new THREE.Quaternion().setFromAxisAngle(up,underR()*6.283);
+ if(Math.abs(wz-road(wx))>2.65&&i%3===0){const a=.35+underR()*.5;instance(broadleafGeo,groundPlantMat,x,height(wx,wz),z,a,a,a,q);}else instance(crag,stone,x,height(wx,wz)+k*.16,z,k*1.6,k*.4,k,q);}
 // Shared batched architecture; wall collision rectangles leave real doorways.
 if(site){
  const h=height(site.x,site.z), X=site.x-cx*64,Z=site.z-cz*64;
@@ -193,7 +233,7 @@ if(site){
  }
 }
 
-for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
+for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
 // Stone bridge at the deterministic river crossing near z=0.
 if(cz===0&&cx===0){const z=3,x=river(z),y=.35;for(let j=-5;j<=5;j++){const o=mesh(blockGeo,ruinMat,group,x+j*.85,y,z);o.scale.set(.86,.35,3.4);for(const side of [-1,1]){mesh(blockGeo,stone,group,x+j*.85,y+.48,z+side*1.6).scale.set(.86,.65,.25);}}}
 if(cz===0&&cx===0){const z=3,x=river(z);for(const side of [-1,1]){for(let j=-5;j<=5;j++){const xx=x+j*.85;mesh(blockGeo,stone,group,xx,.87,z+side*1.6).scale.set(.83,.16,.39);if(j%2===0){mesh(blockGeo,ruinMat,group,xx,.72,z+side*1.6).scale.set(.32,.72,.38);}}for(let j=-4;j<=4;j++){const a=Math.PI*j/10;const o=mesh(blockGeo,ruinMat,group,x+Math.sin(a)*3.8,-1.55+Math.cos(a)*1.55,z+side*1.35);o.scale.set(1.1,.48,.48);o.rotation.z=-a;}}for(const side of [-1,1]){mesh(blockGeo,stone,group,x+side*4.1,-.75,z).scale.set(.85,2,3.3);}}
@@ -214,6 +254,6 @@ const cameraController=createCameraController(THREE,camera,player,terrainClipDep
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.22';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.23';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
