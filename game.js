@@ -84,7 +84,16 @@ for(let variant=0;variant<3;variant++){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();foliageGeo.push(g);
 }
 const moss=mat(0x4d6240), twig=mat(0x4b4036);
-const fernGeo=new THREE.BufferGeometry(),fv=[];for(let j=0;j<7;j++){const a=j*2.399;for(let k=1;k<8;k++){const u=k/8,d=u*.85,y=Math.sin(u*2.4)*.48,w=.19*Math.sin(u*Math.PI);for(const sign of [-1,1]){const X=Math.cos(a),Z=Math.sin(a);fv.push(X*d,y,Z*d,X*(d+.12)-Z*w*sign,y+.035,Z*(d+.12)+X*w*sign,X*(d+.15),y+.02,Z*(d+.15));}}}fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({color:0x496344,side:THREE.DoubleSide,roughness:1});
+// V0.23.2: curved fern fronds with folded paired leaflets.
+const fernGeo=new THREE.BufferGeometry(),fv=[],fc=[];
+const fernColor=new THREE.Color();
+function fernTri(a,b,c,h){fernColor.setHSL(h,.48,.32);for(const p of [a,b,c]){fv.push(...p);fc.push(fernColor.r,fernColor.g,fernColor.b);}}
+for(let j=0;j<7;j++){const a=j*2.399,X=Math.cos(a),Z=Math.sin(a);const reach=.72+(j%3)*.12;
+ const point=(t,w=0,lift=0)=>[X*reach*t-Z*w,.04+Math.sin(t*2.65)*(.35+j%3*.07)+lift,Z*reach*t+X*w];
+ for(let k=0;k<9;k++){const t=k/9,u=(k+1)/9;fernTri(point(t,-.009),point(t,.009),point(u,.009),.25);fernTri(point(t,-.009),point(u,.009),point(u,-.009),.25);}
+ for(let k=1;k<9;k++){const t=k/10,w=.20*Math.sin(Math.PI*t);for(const sign of [-1,1]){const base=point(t),tip=point(t+.13,sign*w),left=point(t+.025,sign*w*.48),right=point(t+.105,sign*w*.42),mid=point(t+.065,sign*w*.48,.026);fernTri(base,left,mid,.27);fernTri(left,tip,mid,.29);fernTri(tip,right,mid,.25);fernTri(right,base,mid,.26);}}
+}fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
+const litterGeo=new THREE.BufferGeometry();litterGeo.setAttribute('position',new THREE.Float32BufferAttribute([-.045,0,0,0,.018,.075,.045,0,0,-.045,0,0,.045,0,0,0,.012,-.085],3));litterGeo.computeVertexNormals();const litterMat=new THREE.MeshStandardMaterial({color:0x8b633d,side:THREE.DoubleSide,roughness:1});
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 // V0.21: shared world-space river shader, independent of camera mode.
 const waterMat=new THREE.ShaderMaterial({
@@ -124,7 +133,7 @@ const waterMat=new THREE.ShaderMaterial({
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
 const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
-const tuftGeo=new THREE.BufferGeometry();const tv=[];for(let i=0;i<7;i++){const a=i*2.4,x=Math.cos(a)*.12,z=Math.sin(a)*.12,hh=.38+(i%3)*.09,wx=Math.cos(a+1.57)*.035,wz=Math.sin(a+1.57)*.035;tv.push(x-wx,0,z-wz,x+wx,0,z+wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x-wx,0,z-wz,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4-wx*.6,hh*.55,z*1.4-wz*.6,x*1.4+wx*.6,hh*.55,z*1.4+wz*.6,x*2.4,hh,z*2.4);}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
+const tuftGeo=new THREE.BufferGeometry(),tv=[];for(let i=0;i<7;i++){const a=i*2.399,X=Math.cos(a),Z=Math.sin(a),hh=.29+(i%4)*.105;const blade=(t,sign)=>{const d=.045+.32*t*t,w=.032*(1-t)*sign;return [X*d-Z*w,hh*t,Z*d+X*w];};for(let j=0;j<3;j++){const t=j/4,u=(j+1)/4;tv.push(...blade(t,-1),...blade(t,1),...blade(u,1),...blade(t,-1),...blade(u,1),...blade(u,-1));}tv.push(...blade(.75,-1),...blade(.75,1),...blade(1,0));}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
 // Shared folded leaves and flower heads, built entirely from geometry.
 function groundPlant(kind){const v=[],colors=[];const c=new THREE.Color();
  function tri(a,b,d,col){v.push(...a,...b,...d);c.setHex(col);for(let i=0;i<3;i++)colors.push(c.r,c.g,c.b);}
@@ -195,6 +204,9 @@ for(let i=0;i<160;i++){const x=underR()*64,wx=cx*64+x,side=underR()<.5?-1:1,wz=r
  if(z<0||z>=64||inSite(wx,wz)||Math.abs(wx-river(wz))<7)continue;
  const k=.035+underR()*.105,q=new THREE.Quaternion().setFromAxisAngle(up,underR()*6.283);
  if(Math.abs(wz-road(wx))>2.65&&i%3===0){const a=.35+underR()*.5;instance(broadleafGeo,groundPlantMat,x,height(wx,wz),z,a,a,a,q);}else instance(crag,stone,x,height(wx,wz)+k*.16,z,k*1.6,k*.4,k,q);}
+// Forest litter and low moss patches, kept outside roads and sites.
+const litterR=rng(Math.imul(cx,81233)^Math.imul(cz,92173)^232);
+for(let i=0;i<240;i++){const x=litterR()*64,z=litterR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<4)continue;const h=height(wx,wz),k=.7+litterR()*1.1,q=new THREE.Quaternion().setFromAxisAngle(up,litterR()*6.283);instance(litterGeo,litterMat,x,h+.035,z,k,k,k,q);if(i%9===0)instance(crag,moss,x,h+.025,z,k*.23,.055,k*.18,q);}
 // Shared batched architecture; wall collision rectangles leave real doorways.
 if(site){
  const h=height(site.x,site.z), X=site.x-cx*64,Z=site.z-cz*64;
@@ -214,7 +226,7 @@ if(site){
  }
 }
 
-for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
+for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat&&batch.m!==litterMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
 // Stone bridge at the deterministic river crossing near z=0.
 if(cz===0&&cx===0){const z=3,x=river(z),y=.35;for(let j=-5;j<=5;j++){const o=mesh(blockGeo,ruinMat,group,x+j*.85,y,z);o.scale.set(.86,.35,3.4);for(const side of [-1,1]){mesh(blockGeo,stone,group,x+j*.85,y+.48,z+side*1.6).scale.set(.86,.65,.25);}}}
 if(cz===0&&cx===0){const z=3,x=river(z);for(const side of [-1,1]){for(let j=-5;j<=5;j++){const xx=x+j*.85;mesh(blockGeo,stone,group,xx,.87,z+side*1.6).scale.set(.83,.16,.39);if(j%2===0){mesh(blockGeo,ruinMat,group,xx,.72,z+side*1.6).scale.set(.32,.72,.38);}}for(let j=-4;j<=4;j++){const a=Math.PI*j/10;const o=mesh(blockGeo,ruinMat,group,x+Math.sin(a)*3.8,-1.55+Math.cos(a)*1.55,z+side*1.35);o.scale.set(1.1,.48,.48);o.rotation.z=-a;}}for(const side of [-1,1]){mesh(blockGeo,stone,group,x+side*4.1,-.75,z).scale.set(.85,2,3.3);}}
@@ -235,6 +247,6 @@ const cameraController=createCameraController(THREE,camera,player,terrainClipDep
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.23.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.23.2';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
