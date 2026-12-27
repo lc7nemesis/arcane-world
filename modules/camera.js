@@ -2,9 +2,12 @@ export function createCamera(THREE, renderer) {
 const camera = new THREE.OrthographicCamera();
 function resize(){const a=innerWidth/innerHeight; const h=Math.max(9,9/a); camera.left=-h*a;camera.right=h*a;camera.top=h;camera.bottom=-h;camera.near=.1;camera.far=300;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
 addEventListener('resize',resize);resize();
+const third=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.12,90);
+addEventListener("resize",()=>{third.aspect=innerWidth/innerHeight;third.updateProjectionMatrix();});
+camera.userData.third=third;
 return camera;
 }
-export function createCameraController(THREE, camera, player, terrainClipDepth) {
+export function createCameraController(THREE, camera, player, terrainClipDepth, renderer, height, free) {
 const offset=new THREE.Vector3(23,19,23).multiplyScalar(3);
 // Contextual camera: zoom only, preserving movement axes and terrain foreground clipping.
 const cameraModes={explore:1,social:2.0,duel:1.65,battle:.85,legend:2.3};
@@ -18,5 +21,21 @@ for(const [mode,label] of Object.entries({explore:'Exploração',social:'Intera�
 cameraSelect.addEventListener('change',()=>setCameraMode(cameraSelect.value));cameraPanel.appendChild(cameraSelect);
 const toggleLabel=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=true;toggle.addEventListener('change',()=>{dynamicCamera=toggle.checked;});toggleLabel.append(toggle,document.createTextNode(' Dinâmica'));cameraPanel.appendChild(toggleLabel);document.body.appendChild(cameraPanel);
 function updateContextCamera(dt){const desired=dynamicCamera?cameraModes[cameraMode]:1;const next=THREE.MathUtils.lerp(camera.zoom,desired,1-Math.exp(-2.8*dt));if(Math.abs(next-camera.zoom)>0.00001){camera.zoom=Math.abs(next-desired)<.0001?desired:next;camera.updateProjectionMatrix();}}
-return { update(dt) { updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);terrainClipDepth.value=offset.length()-26/camera.zoom; }, setCameraMode };
+const third=camera.userData.third;
+let thirdMode=false,yaw=0,pitch=.24,drag=null,dragX=0,dragY=0,distance=5.8;
+const viewButton=document.createElement('button');viewButton.textContent='Visão: isométrica';viewButton.style.cssText='display:block;width:100%;margin-bottom:6px;background:#303c39;color:#fff;border:1px solid #a98b50;border-radius:4px;padding:6px;touch-action:manipulation';cameraPanel.prepend(viewButton);
+viewButton.addEventListener('click',()=>{thirdMode=!thirdMode;drag=null;if(thirdMode){yaw=player.rotation.y;pitch=.24;distance=5.8;}viewButton.textContent=thirdMode?'Visão: terceira pessoa':'Visão: isométrica';cameraSelect.disabled=thirdMode;toggle.disabled=thirdMode;});
+const canvas=renderer.domElement;
+canvas.addEventListener('pointerdown',e=>{if(!thirdMode||drag!==null)return;drag=e.pointerId;dragX=e.clientX;dragY=e.clientY;canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!thirdMode||e.pointerId!==drag)return;yaw-=(e.clientX-dragX)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-dragY)*.004,-.08,.65);dragX=e.clientX;dragY=e.clientY;});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===drag)drag=null;});
+const forward=new THREE.Vector3(),side=new THREE.Vector3(),focus=new THREE.Vector3();
+return { get thirdMode(){return thirdMode;}, get activeCamera(){return thirdMode?third:camera;}, movement(x,y,right,down){if(!thirdMode)return right.clone().multiplyScalar(x).addScaledVector(down,y);forward.set(Math.sin(yaw),0,Math.cos(yaw));side.set(-Math.cos(yaw),0,Math.sin(yaw));return side.clone().multiplyScalar(x).addScaledVector(forward,-y);}, update(dt) {
+updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);
+if(!thirdMode){terrainClipDepth.value=offset.length()-26/camera.zoom;return;}
+terrainClipDepth.value=-10;
+forward.set(Math.sin(yaw),0,Math.cos(yaw));focus.copy(player.position);focus.y+=1.85;
+let allowed=5.8;for(let d=.6;d<=5.8;d+=.25){const x=focus.x-forward.x*d,z=focus.z-forward.z*d,y=focus.y+Math.tan(pitch)*d;if(!free(x,z)||y<height(x,z)+.35){allowed=Math.max(.55,d-.3);break;}}
+distance=allowed<distance?allowed:THREE.MathUtils.lerp(distance,allowed,1-Math.exp(-5*dt));third.position.copy(focus).addScaledVector(forward,-distance);third.position.y=Math.max(focus.y+Math.tan(pitch)*distance,height(third.position.x,third.position.z)+.4);third.lookAt(focus.clone().addScaledVector(forward,1.2));
+}, setCameraMode };
 }
