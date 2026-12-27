@@ -1,4 +1,4 @@
-// Arcane World V0.13 — iluminação cinematográfica
+// Arcane World V0.20 — copas procedurais ramificadas
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -54,8 +54,34 @@ function masonry(){const c=document.createElement('canvas');c.width=c.height=512
 bark.map=surface(19,'#b0a59a','bark');stone.map=surface(24,'#b9b9b9','rock');bark.bumpMap=bark.map;bark.bumpScale=.075;stone.bumpMap=stone.map;stone.bumpScale=.045;
 
 function organic(g,seed,amount){const a=g.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);const k=1+amount*(Math.sin(x*7+y*4+seed)*Math.cos(z*5-y*3)+.4*Math.sin(z*13+x*8));a.setXYZ(i,x*k,y*k,z*k);}g.computeVertexNormals();return g;}
-const canopy=organic(new THREE.IcosahedronGeometry(1.65,2),3,.10), crag=organic(new THREE.IcosahedronGeometry(1,2),7,.25);
+const crag=organic(new THREE.IcosahedronGeometry(1,2),7,.25);
 for(const m of leaves){m.map=surface(98,'#a8b29a','rock');m.bumpMap=m.map;m.bumpScale=.045;}
+// Open foliage: actual pointed leaf surfaces, no solid spherical canopy.
+const foliageGeo=[];
+const foliageMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,roughness:.88});
+for(let variant=0;variant<3;variant++){
+ const rr=rng(8011+variant*719), pos=[], colors=[];
+ const color=new THREE.Color();
+ for(let spray=0;spray<9;spray++){
+  const a=spray*2.399+rr()*.6, reach=.45+rr()*.85;
+  const dir=new THREE.Vector3(Math.cos(a),.25+rr()*.55,Math.sin(a)).normalize();
+  const side=new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
+  for(let j=0;j<10;j++){
+   const t=.22+j*.085, sign=j%2?1:-1;
+   const center=dir.clone().multiplyScalar(reach*t).addScaledVector(side,sign*(.12+rr()*.16));
+   center.y+=(rr()-.5)*.32;
+   const axis=dir.clone().multiplyScalar(.45).addScaledVector(side,sign*.85).normalize();
+   axis.y+=(rr()-.5)*.8;axis.normalize();
+   const cross=new THREE.Vector3().crossVectors(axis,new THREE.Vector3(.15,1,.25)).normalize();
+   const len=.16+rr()*.18,w=len*(.28+rr()*.18);
+   const base=center.clone().addScaledVector(axis,-len*.5),tip=center.clone().addScaledVector(axis,len*.5);
+   const left=center.clone().addScaledVector(cross,w),right=center.clone().addScaledVector(cross,-w),mid=center.clone();mid.y+=len*.12;
+   color.setHSL(.19+rr()*.10,.32+rr()*.22,.20+rr()*.17);
+   for(const v of [base,left,mid,left,tip,mid,tip,right,mid,right,base,mid]){pos.push(v.x,v.y,v.z);colors.push(color.r,color.g,color.b);}
+  }
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();foliageGeo.push(g);
+}
 const moss=mat(0x4d6240), twig=mat(0x4b4036);
 const fernGeo=new THREE.BufferGeometry(),fv=[];for(let j=0;j<7;j++){const a=j*2.399;for(let k=1;k<8;k++){const u=k/8,d=u*.85,y=Math.sin(u*2.4)*.48,w=.19*Math.sin(u*Math.PI);for(const sign of [-1,1]){const X=Math.cos(a),Z=Math.sin(a);fv.push(X*d,y,Z*d,X*(d+.12)-Z*w*sign,y+.035,Z*(d+.12)+X*w*sign,X*(d+.15),y+.02,Z*(d+.15));}}}fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({color:0x496344,side:THREE.DoubleSide,roughness:1});
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
@@ -103,8 +129,13 @@ if(!site&&((cx===0&&cz===0)||r()<.12)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
 function limb(x,y,z,ex,ey,ez,radius){const v=new THREE.Vector3(ex-x,ey-y,ez-z);const q=new THREE.Quaternion().setFromUnitVectors(up,v.clone().normalize());instance(branchGeo,bark,(x+ex)/2,(y+ey)/2,(z+ez)/2,radius,v.length(),radius,q);}
+// A separate deterministic stream preserves existing world placement.
+function leafSpray(x,y,z,k,a,variant){
+ const q=new THREE.Quaternion().setFromAxisAngle(up,a);
+ instance(foliageGeo[variant%3],foliageMat,x,y,z,k,k,k,q);
+}
 for(let i=0;i<39;i++){const x=3+r()*58,z=3+r()*58,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||(Math.abs(wz-3)<4&&Math.abs(wx-river(3))<8)||Math.hypot(wx,wz)<8||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+1.4))continue;
-if(r()<.76){const k=.8+r()*.85,dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);const yy=h+(2+j*.35)*k,ex=x+dx+ux*1.55*k,ez=z+dz+uz*1.55*k;limb(x+dx,yy,z+dz,ex,yy+1.1*k,ez,.16*k);limb(ex,yy+1.1*k,ez,ex+ux*.65*k,yy+1.9*k,ez+uz*.65*k,.075*k);if(!dead){instance(canopy,leaves[j%2],ex,yy+1.65*k,ez,k*.85,k*.64,k*.9);instance(canopy,leaves[(j+1)%2],ex+ux*.6*k,yy+2.05*k,ez+uz*.6*k,k*.52,k*.43,k*.56);}else{limb(ex,yy+1.1*k,ez,ex-uz*.6*k,yy+1.65*k,ez+ux*.6*k,.055*k);} }if(!dead)instance(canopy,leaves[0],x+dx*.5,h+4.8*k,z+dz*.5,k,k*.8,k);obstacles.push([wx,wz,.7*k]);}
+if(r()<.76){const k=.8+r()*.85,dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);const yy=h+(2+j*.35)*k,ex=x+dx+ux*1.55*k,ez=z+dz+uz*1.55*k;limb(x+dx,yy,z+dz,ex,yy+1.1*k,ez,.16*k);limb(ex,yy+1.1*k,ez,ex+ux*.65*k,yy+1.9*k,ez+uz*.65*k,.075*k);if(!dead){for(let n=0;n<3;n++){const angle=a+(n-1)*.83, tx=ex+Math.cos(angle)*(.55+n*.14)*k,tz=ez+Math.sin(angle)*(.55+n*.14)*k,ty=yy+(1.55+n*.19)*k;limb(ex,yy+1.1*k,ez,tx,ty,tz,.038*k);leafSpray(tx,ty,tz,k*(.95+n*.09),angle,j+n);}}else{limb(ex,yy+1.1*k,ez,ex-uz*.6*k,yy+1.65*k,ez+ux*.6*k,.055*k);} }if(!dead){for(let n=0;n<4;n++){const angle=n*2.399,tx=x+dx*.5+Math.cos(angle)*.65*k,tz=z+dz*.5+Math.sin(angle)*.65*k,ty=h+(4.9+n*.15)*k;limb(x+dx*.5,h+4.4*k,z+dz*.5,tx,ty,tz,.065*k);leafSpray(tx,ty,tz,k*.9,angle,n);}}obstacles.push([wx,wz,.7*k]);}
 else{const q=new THREE.Quaternion().setFromAxisAngle(up,r()*6.28);instance(crag,stone,x,h+.45,z,.7+r(),.5+r()*.65,.7+r(),q);instance(crag,moss,x,h+.72,z,.65,.28,.62,q);obstacles.push([wx,wz,1.1]);}}
 for(let i=0;i<65;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||Math.abs(wx-river(wz))<5||Math.abs(wz-road(wx))<3)continue;const k=.5+r();instance(branchGeo,mushStem,x,h+.13*k,z,.055*k,.26*k,.055*k);instance(capGeo,i%5===0?glowMush:mushCap,x,h+.28*k,z,.22*k,.12*k,.22*k);}
 const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531);for(let i=0;i<190;i++){const x=fr()*64,z=fr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<5||Math.abs(wz-road(wx))<3.5)continue;const k=.6+fr()*.8;instance(fernGeo,fernMat,x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,fr()*6.28));}
@@ -150,6 +181,6 @@ const cameraController=createCameraController(THREE,camera,player,terrainClipDep
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.19';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.20';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
