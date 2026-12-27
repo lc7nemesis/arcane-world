@@ -1,4 +1,4 @@
-// Arcane World V0.7.6
+// Arcane World V0.8
 const loading = document.querySelector('#loading-screen');
 async function start() {
 const THREE = await import('three');
@@ -14,7 +14,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera = new THREE.OrthographicCamera();
 function resize(){const a=innerWidth/innerHeight; const h=Math.max(9,9/a); camera.left=-h*a;camera.right=h*a;camera.top=h;camera.bottom=-h;camera.near=.1;camera.far=300;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
 addEventListener('resize',resize);resize();
-scene.add(new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25));
+const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.0005;scene.add(sun,sun.target);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});
 // Locally generated, seamless painterly surface texture.
@@ -56,8 +56,8 @@ for(const side of [-1,1]){mesh(new THREE.BoxGeometry(.045,.48,.045),trim,player,
 mesh(new THREE.BoxGeometry(.07,.12,.08),skin,player,0,1.80,.30);
 mesh(new THREE.OctahedronGeometry(.095),trim,player,0,1.46,.33);
 player.scale.setScalar(1.15);
-const waterMat=new THREE.ShaderMaterial({uniforms:{time:{value:0}},side:THREE.DoubleSide,vertexShader:`varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,fragmentShader:`varying vec3 wp; uniform float time;
-void main(){float center=19.+12.*sin(wp.z*.025)+5.*sin(wp.z*.061);float d=abs(wp.x-center);float t=time*.65;float a=sin(wp.x*2.4+wp.z*.7+t+sin(wp.z*.8-t)*1.3);float b=sin(wp.x*4.7-wp.z*1.1+t*.8+sin(wp.z*1.6)*.8);float wave=pow(max(0.,a*.65+b*.35),5.);float bank=smoothstep(2.4,3.7,d);vec3 c=mix(vec3(.018,.065,.085),vec3(.085,.18,.15),bank);c+=vec3(.12,.17,.17)*wave;float foam=smoothstep(3.35,3.65,d+sin(wp.z*2.8+t)*.12)*(.35+.65*pow(.5+.5*sin(wp.z*1.7-t),3.));c=mix(c,vec3(.38,.51,.48),foam*.65);gl_FragColor=vec4(c,1.);
+const waterMat=new THREE.ShaderMaterial({uniforms:{time:{value:0}, daylight:{value:1}},side:THREE.DoubleSide,vertexShader:`varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,fragmentShader:`varying vec3 wp; uniform float time; uniform float daylight;
+void main(){float center=19.+12.*sin(wp.z*.025)+5.*sin(wp.z*.061);float d=abs(wp.x-center);float t=time*.65;float a=sin(wp.x*2.4+wp.z*.7+t+sin(wp.z*.8-t)*1.3);float b=sin(wp.x*4.7-wp.z*1.1+t*.8+sin(wp.z*1.6)*.8);float wave=pow(max(0.,a*.65+b*.35),5.);float bank=smoothstep(2.4,3.7,d);vec3 c=mix(vec3(.018,.065,.085),vec3(.085,.18,.15),bank);c+=vec3(.12,.17,.17)*wave;float foam=smoothstep(3.35,3.65,d+sin(wp.z*2.8+t)*.12)*(.35+.65*pow(.5+.5*sin(wp.z*1.7-t),3.));c=mix(c,vec3(.38,.51,.48),foam*.65);gl_FragColor=vec4(c*mix(.32,1.,daylight),1.);
 #include <colorspace_fragment>
 }`});
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
@@ -132,7 +132,60 @@ for(const [mode,label] of Object.entries({explore:'Exploração',social:'Intera�
 cameraSelect.addEventListener('change',()=>setCameraMode(cameraSelect.value));cameraPanel.appendChild(cameraSelect);
 const toggleLabel=document.createElement('label'),toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=true;toggle.addEventListener('change',()=>{dynamicCamera=toggle.checked;});toggleLabel.append(toggle,document.createTextNode(' Dinâmica'));cameraPanel.appendChild(toggleLabel);document.body.appendChild(cameraPanel);
 function updateContextCamera(dt){const desired=dynamicCamera?cameraModes[cameraMode]:1;const next=THREE.MathUtils.lerp(camera.zoom,desired,1-Math.exp(-2.8*dt));if(Math.abs(next-camera.zoom)>0.00001){camera.zoom=Math.abs(next-desired)<.0001?desired:next;camera.updateProjectionMatrix();}}
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=right.clone().multiplyScalar(x).addScaledVector(down,y);if(dir.lengthSq()>.001)target=null;else if(target){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);terrainClipDepth.value=offset.length()-26/camera.zoom;sun.position.copy(player.position).add(new THREE.Vector3(-25,40,15));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=22+8*haze+fogOffset;scene.fog.far=65+18*haze+fogOffset;renderer.render(scene,camera);}
-document.querySelector('#version').textContent='V0.7.6';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras Ancestrais');
+// Ambient world: one 24-minute cycle, starting in the morning.
+const windTime={value:0};
+tuftMat.onBeforeCompile=shader=>{
+ shader.uniforms.arcWind=windTime;
+ shader.vertexShader='uniform float arcWind;\n'+shader.vertexShader;
+ shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ float breeze=sin(arcWind*1.7+instanceMatrix[3].x*.19+instanceMatrix[3].z*.13);
+ transformed.x+=breeze*position.y*.22;
+ transformed.z+=cos(arcWind*1.2+instanceMatrix[3].z*.2)*position.y*.12;`);
+};
+const dayColor=new THREE.Color(0x46585b),nightColor=new THREE.Color(0x111c30),twilightColor=new THREE.Color(0x80564a);
+const daySun=new THREE.Color(0xffd5a0),nightSun=new THREE.Color(0x829ac9),warmSun=new THREE.Color(0xff9860);
+let worldTime=0,daylight=1;
+const skyGlow=new THREE.Color();
+function updateAtmosphere(dt){
+ worldTime+=dt;windTime.value=worldTime;
+ const hour=(9+worldTime/60)%24;
+ const elevation=Math.sin((hour-6)*Math.PI/12);
+ daylight=THREE.MathUtils.smoothstep(elevation,-.15,.38);
+ const twilight=Math.max(0,1-Math.abs(elevation)*4)*.65;
+ skyGlow.copy(nightColor).lerp(dayColor,daylight).lerp(twilightColor,twilight);
+ scene.background.copy(skyGlow);scene.fog.color.copy(skyGlow);
+ ambient.intensity=.55+.7*daylight;
+ sun.intensity=.35+2.25*daylight;
+ sun.color.copy(nightSun).lerp(daySun,daylight).lerp(warmSun,twilight);
+ waterMat.uniforms.daylight.value=daylight;
+}
+// Birds are lightweight ambient silhouettes, not simulated NPCs.
+const birdMat=new THREE.MeshBasicMaterial({color:0x252b2d,side:THREE.DoubleSide});
+const wingGeo=new THREE.BufferGeometry();
+wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,.12,.45,0,.02,.30,0,-.16,0,0,.12,.30,0,-.16,0,0,-.08],3));
+const birdBody=new THREE.SphereGeometry(.09,6,4);
+const birds=[];let nextBird=8+Math.random()*12;
+function spawnBirds(){
+ const a=Math.random()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),count=1+Math.floor(Math.random()*3);
+ for(let i=0;i<count;i++){
+  const root=new THREE.Group(),left=new THREE.Mesh(wingGeo,birdMat),rightWing=new THREE.Mesh(wingGeo,birdMat),body=new THREE.Mesh(birdBody,birdMat);
+  left.scale.x=-1;body.scale.set(.7,.55,2);root.add(left,rightWing,body);
+  const x=player.position.x-dx*27-dz*i*1.5,z=player.position.z-dz*27+dx*i*1.5;
+  root.position.set(x,Math.max(player.position.y+5,height(x,z)+5)+i*.6,z);root.rotation.y=Math.atan2(dx,dz);scene.add(root);
+  birds.push({root,left,rightWing,dx,dz,speed:4+Math.random()*1.5,age:0,phase:Math.random()*6.28,alt:5+Math.random()*2});
+ }
+}
+function updateBirds(dt){
+ nextBird-=dt;if(nextBird<=0){if(daylight>.55&&birds.length===0)spawnBirds();nextBird=30+Math.random()*150;}
+ for(let i=birds.length-1;i>=0;i--){const b=birds[i];b.age+=dt;const p=b.root.position;p.x+=b.dx*b.speed*dt;p.z+=b.dz*b.speed*dt;
+ const desired=Math.max(height(p.x,p.z)+b.alt,player.position.y+4);p.y=THREE.MathUtils.lerp(p.y,desired,1-Math.exp(-2*dt));
+ const flap=Math.sin(b.age*2+b.phase)>.05?Math.sin(b.age*15+b.phase)*.7:.08;
+ b.left.rotation.z=-flap;b.rightWing.rotation.z=flap;
+ if(b.age>16||Math.hypot(p.x-player.position.x,p.z-player.position.z)>65){scene.remove(b.root);birds.splice(i,1);}
+ }
+}
+
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=right.clone().multiplyScalar(x).addScaledVector(down,y);if(dir.lengthSq()>.001)target=null;else if(target){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();updateContextCamera(dt);camera.position.copy(player.position).add(offset);camera.lookAt(player.position);terrainClipDepth.value=offset.length()-26/camera.zoom;sun.position.copy(player.position).add(new THREE.Vector3(-25,40,15));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=22+8*haze+fogOffset;scene.fog.far=65+18*haze+fogOffset;updateAtmosphere(dt);updateBirds(dt);renderer.render(scene,camera);}
+document.querySelector('#version').textContent='V0.8';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Universo vivo');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
