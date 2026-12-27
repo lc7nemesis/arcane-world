@@ -1,4 +1,4 @@
-// Arcane World V0.26 — iluminação e sombras
+// Arcane World V0.26.1 — vegetação verde profunda
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -112,8 +112,8 @@ scanCrossings(t=>[t,road(t)]);for(const a of roadAnchors)scanCrossings(t=>[branc
 const siteCache=new Map();
 function getSite(cx,cz){const key=cx+','+cz;if(!siteCache.has(key))siteCache.set(key,architectureSite(cx,cz));return siteCache.get(key);}
 function height(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=(1-THREE.MathUtils.smoothstep(d,26,32))*THREE.MathUtils.smoothstep(riverDistance(x,z),8,13);return THREE.MathUtils.lerp(h,naturalHeight(s.x,s.z),t);}
-function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.10+biome*.15+n*.035,.18+n*.13,.19+n*.13);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(roadDistance(x,z)<3.4){const side=roadDistance(x,z),width=2.65+.32*Math.sin(x*.16)+.22*Math.sin(x*.91+z*.7);const blend=1-THREE.MathUtils.smoothstep(side,width-.55,width+.45);const dirt=new THREE.Color(0x82715d);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
-const bark=mat(0x493c36), leaves=[mat(0x34463c),mat(0x465747)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
+function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.13+biome*.13+n*.035,.19+n*.13,.16+n*.11);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(roadDistance(x,z)<3.4){const side=roadDistance(x,z),width=2.65+.32*Math.sin(x*.16)+.22*Math.sin(x*.91+z*.7);const blend=1-THREE.MathUtils.smoothstep(side,width-.55,width+.45);const dirt=new THREE.Color(0x82715d);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+const bark=mat(0x493c36), leaves=[mat(0x304b29),mat(0x405632)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
 const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.IcosahedronGeometry(1.65,1), rockGeo=new THREE.DodecahedronGeometry(1), groundGeo=new THREE.PlaneGeometry(64,64);
 groundGeo.rotateX(-Math.PI/2);
 function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
@@ -146,17 +146,17 @@ for(let variant=0;variant<3;variant++){
    const len=.16+rr()*.18,w=len*(.28+rr()*.18);
    const base=center.clone().addScaledVector(axis,-len*.5),tip=center.clone().addScaledVector(axis,len*.5);
    const left=center.clone().addScaledVector(cross,w),right=center.clone().addScaledVector(cross,-w),mid=center.clone();mid.y+=len*.12;
-   color.setHSL(.19+rr()*.10,.32+rr()*.22,.20+rr()*.17);
+   color.setHSL(.23+rr()*.075,.36+rr()*.18,.125+rr()*.115);
    for(const v of [base,left,mid,left,tip,mid,tip,right,mid,right,base,mid]){pos.push(v.x,v.y,v.z);colors.push(color.r,color.g,color.b);}
   }
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();foliageGeo.push(g);
 }
-const moss=mat(0x4d6240), twig=mat(0x4b4036);
+const moss=mat(0x465632), twig=mat(0x4b4036);
 // V0.23.2: curved fern fronds with folded paired leaflets.
 const fernGeo=new THREE.BufferGeometry(),fv=[],fc=[];
 const fernColor=new THREE.Color();
-function fernTri(a,b,c,h){fernColor.setHSL(h,.48,.32);for(const p of [a,b,c]){fv.push(...p);fc.push(fernColor.r,fernColor.g,fernColor.b);}}
+function fernTri(a,b,c,h){fernColor.setHSL(h,.46,.21);for(const p of [a,b,c]){fv.push(...p);fc.push(fernColor.r,fernColor.g,fernColor.b);}}
 for(let j=0;j<7;j++){const a=j*2.399,X=Math.cos(a),Z=Math.sin(a);const reach=.72+(j%3)*.12;
  const point=(t,w=0,lift=0)=>[X*reach*t-Z*w,.04+Math.sin(t*2.65)*(.35+j%3*.07)+lift,Z*reach*t+X*w];
  for(let k=0;k<9;k++){const t=k/9,u=(k+1)/9;fernTri(point(t,-.009),point(t,.009),point(u,.009),.25);fernTri(point(t,-.009),point(u,.009),point(u,-.009),.25);}
@@ -204,7 +204,7 @@ const waterMat=new THREE.ShaderMaterial({
  }`});
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
-const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
+const bushMat=mat(0x3d5932), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
 const tuftGeo=new THREE.BufferGeometry(),tv=[];for(let i=0;i<7;i++){const a=i*2.399,X=Math.cos(a),Z=Math.sin(a),hh=.29+(i%4)*.105;const blade=(t,sign)=>{const d=.045+.32*t*t,w=.032*(1-t)*sign;return [X*d-Z*w,hh*t,Z*d+X*w];};for(let j=0;j<3;j++){const t=j/4,u=(j+1)/4;tv.push(...blade(t,-1),...blade(t,1),...blade(u,1),...blade(t,-1),...blade(u,1),...blade(u,-1));}tv.push(...blade(.75,-1),...blade(.75,1),...blade(1,0));}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
 // Shared folded leaves and flower heads, built entirely from geometry.
 function groundPlant(kind){const v=[],colors=[];const c=new THREE.Color();
@@ -212,8 +212,8 @@ function groundPlant(kind){const v=[],colors=[];const c=new THREE.Color();
  for(let j=0;j<(kind===0?11:5);j++){const a=j*2.399,ux=Math.cos(a),uz=Math.sin(a),h=kind===0?.22+(j%4)*.09:.32+(j%3)*.08,L=kind===0?.38:.12;
  const root=[0,0,0],mid=[ux*L*.55,h*.85,uz*L*.55],tip=[ux*L,h*.55,uz*L],w=kind===0?.075:.035;
  const left=[mid[0]-uz*w,mid[1]-.035,mid[2]+ux*w],right=[mid[0]+uz*w,mid[1]-.035,mid[2]-ux*w];
- tri(root,left,mid,0x354b26);tri(root,mid,right,0x496333);tri(mid,left,tip,0x627d3c);tri(mid,tip,right,0x476432);
- if(kind===1){const y=h+.08,x=ux*.08,z=uz*.08;tri([x-.012,0,z],[x+.012,0,z],[x,y,z],0x53703a);tri([x,0,z-.012],[x,0,z+.012],[x,y,z],0x53703a);for(let k=0;k<5;k++){const b=k*1.2566;tri([x,y,z],[x+Math.cos(b-.4)*.075,y+.025,z+Math.sin(b-.4)*.075],[x+Math.cos(b+.4)*.075,y+.025,z+Math.sin(b+.4)*.075],j%2?0xc7b76c:0xa88aa8);}}}
+ tri(root,left,mid,0x293e20);tri(root,mid,right,0x354f2b);tri(mid,left,tip,0x506b3b);tri(mid,tip,right,0x36532c);
+ if(kind===1){const y=h+.08,x=ux*.08,z=uz*.08;tri([x-.012,0,z],[x+.012,0,z],[x,y,z],0x405b30);tri([x,0,z-.012],[x,0,z+.012],[x,y,z],0x405b30);for(let k=0;k<5;k++){const b=k*1.2566;tri([x,y,z],[x+Math.cos(b-.4)*.075,y+.025,z+Math.sin(b-.4)*.075],[x+Math.cos(b+.4)*.075,y+.025,z+Math.sin(b+.4)*.075],j%2?0xc7b76c:0xa88aa8);}}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const broadleafGeo=groundPlant(0),bloomGeo=groundPlant(1),groundPlantMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
 const identity=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),branchGeo=new THREE.CylinderGeometry(.52,1,1,7),capGeo=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),mushStem=mat(0x9b8c77),mushCap=mat(0x75463b),glowMush=new THREE.MeshStandardMaterial({color:0x5b9d98,emissive:0x247e78,emissiveIntensity:.65});
@@ -254,7 +254,7 @@ for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(w
 deco.count=nb;flowers.count=nf;group.add(deco,flowers);
 // Batched grass tufts and wildflowers; shared geometry across chunks.
 const gr=rng(Math.imul(cx,18313)^Math.imul(cz,99173)^321);const tufts=new THREE.InstancedMesh(tuftGeo,tuftMat,850);let nt=0;
-for(let i=0;i<850;i++){const x=gr()*64,z=gr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;dummy.position.set(x,height(wx,wz),z);dummy.rotation.set(0,gr()*6.28,0);dummy.scale.setScalar(.55+gr()*.9);dummy.updateMatrix();tufts.setMatrixAt(nt,dummy.matrix);tufts.setColorAt(nt++,new THREE.Color().setHSL(.23+gr()*.12,.45,.25+gr()*.15));}tufts.count=nt;group.add(tufts);
+for(let i=0;i<850;i++){const x=gr()*64,z=gr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;dummy.position.set(x,height(wx,wz),z);dummy.rotation.set(0,gr()*6.28,0);dummy.scale.setScalar(.55+gr()*.9);dummy.updateMatrix();tufts.setMatrixAt(nt,dummy.matrix);tufts.setColorAt(nt++,new THREE.Color().setHSL(.23+gr()*.085,.40,.16+gr()*.11));}tufts.count=nt;group.add(tufts);
 // Deterministic landmarks, including one near the starting area.
 if(!site&&((cx===0&&cz===0)||r()<.012)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>6){const h=height(wx,wz);mesh(blockGeo,ruinMat,group,x,h+.25,z).scale.set(4,.5,4);for(const side of [-1,1]){mesh(blockGeo,ruinMat,group,x+side*1.6,h+1.4,z).scale.set(.65,2.8,.65);}mesh(crystalGeo,crystalMat,group,x,h+1.4,z);for(let j=0;j<4;j++){const a=j*Math.PI/2;const px=x+Math.cos(a)*1.7,pz=z+Math.sin(a)*1.7;mesh(blockGeo,stone,group,px,h+.45,pz).scale.set(.85,.25,.85);mesh(blockGeo,ruinMat,group,px,h+1.1,pz).scale.set(.48,1.2,.48);mesh(blockGeo,stone,group,px,h+1.8,pz).scale.set(.7,.2,.7);}mesh(blockGeo,gold,group,x,h+.65,z).scale.set(1.1,.16,1.1);for(const side of [-1,1]){for(let j=0;j<5;j++){const o=mesh(blockGeo,ruinMat,group,x+side*(1.6-j*.25),h+2.9+j*.22,z);o.scale.set(.52,.38,.65);o.rotation.z=side*.55;}mesh(new THREE.ConeGeometry(.43,.75,4),stone,group,x+side*1.6,h+3.1,z+1.7).userData.ownedGeometry=true;}for(const side of [-1,1]){for(let j=0;j<3;j++){mesh(blockGeo,stone,group,x+side*1.6,h+.45+j*.83,z).scale.set(.78,.13,.78);}mesh(blockGeo,gold,group,x+side*1.6,h+1.65,z+.34).scale.set(.12,.48,.035);}obstacles.push([wx,wz,2.1]);}}
 
@@ -362,6 +362,6 @@ const cameraController=createCameraController(THREE,camera,player,terrainClipDep
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.26';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.26.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
