@@ -1,4 +1,4 @@
-// Arcane World V0.23.6 — visibilidade ampliada
+// Arcane World V0.24.4 — formação das cidades
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -27,22 +27,67 @@ const tr=rng(4451);for(let i=0;i<42000;i++){const x=tr()*512,y=tr()*512,v=130+Ma
 for(let i=0;i<6500;i++){const x=tr()*512,y=tr()*512,rad=.5+tr()*2.8;tc.fillStyle=tr()<.5?'rgba(65,59,48,.18)':'rgba(248,240,218,.19)';tc.beginPath();tc.ellipse(x,y,rad,rad*.45,tr()*Math.PI,0,Math.PI*2);tc.fill();}
 const groundTex=new THREE.CanvasTexture(texCanvas);groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping;groundTex.repeat.set(16,16);groundTex.colorSpace=THREE.SRGBColorSpace;groundTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const grass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:groundTex,bumpMap:groundTex,bumpScale:.10});
-function river(z){return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061);}
+function river(z){const far=THREE.MathUtils.smoothstep(Math.abs(z),100,650);return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061)+far*(210*Math.sin(z*.0014)+85*Math.sin(z*.0031));}
+// Tributaries run from alternating sides of the world to the main channel.
+// World-coordinate distance field shared by terrain, vegetation and buildings.
+function riverDistance(x,z){
+ let d=Math.abs(x-river(z));
+ for(const side of [-1,1]){
+  const offset=side<0?350:700;
+  const k0=Math.round((z-offset)/850);
+  for(let k=k0-1;k<=k0+1;k++){
+   const join=offset+k*850;if(Math.abs(join)>4700)continue;
+   const origin=river(join), u=side*(x-origin);
+   if(u < -12)continue;
+   const t=Math.max(0,u), center=join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006));
+   // Narrower tributaries, but retain a bed wide enough for the 1 m terrain grid.
+   d=Math.min(d,Math.abs(z-center)*1.22);
+  }
+ }
+ return d;
+}
 function road(x){return -12+9*Math.sin(x*.035);}
-// Sites occupy the interior of a chunk, with a clear buffer around the river.
+// Secondary north/south routes connect to the main east/west road.
+const roadAnchors=[-4200,-2800,-1400,-650,650,1400,2800,4200];
+function branchRoad(z,a){const t=z-road(a);return a+95*Math.sin(t*.002)+22*Math.sin(t*.009);}
+function roadDistance(x,z){let d=Math.abs(z-road(x));for(const a of roadAnchors){if(Math.abs(x-a)>130)continue;d=Math.min(d,Math.abs(x-branchRoad(z,a))*1.22);}return d;}
+// Sample crossings once, then index bridge decks by chunk.
+const bridgeIndex=new Map();
+function addBridge(x,z,dx,dz){const length=Math.hypot(dx,dz);if(length<1)return;const ux=dx/length,uz=dz/length;const y=Math.max(.65,naturalHeight(x-dx/2,z-dz/2),naturalHeight(x+dx/2,z+dz/2))+.12;const b={x,z,ux,uz,length,y};for(let cx=Math.floor((x-length/2-4)/64);cx<=Math.floor((x+length/2+4)/64);cx++)for(let cz=Math.floor((z-length/2-4)/64);cz<=Math.floor((z+length/2+4)/64);cz++){const k=cx+','+cz;if(!bridgeIndex.has(k))bridgeIndex.set(k,[]);bridgeIndex.get(k).push(b);}}
+function scanCrossings(point){let start=null;for(let t=-4999;t<=4999;t++){const [x,z]=point(t);const wet=riverDistance(x,z)<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){if(t-start<90){const p=point(Math.max(-4999,start-2)),q=point(Math.min(4999,t+2));addBridge((p[0]+q[0])/2,(p[1]+q[1])/2,q[0]-p[0],q[1]-p[1]);}start=null;}}}
+function bridgeHeight(x,z,h){for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<=b.length/2&&Math.abs(-dx*b.uz+dz*b.ux)<1.8)h=Math.max(h,b.y);}return h;}
+
+// Urban clusters: five capitals, twenty towns and fifty villages.
+// Centers lie near existing routes; individual lots remain clear of water and roads.
+const urbanCenters=[];
+const capitalAnchors=[[-4200,-2800],[-1400,2800],[650,0],[2800,-2800],[4200,2800]];
+function addUrban(a,z,radius,kind){urbanCenters.push({x:branchRoad(z,a),z,radius,kind});}
+for(const [a,z] of capitalAnchors)addUrban(a,z,480,0);
+const urbanR=rng(872341);
+for(const [kind,count,radius] of [[1,20,310],[2,50,170]]){
+ for(let i=0,tries=0;i<count&&tries<20000;tries++){
+  const a=roadAnchors[Math.floor(urbanR()*roadAnchors.length)],z=-4500+urbanR()*9000,x=branchRoad(z,a);
+  if(urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<radius+c.radius+100))continue;
+  addUrban(a,z,radius,kind);i++;
+ }
+}
 function architectureSite(cx,cz){
  const a=rng(Math.imul(cx,91873)^Math.imul(cz,31799)^7123);
- const fixed=cx===-1&&cz===0?0:cx===0&&cz===-1?1:cx===-1&&cz===-1?2:cx===1&&cz===0?3:-1;
- if(fixed<0&&a()>.36)return null;
  const x=cx*64+32,z=cz*64+32;
- for(let dz=-27;dz<=27;dz+=3)if(Math.abs(x-river(z+dz))<34)return null;
- if(fixed<0&&Math.abs(z-road(x))<30)return null;
- return {x,z,type:fixed>=0?fixed:Math.floor(a()*6)};
+ const city=urbanCenters.find(c=>Math.hypot(x-c.x,z-c.z)<c.radius);
+ const roll=a();
+ if(!city&&roll>.035)return null;
+ if(city&&roll>.82)return null;
+ if(roadDistance(x,z)<34)return null;
+ for(let dz=-30;dz<=30;dz+=5)for(let dx=-30;dx<=30;dx+=5)if(riverDistance(x+dx,z+dz)<10||roadDistance(x+dx,z+dz)<3.5)return null;
+ let type=5;
+ if(city){const t=a();type=t<.68?1:t<.80?3:t<.90?2:t<.96?4:0;}
+ return {x,z,type};
 }
 // Shared hydraulic datum: dry ground >= 0, water = -1.2, bed = -3.5.
 const DRY_MIN=0, RIVER_LEVEL=-1.2, RIVER_BED=-3.5;
 // Continuous earthen banks, evaluated in world coordinates on both sides.
-function naturalHeight(x,z){const d=Math.abs(x-river(z));const hills=1-Math.exp(-(x*x+z*z)/3200);const base=1.3*Math.sin(x*.045)*Math.cos(z*.038)+.55*Math.sin((x+z)*.11)+.35*Math.cos(z*.15)+hills*(19*Math.pow(Math.max(0,Math.sin(x*.021+z*.013)*Math.cos(z*.024)),3)+3*Math.sin(x*.028-z*.019));
+function naturalHeight(x,z){const d=riverDistance(x,z);const hills=1-Math.exp(-(x*x+z*z)/3200);const base=1.3*Math.sin(x*.045)*Math.cos(z*.038)+.55*Math.sin((x+z)*.11)+.35*Math.cos(z*.15)+hills*(19*Math.pow(Math.max(0,Math.sin(x*.021+z*.013)*Math.cos(z*.024)),3)+3*Math.sin(x*.028-z*.019));
  const smooth=THREE.MathUtils.smoothstep;
  const bridge=1-smooth(Math.abs(z-3),2,7);
  const crest=THREE.MathUtils.lerp(1.05+.23*Math.sin(z*.19)+.12*Math.cos(z*.43),.30,bridge);
@@ -51,10 +96,11 @@ function naturalHeight(x,z){const d=Math.abs(x-river(z));const hills=1-Math.exp(
  const bank=THREE.MathUtils.lerp(channel,dryBase,smooth(d,6.4,11));
  return bank;
 }
+scanCrossings(t=>[t,road(t)]);for(const a of roadAnchors)scanCrossings(t=>[branchRoad(t,a),t]);
 const siteCache=new Map();
 function getSite(cx,cz){const key=cx+','+cz;if(!siteCache.has(key))siteCache.set(key,architectureSite(cx,cz));return siteCache.get(key);}
-function height(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=(1-THREE.MathUtils.smoothstep(d,26,32))*THREE.MathUtils.smoothstep(Math.abs(x-river(z)),8,13);return THREE.MathUtils.lerp(h,naturalHeight(s.x,s.z),t);}
-function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.10+biome*.15+n*.035,.18+n*.13,.19+n*.13);const d=Math.abs(x-river(z));if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(Math.abs(z-road(x))<3.4){const side=Math.abs(z-road(x)),width=2.65+.32*Math.sin(x*.16)+.22*Math.sin(x*.91+z*.7);const blend=1-THREE.MathUtils.smoothstep(side,width-.55,width+.45);const dirt=new THREE.Color(0x82715d);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&Math.abs(z-road(x))>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&Math.abs(z-road(x))>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+function height(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=(1-THREE.MathUtils.smoothstep(d,26,32))*THREE.MathUtils.smoothstep(riverDistance(x,z),8,13);return THREE.MathUtils.lerp(h,naturalHeight(s.x,s.z),t);}
+function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const biome=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011);c.setHSL(.10+biome*.15+n*.035,.18+n*.13,.19+n*.13);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(roadDistance(x,z)<3.4){const side=roadDistance(x,z),width=2.65+.32*Math.sin(x*.16)+.22*Math.sin(x*.91+z*.7);const blend=1-THREE.MathUtils.smoothstep(side,width-.55,width+.45);const dirt=new THREE.Color(0x82715d);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}colors.push(c.r,c.g,c.b);}g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const bark=mat(0x493c36), leaves=[mat(0x34463c),mat(0x465747)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
 const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.IcosahedronGeometry(1.65,1), rockGeo=new THREE.DodecahedronGeometry(1), groundGeo=new THREE.PlaneGeometry(64,64);
 groundGeo.rotateX(-Math.PI/2);
@@ -180,12 +226,10 @@ function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SI
 const verts=[],depths=[],idx=[],level=RIVER_LEVEL;
 const groundPos=floor.geometry.attributes.position,groundIdx=floor.geometry.index;
 function clipWater(poly,field){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=field(a),db=field(b);if(da>=0)out.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);out.push(a.map((v,k)=>v+(b[k]-v)*t));}}return out;}
-if(cx*64<=42&&(cx+1)*64>=-4){
+if(groundPos.array.some((v,i)=>i%3===1&&v<level)){
  for(let i=0;i<groundIdx.count;i+=3){let poly=[];
-  for(let k=0;k<3;k++){const n=groundIdx.getX(i+k),x=groundPos.getX(n)+32,z=groundPos.getZ(n)+32,y=groundPos.getY(n);poly.push([x,y,z,x+cx*64-river(z+cz*64)]);}
-  if(poly.every(v=>v[3]>5.8)||poly.every(v=>v[3]<-5.8)||poly.every(v=>v[1]>=level))continue;
-  poly=clipWater(poly,v=>5.8-v[3]);if(poly.length<3)continue;
-  poly=clipWater(poly,v=>5.8+v[3]);if(poly.length<3)continue;
+  for(let k=0;k<3;k++){const n=groundIdx.getX(i+k),x=groundPos.getX(n)+32,z=groundPos.getZ(n)+32,y=groundPos.getY(n);poly.push([x,y,z]);}
+  if(poly.every(v=>v[1]>=level))continue;
   poly=clipWater(poly,v=>level-v[1]);if(poly.length<3)continue;
   const base=verts.length/3;for(const v of poly){verts.push(v[0],level,v[2]);depths.push(Math.max(0,level-v[1]));}
   for(let k=1;k<poly.length-1;k++)idx.push(base,base+k,base+k+1);
@@ -194,13 +238,13 @@ if(cx*64<=42&&(cx+1)*64>=-4){
 if(idx.length){const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;}
 // Instanced vegetation keeps draw calls low on mobile.
 const deco=new THREE.InstancedMesh(bushGeo,bushMat,100),flowers=new THREE.InstancedMesh(bushGeo,flowerMat,35);const dummy=new THREE.Object3D();let nb=0,nf=0;
-for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3)continue;const flower=i%4===0;const obj=flower?flowers:deco;if(flower?nf>=35:nb>=100)continue;dummy.position.set(x,height(wx,wz)+.12,z);dummy.scale.set(flower?.17:.45,flower?.24:.35,flower?.17:.45);dummy.rotation.y=r()*6.28;dummy.updateMatrix();obj.setMatrixAt(flower?nf++:nb++,dummy.matrix);}
+for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;const flower=i%4===0;const obj=flower?flowers:deco;if(flower?nf>=35:nb>=100)continue;dummy.position.set(x,height(wx,wz)+.12,z);dummy.scale.set(flower?.17:.45,flower?.24:.35,flower?.17:.45);dummy.rotation.y=r()*6.28;dummy.updateMatrix();obj.setMatrixAt(flower?nf++:nb++,dummy.matrix);}
 deco.count=nb;flowers.count=nf;group.add(deco,flowers);
 // Batched grass tufts and wildflowers; shared geometry across chunks.
 const gr=rng(Math.imul(cx,18313)^Math.imul(cz,99173)^321);const tufts=new THREE.InstancedMesh(tuftGeo,tuftMat,850);let nt=0;
-for(let i=0;i<850;i++){const x=gr()*64,z=gr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3)continue;dummy.position.set(x,height(wx,wz),z);dummy.rotation.set(0,gr()*6.28,0);dummy.scale.setScalar(.55+gr()*.9);dummy.updateMatrix();tufts.setMatrixAt(nt,dummy.matrix);tufts.setColorAt(nt++,new THREE.Color().setHSL(.23+gr()*.12,.45,.25+gr()*.15));}tufts.count=nt;group.add(tufts);
+for(let i=0;i<850;i++){const x=gr()*64,z=gr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;dummy.position.set(x,height(wx,wz),z);dummy.rotation.set(0,gr()*6.28,0);dummy.scale.setScalar(.55+gr()*.9);dummy.updateMatrix();tufts.setMatrixAt(nt,dummy.matrix);tufts.setColorAt(nt++,new THREE.Color().setHSL(.23+gr()*.12,.45,.25+gr()*.15));}tufts.count=nt;group.add(tufts);
 // Deterministic landmarks, including one near the starting area.
-if(!site&&((cx===0&&cz===0)||r()<.12)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(Math.abs(wx-river(wz))>6){const h=height(wx,wz);mesh(blockGeo,ruinMat,group,x,h+.25,z).scale.set(4,.5,4);for(const side of [-1,1]){mesh(blockGeo,ruinMat,group,x+side*1.6,h+1.4,z).scale.set(.65,2.8,.65);}mesh(crystalGeo,crystalMat,group,x,h+1.4,z);for(let j=0;j<4;j++){const a=j*Math.PI/2;const px=x+Math.cos(a)*1.7,pz=z+Math.sin(a)*1.7;mesh(blockGeo,stone,group,px,h+.45,pz).scale.set(.85,.25,.85);mesh(blockGeo,ruinMat,group,px,h+1.1,pz).scale.set(.48,1.2,.48);mesh(blockGeo,stone,group,px,h+1.8,pz).scale.set(.7,.2,.7);}mesh(blockGeo,gold,group,x,h+.65,z).scale.set(1.1,.16,1.1);for(const side of [-1,1]){for(let j=0;j<5;j++){const o=mesh(blockGeo,ruinMat,group,x+side*(1.6-j*.25),h+2.9+j*.22,z);o.scale.set(.52,.38,.65);o.rotation.z=side*.55;}mesh(new THREE.ConeGeometry(.43,.75,4),stone,group,x+side*1.6,h+3.1,z+1.7).userData.ownedGeometry=true;}for(const side of [-1,1]){for(let j=0;j<3;j++){mesh(blockGeo,stone,group,x+side*1.6,h+.45+j*.83,z).scale.set(.78,.13,.78);}mesh(blockGeo,gold,group,x+side*1.6,h+1.65,z+.34).scale.set(.12,.48,.035);}obstacles.push([wx,wz,2.1]);}}
+if(!site&&((cx===0&&cz===0)||r()<.06)){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>6){const h=height(wx,wz);mesh(blockGeo,ruinMat,group,x,h+.25,z).scale.set(4,.5,4);for(const side of [-1,1]){mesh(blockGeo,ruinMat,group,x+side*1.6,h+1.4,z).scale.set(.65,2.8,.65);}mesh(crystalGeo,crystalMat,group,x,h+1.4,z);for(let j=0;j<4;j++){const a=j*Math.PI/2;const px=x+Math.cos(a)*1.7,pz=z+Math.sin(a)*1.7;mesh(blockGeo,stone,group,px,h+.45,pz).scale.set(.85,.25,.85);mesh(blockGeo,ruinMat,group,px,h+1.1,pz).scale.set(.48,1.2,.48);mesh(blockGeo,stone,group,px,h+1.8,pz).scale.set(.7,.2,.7);}mesh(blockGeo,gold,group,x,h+.65,z).scale.set(1.1,.16,1.1);for(const side of [-1,1]){for(let j=0;j<5;j++){const o=mesh(blockGeo,ruinMat,group,x+side*(1.6-j*.25),h+2.9+j*.22,z);o.scale.set(.52,.38,.65);o.rotation.z=side*.55;}mesh(new THREE.ConeGeometry(.43,.75,4),stone,group,x+side*1.6,h+3.1,z+1.7).userData.ownedGeometry=true;}for(const side of [-1,1]){for(let j=0;j<3;j++){mesh(blockGeo,stone,group,x+side*1.6,h+.45+j*.83,z).scale.set(.78,.13,.78);}mesh(blockGeo,gold,group,x+side*1.6,h+1.65,z+.34).scale.set(.12,.48,.035);}obstacles.push([wx,wz,2.1]);}}
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
@@ -210,28 +254,28 @@ function leafSpray(x,y,z,k,a,variant){
  const q=new THREE.Quaternion().setFromAxisAngle(up,a);
  instance(foliageGeo[variant%3],foliageMat,x,y,z,k,k,k,q);
 }
-for(let i=0;i<39;i++){const x=3+r()*58,z=3+r()*58,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||(Math.abs(wz-3)<4&&Math.abs(wx-river(3))<8)||Math.hypot(wx,wz)<8||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+1.4))continue;
+for(let i=0;i<39;i++){const x=3+r()*58,z=3+r()*58,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||(Math.abs(wz-3)<4&&Math.abs(wx-river(3))<8)||Math.hypot(wx,wz)<8||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+1.4))continue;
 if(r()<.76){const k=.8+r()*.85,dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);const yy=h+(2+j*.35)*k,ex=x+dx+ux*1.55*k,ez=z+dz+uz*1.55*k;limb(x+dx,yy,z+dz,ex,yy+1.1*k,ez,.16*k);limb(ex,yy+1.1*k,ez,ex+ux*.65*k,yy+1.9*k,ez+uz*.65*k,.075*k);if(!dead){for(let n=0;n<3;n++){const angle=a+(n-1)*.83, tx=ex+Math.cos(angle)*(.55+n*.14)*k,tz=ez+Math.sin(angle)*(.55+n*.14)*k,ty=yy+(1.55+n*.19)*k;limb(ex,yy+1.1*k,ez,tx,ty,tz,.038*k);leafSpray(tx,ty,tz,k*(.95+n*.09),angle,j+n);}}else{limb(ex,yy+1.1*k,ez,ex-uz*.6*k,yy+1.65*k,ez+ux*.6*k,.055*k);} }if(!dead){for(let n=0;n<4;n++){const angle=n*2.399,tx=x+dx*.5+Math.cos(angle)*.65*k,tz=z+dz*.5+Math.sin(angle)*.65*k,ty=h+(4.9+n*.15)*k;limb(x+dx*.5,h+4.4*k,z+dz*.5,tx,ty,tz,.065*k);leafSpray(tx,ty,tz,k*.9,angle,n);}}obstacles.push([wx,wz,.7*k]);}
 else{const q=new THREE.Quaternion().setFromAxisAngle(up,r()*6.28);instance(crag,stone,x,h+.45,z,.7+r(),.5+r()*.65,.7+r(),q);instance(crag,moss,x,h+.72,z,.65,.28,.62,q);obstacles.push([wx,wz,1.1]);}}
-for(let i=0;i<65;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||Math.abs(wx-river(wz))<5||Math.abs(wz-road(wx))<3)continue;const k=.5+r();instance(branchGeo,mushStem,x,h+.13*k,z,.055*k,.26*k,.055*k);instance(capGeo,i%5===0?glowMush:mushCap,x,h+.28*k,z,.22*k,.12*k,.22*k);}
-const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531);for(let i=0;i<190;i++){const x=fr()*64,z=fr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<5||Math.abs(wz-road(wx))<3.5)continue;const k=.6+fr()*.8;instance(fernGeo,fernMat,x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,fr()*6.28));}
+for(let i=0;i<65;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||riverDistance(wx,wz)<5||roadDistance(wx,wz)<3)continue;const k=.5+r();instance(branchGeo,mushStem,x,h+.13*k,z,.055*k,.26*k,.055*k);instance(capGeo,i%5===0?glowMush:mushCap,x,h+.28*k,z,.22*k,.12*k,.22*k);}
+const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531);for(let i=0;i<190;i++){const x=fr()*64,z=fr()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<5||roadDistance(wx,wz)<3.5)continue;const k=.6+fr()*.8;instance(fernGeo,fernMat,x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,fr()*6.28));}
 // Additional small ground details; no changes to existing population or collision.
 const detailR=rng(Math.imul(cx,73471)^Math.imul(cz,15973)^822);
-for(let i=0;i<95;i++){const x=detailR()*64,z=detailR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<4.1)continue;const path=Math.abs(wz-road(wx))<2.8;const k=.07+detailR()*.17;const q=new THREE.Quaternion().setFromAxisAngle(up,detailR()*6.28);instance(crag,path?stone:moss,x,height(wx,wz)+k*.12,z,k*1.5,k*.45,k,q);}
+for(let i=0;i<95;i++){const x=detailR()*64,z=detailR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<4.1)continue;const path=roadDistance(wx,wz)<2.8;const k=.07+detailR()*.17;const q=new THREE.Quaternion().setFromAxisAngle(up,detailR()*6.28);instance(crag,path?stone:moss,x,height(wx,wz)+k*.12,z,k*1.5,k*.45,k,q);}
 // Independent seed: existing trees, structures and obstacles remain unchanged.
 const underR=rng(Math.imul(cx,61781)^Math.imul(cz,23917)^230);
-for(let i=0;i<460;i++){const x=underR()*64,z=underR()*64,wx=cx*64+x,wz=cz*64+z,d=Math.abs(wz-road(wx));
- if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||d<2.15||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+.15))continue;
+for(let i=0;i<460;i++){const x=underR()*64,z=underR()*64,wx=cx*64+x,wz=cz*64+z,d=roadDistance(wx,wz);
+ if(inSite(wx,wz)||riverDistance(wx,wz)<6||d<2.15||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+.15))continue;
  const patch=.5+.5*Math.sin(wx*.24+Math.cos(wz*.17)*2)*Math.cos(wz*.22);if(d>4&&underR()>patch*.85)continue;
  const k=.55+underR()*.95;instance(i%5===0?bloomGeo:broadleafGeo,groundPlantMat,x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,underR()*6.283));}
 // Scattered gravel and plants along the road shoulders, continuous across chunks.
 for(let i=0;i<160;i++){const x=underR()*64,wx=cx*64+x,side=underR()<.5?-1:1,wz=road(wx)+side*(.35+underR()*3.5),z=wz-cz*64;
- if(z<0||z>=64||inSite(wx,wz)||Math.abs(wx-river(wz))<7)continue;
+ if(z<0||z>=64||inSite(wx,wz)||riverDistance(wx,wz)<7)continue;
  const k=.035+underR()*.105,q=new THREE.Quaternion().setFromAxisAngle(up,underR()*6.283);
- if(Math.abs(wz-road(wx))>2.65&&i%3===0){const a=.35+underR()*.5;instance(broadleafGeo,groundPlantMat,x,height(wx,wz),z,a,a,a,q);}else instance(crag,stone,x,height(wx,wz)+k*.16,z,k*1.6,k*.4,k,q);}
+ if(roadDistance(wx,wz)>2.65&&i%3===0){const a=.35+underR()*.5;instance(broadleafGeo,groundPlantMat,x,height(wx,wz),z,a,a,a,q);}else instance(crag,stone,x,height(wx,wz)+k*.16,z,k*1.6,k*.4,k,q);}
 // Forest litter and low moss patches, kept outside roads and sites.
 const litterR=rng(Math.imul(cx,81233)^Math.imul(cz,92173)^232);
-for(let i=0;i<240;i++){const x=litterR()*64,z=litterR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<4)continue;const h=height(wx,wz),k=.7+litterR()*1.1,q=new THREE.Quaternion().setFromAxisAngle(up,litterR()*6.283);instance(litterGeo,litterMat,x,h+.035,z,k,k,k,q);if(i%9===0)instance(crag,moss,x,h+.025,z,k*.23,.055,k*.18,q);}
+for(let i=0;i<240;i++){const x=litterR()*64,z=litterR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<4)continue;const h=height(wx,wz),k=.7+litterR()*1.1,q=new THREE.Quaternion().setFromAxisAngle(up,litterR()*6.283);instance(litterGeo,litterMat,x,h+.035,z,k,k,k,q);if(i%9===0)instance(crag,moss,x,h+.025,z,k*.23,.055,k*.18,q);}
 // Shared batched architecture; wall collision rectangles leave real doorways.
 if(site){
  const h=height(site.x,site.z), X=site.x-cx*64,Z=site.z-cz*64;
@@ -252,11 +296,10 @@ if(site){
 }
 
 for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat&&batch.m!==litterMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
-// Stone bridge at the deterministic river crossing near z=0.
-if(cz===0&&cx===0){const z=3,x=river(z),y=.35;for(let j=-7;j<=7;j++){const o=mesh(blockGeo,ruinMat,group,x+j*.85,y,z);o.scale.set(.86,.35,3.4);for(const side of [-1,1]){mesh(blockGeo,stone,group,x+j*.85,y+.48,z+side*1.6).scale.set(.86,.65,.25);}}}
-if(cz===0&&cx===0){const z=3,x=river(z);for(const side of [-1,1]){for(let j=-5;j<=5;j++){const xx=x+j*.85;mesh(blockGeo,stone,group,xx,.87,z+side*1.6).scale.set(.83,.16,.39);if(j%2===0){mesh(blockGeo,ruinMat,group,xx,.72,z+side*1.6).scale.set(.32,.72,.38);}}for(let j=-4;j<=4;j++){const a=Math.PI*j/10;const o=mesh(blockGeo,ruinMat,group,x+Math.sin(a)*3.8,-1.55+Math.cos(a)*1.55,z+side*1.35);o.scale.set(1.1,.48,.48);o.rotation.z=-a;}}for(const side of [-1,1]){mesh(blockGeo,stone,group,x+side*4.1,-.75,z).scale.set(.85,2,3.3);}}
+// Bridges follow actual road/river crossings; deck tops match movement height.
+for(const b of bridgeIndex.get(cx+','+cz)||[]){if(Math.floor(b.x/64)!==cx||Math.floor(b.z/64)!==cz)continue;const x=b.x-cx*64,z=b.z-cz*64,angle=-Math.atan2(b.uz,b.ux);const deck=mesh(blockGeo,ruinMat,group,x,b.y-.18,z);deck.scale.set(b.length,.36,3.8);deck.rotation.y=angle;for(const side of [-1,1]){const rail=mesh(blockGeo,stone,group,x-b.uz*side*1.8,b.y+.32,z+b.ux*side*1.8);rail.scale.set(b.length,.64,.22);rail.rotation.y=angle;}}
 // Remote ancient standing stones, batched by chunk and kept off paths.
-const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.18){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(Math.abs(wx-river(wz))>12&&Math.abs(wz-road(wx))>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
+const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.09){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>12&&roadDistance(wx,wz)>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
 
 return {group,obstacles};}
 let lastChunk='';function updateChunks(){const cx=Math.floor(player.position.x/SIZE),cz=Math.floor(player.position.z/SIZE),key=cx+','+cz;if(key===lastChunk)return;lastChunk=key;const keep=new Set();for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){const k=x+','+z;keep.add(k);if(!chunks.has(k))chunks.set(k,makeChunk(x,z));}for(const [k,c] of chunks)if(!keep.has(k)){scene.remove(c.group);c.group.children[0].geometry.dispose();for(const o of c.group.children){if(o.userData.ownedGeometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}chunks.delete(k);}}
@@ -266,12 +309,37 @@ function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
 let target=null;const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||cameraController.thirdMode)return;ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);const p=new THREE.Vector3();const floors=Array.from(chunks.values(),c=>c.group.children[0]);const hits=ray.intersectObjects(floors,false);if(hits.length)target=hits[0].point;});
 const {minimap,notify}=createHUD(chunks,player);
+// Full world map: independent 2D overlay, no additional WebGL scene.
+function createWorldMap(){
+ const mini=document.querySelector('#minimap');
+ const overlay=document.createElement('div'); overlay.style.cssText='display:none;position:fixed;inset:0;z-index:1000;background:#19231e;color:#e6d6b3;padding:12px;box-sizing:border-box;flex-direction:column;gap:8px;touch-action:none;';
+ overlay.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>ARCANE WORLD · 100 km²</strong><button data-close>Fechar ×</button></div><div style="flex:1;min-height:0;position:relative;overflow:hidden"><canvas style="width:100%;height:100%;display:block;touch-action:none"></canvas></div><div style="display:flex;justify-content:center;gap:8px"><button data-minus>−</button><button data-plus>+</button><button data-center>Minha posição</button><button data-reset>Mapa inteiro</button></div><div style="font:11px Arial;text-align:center">Azul: rios · Bege: estradas · Quadrados: cidades · Cinza: ruínas · Amarelo: você</div>';
+ document.body.appendChild(overlay); for(const b of overlay.querySelectorAll('button'))b.style.cssText='background:#354337;color:#f2e2be;border:1px solid #a89670;border-radius:5px;padding:9px;cursor:pointer;';
+ const canvas=overlay.querySelector('canvas'),ctx=canvas.getContext('2d'); let open=false,zoom=1,centerX=0,centerZ=0,scale=1,w=1,h=1,base=null,sites=null;
+ const pointers=new Map();
+ function prepare(){if(base)return;const size=1024;base=document.createElement('canvas');base.width=base.height=size;const c=base.getContext('2d'),im=c.createImageData(size,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const x=(i+.5)*10000/size-5000,z=(j+.5)*10000/size-5000;const n=.5+.5*Math.sin(x*.009+z*.006)*Math.cos(z*.011),k=(j*size+i)*4;im.data[k]=65+n*45;im.data[k+1]=89+n*45;im.data[k+2]=53+n*27;im.data[k+3]=255;}c.putImageData(im,0,0);sites=[];for(let cz=-78;cz<=77;cz++)for(let cx=-78;cx<=77;cx++){const s=architectureSite(cx,cz);if(s)sites.push(s);}}
+ function draw(){if(!open)return;const b=canvas.getBoundingClientRect();w=b.width;h=b.height;if(!w||!h)return;const d=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#111b16';ctx.fillRect(0,0,w,h);scale=Math.min(w,h)/10000*zoom;const X=x=>w/2+(x-centerX)*scale,Z=z=>h/2+(z-centerZ)*scale;ctx.save();ctx.beginPath();ctx.rect(X(-5000),Z(-5000),10000*scale,10000*scale);ctx.clip();ctx.drawImage(base,X(-5000),Z(-5000),10000*scale,10000*scale);
+ function line(fn,from,to,color,width){ctx.beginPath();for(let t=from;t<=to;t+=8){const [x,z]=fn(t);if(t===from)ctx.moveTo(X(x),Z(z));else ctx.lineTo(X(x),Z(z));}ctx.strokeStyle=color;ctx.lineWidth=Math.max(.8,width*scale);ctx.stroke();}
+ line(t=>[river(t),t],-5000,5000,'#5ba4c6',8);for(const side of [-1,1])for(let k=-7;k<=7;k++){const join=(side<0?350:700)+k*850;if(Math.abs(join)>4700)continue;const origin=river(join);line(t=>[origin+side*t,join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006))],0,Math.ceil((5000-side*origin)/8)*8,'#5ba4c6',6);}
+ line(t=>[t,road(t)],-5000,5000,'#d1b184',5);for(const a of roadAnchors)line(t=>[branchRoad(t,a),t],-5000,5000,'#d1b184',4);
+ for(const s of sites){ctx.fillStyle=s.type===5?'#bfc2b7':'#d5bd94';const r=Math.max(.65,12*scale);ctx.fillRect(X(s.x)-r/2,Z(s.z)-r/2,r,r);}
+ for(const c of urbanCenters){const r=c.kind===0?5:c.kind===1?3:2;ctx.fillStyle='#e8c99a';ctx.strokeStyle='#423a2e';ctx.lineWidth=1;ctx.fillRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);ctx.strokeRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);}
+ ctx.fillStyle='#ffe174';ctx.strokeStyle='#30281a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(player.position.x),Z(player.position.z),5,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();ctx.fillStyle='#e6d6b3';ctx.font='12px Arial';ctx.fillText('N ↑',10,18);ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)} m · ${zoom.toFixed(1)}×`,10,h-10);}
+ function changeZoom(v,x=w/2,y=h/2){const old=zoom;zoom=Math.max(1,Math.min(32,v));if(scale){centerX+=(x-w/2)/scale*(1-old/zoom);centerZ+=(y-h/2)/scale*(1-old/zoom);}draw();}
+ function close(){open=false;overlay.style.display='none';pointers.clear();}
+ function show(){prepare();open=true;keys.clear();joy.set(0,0);pid=null;target=null;knob.style.transform='translate(-50%, -50%)';overlay.style.display='flex';draw();}
+ mini.style.pointerEvents='auto';mini.style.cursor='pointer';mini.setAttribute('role','button');mini.setAttribute('aria-label','Abrir mapa do universo');mini.tabIndex=0;mini.addEventListener('click',show);mini.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
+ overlay.querySelector('[data-close]').onclick=close;overlay.querySelector('[data-plus]').onclick=()=>changeZoom(zoom*1.5);overlay.querySelector('[data-minus]').onclick=()=>changeZoom(zoom/1.5);overlay.querySelector('[data-center]').onclick=()=>{centerX=player.position.x;centerZ=player.position.z;zoom=Math.max(zoom,4);draw();};overlay.querySelector('[data-reset]').onclick=()=>{centerX=centerZ=0;zoom=1;draw();};
+ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];if(other){const a=Math.hypot(p.x-other.x,p.y-other.y),b=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(a>5&&b>5){const r=canvas.getBoundingClientRect();changeZoom(zoom*b/a,(e.clientX+other.x)/2-r.left,(e.clientY+other.y)/2-r.top);}}else{centerX-=(e.clientX-p.x)/scale;centerZ-=(e.clientY-p.y)/scale;centerX=Math.max(-5000,Math.min(5000,centerX));centerZ=Math.max(-5000,Math.min(5000,centerZ));draw();}pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>pointers.delete(e.pointerId));canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(zoom*Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top);},{passive:false});addEventListener('resize',draw);addEventListener('keydown',e=>{if(open&&e.key==='Escape')close();});return {get open(){return open;},draw};
+}
+const worldMap=createWorldMap();
+
 function free(x,z){if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.obstacles)if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
 const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),down=new THREE.Vector3(1,0,1).normalize();let phase=0,lastMap=0;const dustGeo=new THREE.BufferGeometry(),dustPositions=new Float32Array(180*3),dustR=rng(873);for(let i=0;i<180;i++){dustPositions[i*3]=(dustR()-.5)*48;dustPositions[i*3+1]=dustR()*9;dustPositions[i*3+2]=(dustR()-.5)*48;}dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc8d6c2,size:.065,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);updateChunks();
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<6.35)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.23.6';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.24.4';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
