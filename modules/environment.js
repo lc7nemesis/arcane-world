@@ -9,10 +9,10 @@ tuftMat.onBeforeCompile=shader=>{
  transformed.x+=breeze*position.y*.22;
  transformed.z+=cos(arcWind*1.2+instanceMatrix[3].z*.2)*position.y*.12;`);
 };
-const dayColor=new THREE.Color(0x778b91),nightColor=new THREE.Color(0x17263e),twilightColor=new THREE.Color(0x986b58);
-const daySun=new THREE.Color(0xffe0b5),nightSun=new THREE.Color(0x91b5ed),warmSun=new THREE.Color(0xffa05c);
+const dayColor=new THREE.Color(0x84969c),nightColor=new THREE.Color(0x17263e),twilightColor=new THREE.Color(0x986b58);
+const daySun=new THREE.Color(0xffe5c5),nightSun=new THREE.Color(0x91b5ed),warmSun=new THREE.Color(0xffa05c);
 let worldTime=0,daylight=1,solarHour=9;
-const skyGlow=new THREE.Color(), skyDay=new THREE.Color(0xc3d9ef), groundDay=new THREE.Color(0x64503c);
+const skyGlow=new THREE.Color(), skyDay=new THREE.Color(0xc7dcef), groundDay=new THREE.Color(0x51483c);
 function updateAtmosphere(dt){
  worldTime+=dt;windTime.value=worldTime;
  const hour=(9+worldTime/60)%24; solarHour=hour;
@@ -21,10 +21,10 @@ function updateAtmosphere(dt){
  const twilight=Math.max(0,1-Math.abs(elevation)*4)*.65;
  skyGlow.copy(nightColor).lerp(dayColor,daylight).lerp(twilightColor,twilight);
  scene.background.copy(skyGlow);scene.fog.color.copy(skyGlow);
- ambient.intensity=.48+.52*daylight;
+ ambient.intensity=.44+.43*daylight;
  ambient.color.set(0x829cc5).lerp(skyDay,daylight);
  ambient.groundColor.set(0x292c38).lerp(groundDay,daylight);
- sun.intensity=.42+2.65*daylight;
+ sun.intensity=.38+3.05*daylight;
  sun.color.copy(nightSun).lerp(daySun,daylight).lerp(warmSun,twilight);
  waterMat.uniforms.daylight.value=daylight;
 }
@@ -53,5 +53,5 @@ function updateBirds(dt){
  if(b.age>16||Math.hypot(p.x-player.position.x,p.z-player.position.z)>65){scene.remove(b.root);birds.splice(i,1);}
  }
 }
-return {sunOffset(out){const a=(solarHour-12)*Math.PI/12; const h=22+28*Math.abs(Math.cos(a)); return out.set(34*Math.sin(a),h,22);},update(dt){updateAtmosphere(dt);updateBirds(dt);}};
+return {sunOffset(out){const a=(solarHour-12)*Math.PI/12; const h=16+34*Math.max(0,Math.cos(a)); return out.set(38*Math.sin(a),h,25);},update(dt){updateAtmosphere(dt);updateBirds(dt);}};
 }
