@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcane World</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div id="game-container"></div>
+    <div id="hud">
+        <div id="player-info">
+            <h2>ARCANE WORLD</h2>
+            <span id="version">V0.1</span>
+            <p>Nível: <span id="level">1</span></p>
+            <div class="bar health-bar">
+                <div id="health-fill"></div>
+                <span id="health-text">100 / 100</span>
+            </div>
+            <div class="bar mana-bar">
+                <div id="mana-fill"></div>
+                <span id="mana-text">100 / 100</span>
+            </div>
+        </div>
+        <div id="minimap">
+            <canvas id="minimap-canvas"></canvas>
+        </div>
+        <div id="inventory">
+            <div class="slot" id="artifact-1"></div>
+            <div class="slot" id="artifact-2"></div>
+            <div class="slot" id="artifact-3"></div>
+            <div class="slot" id="artifact-4"></div>
+            <div class="slot" id="artifact-5"></div>
+        </div>
+        <div id="abilities">
+            <button class="ability" id="ability-1">Q</button>
+            <button class="ability" id="ability-2">W</button>
+            <button class="ability" id="ability-3">E</button>
+            <button class="ability" id="ability-4">R</button>
+        </div>
+        <div id="joystick">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="notification"></div>
+    </div>
+    <div id="loading-screen">
+        <h1>ARCANE WORLD</h1>
+        <p>Preparando o universo...</p>
+    </div>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="./game.js"></script>
+</body>
+</html>
