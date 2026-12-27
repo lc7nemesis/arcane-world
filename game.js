@@ -1,4 +1,4 @@
-// Arcane World V0.20 — copas procedurais ramificadas
+// Arcane World V0.21 — agua procedural multicamera
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -85,13 +85,41 @@ for(let variant=0;variant<3;variant++){
 const moss=mat(0x4d6240), twig=mat(0x4b4036);
 const fernGeo=new THREE.BufferGeometry(),fv=[];for(let j=0;j<7;j++){const a=j*2.399;for(let k=1;k<8;k++){const u=k/8,d=u*.85,y=Math.sin(u*2.4)*.48,w=.19*Math.sin(u*Math.PI);for(const sign of [-1,1]){const X=Math.cos(a),Z=Math.sin(a);fv.push(X*d,y,Z*d,X*(d+.12)-Z*w*sign,y+.035,Z*(d+.12)+X*w*sign,X*(d+.15),y+.02,Z*(d+.15));}}}fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({color:0x496344,side:THREE.DoubleSide,roughness:1});
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
-const waterMat=new THREE.ShaderMaterial({uniforms:{time:{value:0}, daylight:{value:1}},side:THREE.DoubleSide,vertexShader:`varying vec3 wp; void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,fragmentShader:`varying vec3 wp; uniform float time; uniform float daylight;
-void main(){float center=19.+12.*sin(wp.z*.025)+5.*sin(wp.z*.061);float d=abs(wp.x-center);float t=time*.65;float a=sin(wp.x*2.4+wp.z*.7+t+sin(wp.z*.8-t)*1.3);float b=sin(wp.x*4.7-wp.z*1.1+t*.8+sin(wp.z*1.6)*.8);float wave=pow(max(0.,a*.65+b*.35),5.);float bank=smoothstep(2.4,3.7,d);vec3 c=mix(vec3(.018,.065,.085),vec3(.085,.18,.15),bank);c+=vec3(.12,.17,.17)*wave;
-float ripple=sin(wp.z*8.0+wp.x*3.0-t*2.0+sin(wp.x*5.0+t));
-float glint=pow(max(0.,ripple),12.)*pow(max(0.,a),3.);
-vec3 viewDir=normalize(cameraPosition-wp);vec3 normal=normalize(vec3(.12*cos(wp.x*2.4+wp.z*.7+t),1.,.09*cos(wp.z*4.7-t)));float fresnel=pow(1.-clamp(dot(viewDir,normal),0.,1.),4.);c=mix(c,vec3(.28,.39,.43)*mix(.25,1.,daylight),fresnel*.65);c+=vec3(.09,.13,.15)*glint*daylight;float foam=smoothstep(3.35,3.65,d+sin(wp.z*2.8+t)*.12)*(.35+.65*pow(.5+.5*sin(wp.z*1.7-t),3.));c=mix(c,vec3(.38,.51,.48),foam*.65);gl_FragColor=vec4(c*mix(.32,1.,daylight),1.);
-#include <colorspace_fragment>
-}`});
+// V0.21: shared world-space river shader, independent of camera mode.
+const waterMat=new THREE.ShaderMaterial({
+ uniforms:{time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
+ transparent:true,depthWrite:false,side:THREE.DoubleSide,
+ vertexShader:`attribute float bedDepth; varying vec3 wp; varying float depth; varying float viewDepth;
+ void main(){wp=(modelMatrix*vec4(position,1.)).xyz;depth=bedDepth;vec4 mv=viewMatrix*vec4(wp,1.);viewDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`varying vec3 wp; varying float depth; varying float viewDepth;
+ uniform float time,daylight,fogStart,fogEnd;uniform vec3 skyColor,sunDirection,sunTint;
+ void main(){
+ float t=time;vec2 p=wp.xz;
+ float a=dot(p,vec2(1.5,2.3))-t*1.6;
+ float b=dot(p,vec2(-3.7,1.1))-t*2.1;
+ float c=dot(p,vec2(6.2,4.1))-t*3.2;
+ float d=dot(p,vec2(-10.3,7.8))-t*4.4;
+ vec2 slope=.035*vec2(1.5,2.3)*cos(a)+.012*vec2(-3.7,1.1)*cos(b)+.004*vec2(6.2,4.1)*cos(c)+.0015*vec2(-10.3,7.8)*cos(d);
+ vec3 n=normalize(vec3(-slope.x,1.,-slope.y));vec3 v=normalize(cameraPosition-wp);if(v.y<0.)n=-n;
+ float nv=clamp(dot(n,v),0.,1.);float fresnel=.025+.975*pow(1.-nv,5.);
+ float thickness=max(0.,depth);float absorption=1.-exp(-thickness*.85/max(.28,nv));
+ float light=mix(.24,1.,daylight);
+ vec3 body=mix(vec3(.095,.19,.14),vec3(.012,.075,.085),absorption)*light;
+ float caustic=pow(.5+.5*sin(p.x*8.+sin(p.y*5.-t)*1.8+t)*sin(p.y*7.+sin(p.x*4.+t)),5.);
+ body+=vec3(.12,.16,.09)*caustic*exp(-thickness*1.8)*daylight;
+ vec3 reflected=mix(vec3(.055,.09,.085)*light,skyColor,clamp(reflect(-v,n).y*.65+.35,0.,1.));
+ vec3 color=mix(body,reflected,fresnel);
+ vec3 halfDir=normalize(v+sunDirection);float spec=pow(max(0.,dot(n,halfDir)),110.);
+ color+=sunTint*spec*(.12+.8*daylight);
+ float edge=1.-smoothstep(.025,.30,thickness);float streak=.5+.5*sin(p.y*3.4-t*1.8+sin(p.x*5.));
+ float foam=edge*smoothstep(.55,.9,streak)*.68;
+ color=mix(color,vec3(.48,.58,.52)*light,foam);
+ float alpha=clamp(.13+.70*absorption+.65*fresnel+foam*.55+spec*.35,0.,.98);
+ float fog=smoothstep(fogStart,fogEnd,viewDepth);color=mix(color,skyColor,fog);alpha=mix(alpha,1.,fog);
+ gl_FragColor=vec4(color,alpha);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }`});
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
 const bushMat=mat(0x46533b), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
@@ -114,8 +142,11 @@ grass.onBeforeCompile=function(shader){
 grass.customProgramCacheKey=()=> 'arcane-terrain-foreground-v075';
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const inSite=(x,z)=>site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<13;r();
 // Water ribbon uses world coordinates, so adjoining chunks align.
-const verts=[],idx=[];for(let j=0;j<=64;j++){const z=cz*64+j, center=river(z)-cx*64;const l=Math.max(0,Math.min(64,center-3.7)), rr=Math.max(0,Math.min(64,center+3.7));verts.push(l,-.85,j,rr,-.85,j);if(j<64){const k=j*2;idx.push(k,k+2,k+1,k+1,k+2,k+3);}}
-const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.userData.ownedGeometry=true;
+const verts=[],idx=[],depths=[];const across=12;
+for(let j=0;j<=64;j++){const z=cz*64+j,center=river(z)-cx*64;const l=Math.max(0,Math.min(64,center-5.8)),rr=Math.max(0,Math.min(64,center+5.8));
+ for(let i=0;i<=across;i++){const x=l+(rr-l)*i/across;verts.push(x,-.85,j);depths.push(Math.max(0,-.85-height(cx*64+x,z)));}
+ if(j<64)for(let i=0;i<across;i++){const k=j*(across+1)+i;idx.push(k,k+across+1,k+1,k+1,k+across+1,k+across+2);}}
+const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;
 // Instanced vegetation keeps draw calls low on mobile.
 const deco=new THREE.InstancedMesh(bushGeo,bushMat,100),flowers=new THREE.InstancedMesh(bushGeo,flowerMat,35);const dummy=new THREE.Object3D();let nb=0,nf=0;
 for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||Math.abs(wx-river(wz))<6||Math.abs(wz-road(wx))<3)continue;const flower=i%4===0;const obj=flower?flowers:deco;if(flower?nf>=35:nb>=100)continue;dummy.position.set(x,height(wx,wz)+.12,z);dummy.scale.set(flower?.17:.45,flower?.24:.35,flower?.17:.45);dummy.rotation.y=r()*6.28;dummy.updateMatrix();obj.setMatrixAt(flower?nf++:nb++,dummy.matrix);}
@@ -180,7 +211,7 @@ const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.20';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}const moving=dir.lengthSq()>.001;if(moving){dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);if(Math.abs(player.position.z-3)<1.5&&Math.abs(player.position.x-river(3))<4.7)player.position.y=Math.max(player.position.y,.525);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?25:22+8*haze+fogOffset;scene.fog.far=cameraController.thirdMode?62:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.21';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
