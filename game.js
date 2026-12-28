@@ -1,4 +1,4 @@
-// Arcane World V0.33.3 — seis biomas procedurais
+// Arcane World V0.34 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -205,17 +205,17 @@ const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boo
 const waterMat=new THREE.ShaderMaterial({
  uniforms:{terrainClip:{value:-10},time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
  transparent:true,depthWrite:false,side:THREE.DoubleSide,
- vertexShader:`attribute float bedDepth; varying vec3 wp; varying float depth; varying float viewDepth;
- void main(){wp=(modelMatrix*vec4(position,1.)).xyz;depth=bedDepth;vec4 mv=viewMatrix*vec4(wp,1.);viewDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
- fragmentShader:`varying vec3 wp; varying float depth; varying float viewDepth;
+ vertexShader:`attribute float bedDepth; attribute vec3 waterTint; attribute vec2 waterFlow; attribute float pierWake; varying vec3 tint; varying vec2 flow; varying float wake; varying vec3 wp; varying float depth; varying float viewDepth;
+ void main(){wp=(modelMatrix*vec4(position,1.)).xyz;depth=bedDepth;tint=waterTint;flow=waterFlow;wake=pierWake;vec4 mv=viewMatrix*vec4(wp,1.);viewDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`varying vec3 tint; varying vec2 flow; varying float wake; varying vec3 wp; varying float depth; varying float viewDepth;
  uniform float time,daylight,fogStart,fogEnd,terrainClip;uniform vec3 skyColor,sunDirection,sunTint;
  void main(){
  float arcMask=1.0-smoothstep(terrainClip-3.0,terrainClip+3.0,viewDepth);
  float arcNoise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
  if(arcMask>arcNoise) discard;
- float t=time;vec2 p=wp.xz;
- float a=dot(p,vec2(1.5,2.3))-t*1.6;
- float b=dot(p,vec2(-3.7,1.1))-t*2.1;
+ float t=time;vec2 p=wp.xz; vec2 f=normalize(flow+vec2(.0001,.0001)); vec2 q=p-f*t*.65;
+ float a=dot(q,vec2(1.5,2.3))+sin(p.x*.31+p.y*.23)*.8;
+ float b=dot(q,vec2(-3.7,1.1))-t*.65;
  float c=dot(p,vec2(6.2,4.1))-t*3.2;
  float d=dot(p,vec2(-10.3,7.8))-t*4.4;
  vec2 slope=.035*vec2(1.5,2.3)*cos(a)+.012*vec2(-3.7,1.1)*cos(b)+.004*vec2(6.2,4.1)*cos(c)+.0015*vec2(-10.3,7.8)*cos(d);
@@ -223,17 +223,21 @@ const waterMat=new THREE.ShaderMaterial({
  float nv=clamp(dot(n,v),0.,1.);float fresnel=.025+.975*pow(1.-nv,5.);
  float thickness=max(0.,depth);float absorption=1.-exp(-thickness*.85/max(.28,nv));
  float light=mix(.24,1.,daylight);
- vec3 body=mix(vec3(.095,.19,.14),vec3(.012,.075,.085),absorption)*light;
+ vec3 body=mix(tint*.95, tint*vec3(.19,.43,.57),absorption)*light;
  float caustic=pow(.5+.5*sin(p.x*8.+sin(p.y*5.-t)*1.8+t)*sin(p.y*7.+sin(p.x*4.+t)),5.);
  body+=vec3(.12,.16,.09)*caustic*exp(-thickness*1.8)*daylight;
  vec3 reflected=mix(vec3(.055,.09,.085)*light,skyColor,clamp(reflect(-v,n).y*.65+.35,0.,1.));
  vec3 color=mix(body,reflected,fresnel);
  vec3 halfDir=normalize(v+sunDirection);float spec=pow(max(0.,dot(n,halfDir)),110.);
  color+=sunTint*spec*(.12+.8*daylight);
- float edge=1.-smoothstep(.025,.30,thickness);float streak=.5+.5*sin(p.y*3.4-t*1.8+sin(p.x*5.));
- float foam=edge*smoothstep(.55,.9,streak)*.68;
+ float edge=1.-smoothstep(.035,.38,thickness);float streak=.5+.5*sin(dot(q,vec2(2.1,3.4))+sin(p.x*5.));
+ float foam=edge*smoothstep(.62,.94,streak)*.55;
+ float wakePattern=.5+.5*sin(dot(q,vec2(4.1,5.3))+sin(dot(q,vec2(-2.,3.))));
+ foam=clamp(foam+wake*smoothstep(.52,.92,wakePattern)*.62,0.,.85);
+ float currentLines=pow(.5+.5*sin(dot(q,vec2(-f.y,f.x))*13.+sin(dot(q,f)*1.7)),9.);
+ color+=vec3(.045,.065,.07)*currentLines*daylight*(.35+.65*nv);
  color=mix(color,vec3(.48,.58,.52)*light,foam);
- float alpha=clamp(.13+.70*absorption+.65*fresnel+foam*.55+spec*.35,0.,.98);
+ float alpha=clamp(.07+.76*absorption+.65*fresnel+foam*.55+spec*.35,0.,.98);
  float fog=smoothstep(fogStart,fogEnd,viewDepth);color=mix(color,skyColor,fog);alpha=mix(alpha,1.,fog);
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
@@ -325,7 +329,22 @@ const lanternGlow=new THREE.MeshStandardMaterial({color:0xffbd64,emissive:0xff8b
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const inSite=(x,z)=>site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27;r();
 // V0.23.3: intersect the actual terrain triangles with the water level.
 // The shoreline follows the rendered ground, not a fixed-width floating ribbon.
-const verts=[],depths=[],idx=[],level=RIVER_LEVEL;
+const verts=[],depths=[],idx=[],waterTints=[],waterFlows=[],pierWakes=[],level=RIVER_LEVEL;
+const regionalWater=[[.085,.19,.135],[.12,.23,.19],[.18,.19,.105],[.105,.145,.075],[.16,.23,.21],[.075,.13,.25]];
+function waterVisual(wx,wz){
+ const q=biomeAt(wx,wz),a=regionalWater[q.a],b=regionalWater[q.b];
+ waterTints.push(...a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],q.t)));
+ let best=Math.abs(wx-river(wz))/1.7,fx=(river(wz+1)-river(wz-1))*.5,fz=1;
+ for(const side of [-1,1]){const offset=side<0?350:700,k0=Math.round((wz-offset)/850);for(let k=k0-1;k<=k0+1;k++){
+ const join=offset+k*850;if(Math.abs(join)>4700)continue;const u=side*(wx-river(join));if(u< -12)continue;const t=Math.max(0,u),center=join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006)),d=Math.abs(wz-center)*1.22/1.7;
+ if(d<best){best=d;fx=-side;fz=-side*(105*.0017*Math.cos(t*.0017)+34*.006*Math.cos(t*.006));}
+ }}
+ const len=Math.hypot(fx,fz);fx/=len;fz/=len;waterFlows.push(fx,fz);
+ let wake=0;for(const p of bridgeIndex.get(Math.floor(wx/64)+','+Math.floor(wz/64))||[]){const timber=p.type===0||p.type===2;if(p.number%(timber?3:4)!==0)continue;if(p.y-.4<=naturalHeight(p.x,p.z)+.1)continue;
+ const dx=wx-p.x,dz=wz-p.z,along=dx*fx+dz*fz,across=Math.abs(-dx*fz+dz*fx);
+ const spread=p.width*.45+.22*Math.max(0,along);const w=(1-THREE.MathUtils.smoothstep(across,spread*.65,spread+1))*(1-THREE.MathUtils.smoothstep(Math.abs(along),.4,3.5))*(.45+.55*THREE.MathUtils.smoothstep(along,-.7,.7));wake=Math.max(wake,w);
+ }pierWakes.push(wake);
+}
 const groundPos=floor.geometry.attributes.position,groundIdx=floor.geometry.index;
 function clipWater(poly,field){const out=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],da=field(a),db=field(b);if(da>=0)out.push(a);if((da>=0)!==(db>=0)){const t=da/(da-db);out.push(a.map((v,k)=>v+(b[k]-v)*t));}}return out;}
 if(groundPos.array.some((v,i)=>i%3===1&&v<level)){
@@ -333,11 +352,11 @@ if(groundPos.array.some((v,i)=>i%3===1&&v<level)){
   for(let k=0;k<3;k++){const n=groundIdx.getX(i+k),x=groundPos.getX(n)+32,z=groundPos.getZ(n)+32,y=groundPos.getY(n);poly.push([x,y,z]);}
   if(poly.every(v=>v[1]>=level))continue;
   poly=clipWater(poly,v=>level-v[1]);if(poly.length<3)continue;
-  const base=verts.length/3;for(const v of poly){verts.push(v[0],level,v[2]);depths.push(Math.max(0,level-v[1]));}
+  const base=verts.length/3;for(const v of poly){verts.push(v[0],level,v[2]);depths.push(Math.max(0,level-v[1]));waterVisual(cx*64+v[0],cz*64+v[2]);}
   for(let k=1;k<poly.length-1;k++)idx.push(base,base+k,base+k+1);
  }
 }
-if(idx.length){const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;}
+if(idx.length){const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));wg.setAttribute('bedDepth',new THREE.Float32BufferAttribute(depths,1));wg.setAttribute('waterTint',new THREE.Float32BufferAttribute(waterTints,3));wg.setAttribute('waterFlow',new THREE.Float32BufferAttribute(waterFlows,2));wg.setAttribute('pierWake',new THREE.Float32BufferAttribute(pierWakes,1));wg.setIndex(idx);wg.computeVertexNormals();const water=mesh(wg,waterMat,group,0,0,0);water.castShadow=false;water.receiveShadow=false;water.userData.ownedGeometry=true;}
 // Instanced vegetation keeps draw calls low on mobile.
 const deco=new THREE.InstancedMesh(bushGeo,bushMat,100),flowers=new THREE.InstancedMesh(bushGeo,flowerMat,35);const dummy=new THREE.Object3D();let nb=0,nf=0;
 for(let i=0;i<135;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3)continue;const flower=i%4===0;const obj=flower?flowers:deco;if(flower?nf>=35:nb>=100)continue;dummy.position.set(x,height(wx,wz)+.12,z);dummy.scale.set(flower?.17:.45,flower?.24:.35,flower?.17:.45);dummy.rotation.y=r()*6.28;dummy.updateMatrix();obj.setMatrixAt(flower?nf++:nb++,dummy.matrix);}
@@ -631,6 +650,6 @@ function updateRegionalAtmosphere(dt){
 }
 
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.33.3';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.34';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
