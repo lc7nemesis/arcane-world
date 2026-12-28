@@ -1,4 +1,4 @@
-// Arcane World V0.31.4 — seis biomas procedurais
+// Arcane World V0.31.5 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -482,7 +482,34 @@ const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
 const environment=createEnvironment(THREE,scene,ambient,sun,waterMat,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.31.4';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+// Regional atmosphere: apply after the existing day/night update, without accumulating tint.
+const regionalAtmospheres=[
+ // fog tint, sunlight tint, ambient tint, fog near/far scales, sun/ambient scales, mote color, opacity, size
+ [0x526b55,0xdce8bf,0x9ab69a,.92,.94,.88,.94,0xc8d6a2,.36,.065],
+ [0xaabfc7,0xfff2d5,0xd5e5ff,1.12,1.10,1.05,1.08,0xe3e5c6,.20,.055],
+ [0x9b8065,0xffbd78,0xe0b38b,.98,1.00,.98,1.00,0xeac28a,.36,.075],
+ [0x647e72,0xc4d6b9,0x8cae9c,.58,.76,.72,.90,0xa9d4b7,.42,.075],
+ [0xbba17e,0xffd49a,0xe4c7a3,1.05,1.05,1.14,1.04,0xe4c99c,.42,.065],
+ [0x626caa,0xb6c6ff,0x9bafff,.78,.86,.85,1.05,0xaacaff,.78,.115]
+].map(p=>p.map((v,i)=>[0,1,2,7].includes(i)?new THREE.Color(v):v));
+const atmosphereCurrent=regionalAtmospheres[0].map(v=>typeof v==='number'?v:v.clone());
+const atmosphereTargetColor=new THREE.Color();let atmosphereReady=false;
+function updateRegionalAtmosphere(dt){
+ const q=biomeAt(player.position.x,player.position.z),a=regionalAtmospheres[q.a],b=regionalAtmospheres[q.b];
+ const blend=atmosphereReady?1-Math.exp(-dt*2):1;atmosphereReady=true;
+ for(let i=0;i<a.length;i++){
+  if(typeof a[i]==='number')atmosphereCurrent[i]=THREE.MathUtils.lerp(atmosphereCurrent[i],THREE.MathUtils.lerp(a[i],b[i],q.t),blend);
+  else atmosphereCurrent[i].lerp(atmosphereTargetColor.copy(a[i]).lerp(b[i],q.t),blend);
+ }
+ const p=atmosphereCurrent,day=waterMat.uniforms.daylight.value;
+ scene.fog.color.lerp(p[0],.16+.24*day);scene.background.copy(scene.fog.color);
+ sun.color.lerp(p[1],.35*day);ambient.color.lerp(p[2],.25+.18*day);
+ sun.intensity*=p[5];ambient.intensity*=p[6];
+ scene.fog.near*=p[3];scene.fog.far=Math.max(scene.fog.near+8,scene.fog.far*p[4]);
+ dust.material.color.copy(p[7]);dust.material.opacity=p[8];dust.material.size=p[9];
+}
+
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.31.5';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
