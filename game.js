@@ -1,4 +1,4 @@
-// Arcane World V0.33.2 — seis biomas procedurais
+// Arcane World V0.33.3 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -413,7 +413,8 @@ if(site){
  const aq=biomeAt(site.x,site.z), aid=aq.t>.5?aq.b:aq.a, masonryMat=archStone[aid], roofMat=archRoof[aid];
  const arng=rng(Math.imul(cx,19531)^Math.imul(cz,71129)^330);
  const box=(x,z,w,d,y,hh,m=masonryMat,solid=false)=>{instance(blockGeo,m,X+x*S,h+(y+hh/2)*S,Z+z*S,w*S,hh*S,d*S);if(solid)obstacles.push([site.x+x*S,site.z+z*S,0,w*S/2,d*S/2]);};
- const wall=(x,z,w,d,hh=3)=>{box(x,z,w,d,0,hh,masonryMat,true);const low=Math.min(height(site.x+(x-w/2)*S,site.z+(z-d/2)*S),height(site.x+(x+w/2)*S,site.z+(z+d/2)*S),height(site.x+(x-w/2)*S,site.z+(z+d/2)*S),height(site.x+(x+w/2)*S,site.z+(z-d/2)*S));const fd=Math.max(.12,(h-low)/S+.12);box(x,z,w,d,-fd,fd,masonryMat);box(x,z,w+.12,d+.12,hh-.18,.2,stone);box(x,z,w+.18,d+.18,0,.24,stone);if(hh>2){box(x,z,w+.09,d+.09,hh*.48,.11,stone);const along=w>d;const span=along?w:d;for(let u=-span/2+.6;u<span/2-.3;u+=2.2){if(span<2)break;box(x+(along?u:0),z+(along?0:u),along?.28:w+.22,along?d+.22:.28,0,hh*.88,ruinMat);}}};
+ const ruinWalls=[];
+ const wall=(x,z,w,d,hh=3)=>{if(site.type===5)ruinWalls.push({x,z,w,d,hh});box(x,z,w,d,0,hh,masonryMat,true);const low=Math.min(height(site.x+(x-w/2)*S,site.z+(z-d/2)*S),height(site.x+(x+w/2)*S,site.z+(z+d/2)*S),height(site.x+(x-w/2)*S,site.z+(z+d/2)*S),height(site.x+(x+w/2)*S,site.z+(z-d/2)*S));const fd=Math.max(.12,(h-low)/S+.12);box(x,z,w,d,-fd,fd,masonryMat);box(x,z,w+.12,d+.12,hh-.18,.2,stone);box(x,z,w+.18,d+.18,0,.24,stone);if(hh>2){box(x,z,w+.09,d+.09,hh*.48,.11,stone);const along=w>d;const span=along?w:d;for(let u=-span/2+.6;u<span/2-.3;u+=2.2){if(span<2)break;box(x+(along?u:0),z+(along?0:u),along?.28:w+.22,along?d+.22:.28,0,hh*.88,ruinMat);}}};
  const pillar=(x,z,hh=4)=>{wall(x,z,.85,.85,hh);box(x,z,1.15,1.15,0,.25,stone);box(x,z,1.15,1.15,hh,.22,stone);};
  const outerWall=wall,outerBox=box;
  const tower=(x,z)=>{const factor=.78+arng()*.44;const bw=outerWall,bb=outerBox;const wall=(x,z,w,d,hh)=>bw(x,z,w,d,hh*factor);const box=(x,z,w,d,y,hh,m,solid)=>bb(x,z,w,d,y*factor,hh*factor,m,solid);wall(x-1.8,z,.6,4,6);wall(x+1.8,z,.6,4,6);wall(x,z-1.8,3.6,.6,6);wall(x-1.25,z+1.8,1.1,.6,6);wall(x+1.25,z+1.8,1.1,.6,6);box(x,z+1.8,1.4,.6,2.5,3.5);box(x,z,4.1,4.1,5.8,.25,stone);for(let i=-1;i<=1;i++){box(x+i*1.4,z-1.8,.7,.65,6,.75);box(x+i*1.4,z+1.8,.7,.65,6,.75);box(x-1.8,z+i*1.4,.65,.7,6,.75);box(x+1.8,z+i*1.4,.65,.7,6,.75);}};
@@ -448,6 +449,51 @@ if(site){
  case 3: wall(-4,0,.8,8,4);wall(0,-4,8,.8,3);wall(4,-2,.8,4,2);pillar(-4,-4,5);pillar(4,-4,3);break;
  }
  for(let i=0;i<8;i++){const x=rr()*17-8.5,z=rr()*17-8.5;box(x,z,.4+rr(),.4+rr(),0,.2+rr()*.6,stone);}for(let i=0;i<22;i++){const x=arng()*18-9,z=arng()*18-9,k=.13+arng()*.42;instance(crag,i%3===0?moss:masonryMat,X+x*S,height(site.x+x*S,site.z+z*S)+k*.25,Z+z*S,k*S,k*.65*S,k*S,new THREE.Quaternion().setFromAxisAngle(up,arng()*6.28));}
+ // Independent ruin-only seed: preserve all previous placements.
+ const vr=rng(Math.imul(cx,73517)^Math.imul(cz,91393)^333), invasion=.35+vr()*.65;
+ const lush=[1,.85,.85,1.2,.38,1][aid], density=invasion*lush;
+ const yaw=()=>new THREE.Quaternion().setFromAxisAngle(up,vr()*6.283);
+ const clear=(x,z)=>roadDistance(cx*64+x,cz*64+z)>4.5&&riverDistance(cx*64+x,cz*64+z)>12;
+ for(const w of ruinWalls){
+  const along=w.w>w.d, span=(along?w.w:w.d)*S, thick=(along?w.d:w.w)*S, top=w.hh*S;
+  const n=Math.max(1,Math.ceil(span*.45*density));
+  for(let j=0;j<n;j++){
+   const side=vr()<.5?-1:1, u=(vr()-.5)*span*.92;
+   const x=X+w.x*S+(along?u:side*(thick/2+.08)),z=Z+w.z*S+(along?side*(thick/2+.08):u);
+   if(!clear(x,z))continue;
+   const base=height(cx*64+x,cz*64+z), end=h+top*(.45+vr()*.53), steps=Math.min(12,Math.max(2,Math.ceil((end-base)/.55)));
+   if(end<=base+.25)continue;
+   let px=x,py=base,pz=z;
+   for(let k=1;k<=steps;k++){
+    const drift=Math.sin(k*.85+j)*.22, nx=x+(along?drift:0),nz=z+(along?0:drift),ny=base+(end-base)*k/steps;
+    limb(px,py,pz,nx,ny,nz,.035+(.025*(1-k/steps)));
+    const rot=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(along?1:0,0,along?0:1),along?side*Math.PI/2:-side*Math.PI/2);
+    const a=.65+vr()*.65;instance(broadleafGeo,regionalPlants[aid],nx,ny,nz,a,a,a,rot);
+    if(k%3===0&&aid!==4)instance(crag,moss,nx,ny,nz,.23,.28,.18,yaw());
+    px=nx;py=ny;pz=nz;
+   }
+  }
+  // Irregular broken masonry on wall crowns.
+  for(let j=0;j<Math.ceil(span*.4);j++){
+   const u=(vr()-.5)*span*.9,x=X+w.x*S+(along?u:0),z=Z+w.z*S+(along?0:u),k=.18+vr()*.4;
+   instance(crag,masonryMat,x,h+top+k*.12,z,k,k*.7,k,yaw());
+  }
+ }
+ // Dense clustered undergrowth in abandoned courtyards, not on roads or water.
+ for(let c=0;c<Math.ceil(12*density);c++){
+  const ax=X+(vr()-.5)*19*S,az=Z+(vr()-.5)*19*S;
+  for(let j=0;j<14;j++){
+   const a=vr()*6.283,d=Math.sqrt(vr())*(1.3+invasion*1.7),x=ax+Math.cos(a)*d,z=az+Math.sin(a)*d,wx=cx*64+x,wz=cz*64+z;
+   if(x<1||x>63||z<1||z>63||!clear(x,z)||obstacles.some(([ox,oz,r,hw,hd])=>hw!==undefined?Math.abs(wx-ox)<hw+.12&&Math.abs(wz-oz)<hd+.12:Math.hypot(wx-ox,wz-oz)<r))continue;
+   const y=height(wx,wz),k=.65+vr()*1.45;
+   instance(j%3===0&&aid!==4?fernGeo:broadleafGeo,j%3===0&&aid!==4?regionalFerns[aid]:regionalPlants[aid],x,y,z,k,k,k,yaw());
+   if(j%4===0)instance(crag,aid===4?masonryMat:moss,x,y+.08,z,.35,.16,.28,yaw());
+  }
+ }
+ // Exposed roots curling from wall bases into the surrounding ground.
+ for(const w of ruinWalls){if(vr()>density*.7)continue;const along=w.w>w.d,side=vr()<.5?-1:1,x=X+w.x*S+(along?0:side*w.w*S/2),z=Z+w.z*S+(along?side*w.d*S/2:0);let px=x,pz=z,py=h+.65;
+  for(let j=1;j<=5;j++){const nx=x+(along?Math.sin(j)*.4:side*j*.43),nz=z+(along?side*j*.43:Math.sin(j)*.4);if(!clear(nx,nz))break;const ny=height(cx*64+nx,cz*64+nz)+.1;limb(px,py,pz,nx,ny,nz,.19*(1-j/6)+.035);px=nx;py=ny;pz=nz;}
+ }
  break;
  }
  }
@@ -585,6 +631,6 @@ function updateRegionalAtmosphere(dt){
 }
 
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.33.2';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.33.3';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
