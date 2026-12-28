@@ -1,4 +1,4 @@
-// Arcane World V0.31.5 — seis biomas procedurais
+// Arcane World V0.32 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -99,6 +99,9 @@ function architectureSite(cx,cz){
  if(city){const t=a();type=t<.68?1:t<.80?3:t<.90?2:t<.96?4:0;}
  return {x,z,type,variant:type===5?Math.floor(a()*4):0};
 }
+// Road profile shared by terrain and movement. Urban paving uses existing routes.
+function roadProfile(x,z){const main=Math.abs(z-road(x));let d=main,primary=true;for(const a of roadAnchors){if(Math.abs(x-a)>130)continue;const v=Math.abs(x-branchRoad(z,a))*1.22;if(v<d){d=v;primary=false;}}const width=(primary?2.95:2.15)+.18*Math.sin(x*.16+z*.11);let urban=0;if(d<4.2){for(const c of urbanCenters){if(Math.abs(x-c.x)>c.radius+20||Math.abs(z-c.z)>c.radius+20)continue;urban=Math.max(urban,1-THREE.MathUtils.smoothstep(Math.hypot(x-c.x,z-c.z),c.radius-20,c.radius+20));}}return {d,width,urban,primary};}
+function roadCut(x,z,h,waterDistance){const r=roadProfile(x,z);if(r.d>r.width+1)return h;const smooth=THREE.MathUtils.smoothstep;const depth=THREE.MathUtils.lerp((r.primary?.275:.175)+.065*Math.sin(x*.09+z*.07),.075,r.urban);const cut=depth*(1-smooth(r.d,r.width*.65,r.width+1))*smooth(waterDistance,11,19);return h-cut;}
 // Shared hydraulic datum: dry ground >= 0, water = -1.2, bed = -3.5.
 const DRY_MIN=0, RIVER_LEVEL=-1.2, RIVER_BED=-3.5;
 // Continuous earthen banks, evaluated in world coordinates on both sides.
@@ -109,7 +112,7 @@ function naturalHeight(x,z){const d=riverDistance(x,z);const hills=1-Math.exp(-(
  const channel=THREE.MathUtils.lerp(RIVER_BED,crest,smooth(d,2.4,4.5));
  const dryBase=Math.max(DRY_MIN,base);
  const bank=THREE.MathUtils.lerp(channel,dryBase,smooth(d,6.4,11));
- return bank;
+ return roadCut(x,z,bank,d);
 }
 scanCrossings(t=>[t,road(t)]);for(const a of roadAnchors)scanCrossings(t=>[branchRoad(t,a),t]);
 const siteCache=new Map();
@@ -132,7 +135,7 @@ function biomeAt(x,z){
 }
 function biomeValue(q,k){return THREE.MathUtils.lerp(biomes[q.a][k],biomes[q.b][k],q.t);}
 const biomeSoils=biomes.map(p=>new THREE.Color(p.soil));
-function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[],soilA=[],soilB=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const q=biomeAt(x,z);c.copy(biomeSoils[q.a]).lerp(biomeSoils[q.b],q.t).multiplyScalar(.72+n*.48);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(roadDistance(x,z)<3.4){const side=roadDistance(x,z),width=2.65+.32*Math.sin(x*.16)+.22*Math.sin(x*.91+z*.7);const blend=1-THREE.MathUtils.smoothstep(side,width-.55,width+.45);const dirt=new THREE.Color(0x82715d);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}if(d>8&&roadDistance(x,z)>3.8){const organic=.5+.5*Math.sin(x*.18+Math.sin(z*.11)*2.3)*Math.cos(z*.16);const damp=.5+.5*Math.cos(x*.071-z*.09+Math.sin(z*.23));c.lerp(new THREE.Color(0x554632),THREE.MathUtils.smoothstep(organic,.52,.92)*.28);c.multiplyScalar(1-.13*damp*organic);}const mask=THREE.MathUtils.smoothstep(d,8,11)*THREE.MathUtils.smoothstep(roadDistance(x,z),3.4,5);const weights=[0,0,0,0,0,0];weights[q.a]+=(1-q.t)*mask;weights[q.b]+=q.t*mask;soilA.push(...weights.slice(0,3));soilB.push(...weights.slice(3));colors.push(c.r,c.g,c.b);}g.setAttribute('soilA',new THREE.Float32BufferAttribute(soilA,3));g.setAttribute('soilB',new THREE.Float32BufferAttribute(soilB,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[],soilA=[],soilB=[],roadData=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const q=biomeAt(x,z);c.copy(biomeSoils[q.a]).lerp(biomeSoils[q.b],q.t).multiplyScalar(.72+n*.48);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x786044);earth.multiplyScalar(.94+.10*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));}else if(roadDistance(x,z)<4.2){const r=roadProfile(x,z),blend=1-THREE.MathUtils.smoothstep(r.d,r.width-.45,r.width+.65);const dirt=new THREE.Color(0x82715d).lerp(biomeSoils[q.a],.18).lerp(new THREE.Color(0x85817a),r.urban);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}if(d>8&&roadDistance(x,z)>3.8){const organic=.5+.5*Math.sin(x*.18+Math.sin(z*.11)*2.3)*Math.cos(z*.16);const damp=.5+.5*Math.cos(x*.071-z*.09+Math.sin(z*.23));c.lerp(new THREE.Color(0x554632),THREE.MathUtils.smoothstep(organic,.52,.92)*.28);c.multiplyScalar(1-.13*damp*organic);}const mask=THREE.MathUtils.smoothstep(d,8,11)*THREE.MathUtils.smoothstep(roadDistance(x,z),3.4,5);const weights=[0,0,0,0,0,0];weights[q.a]+=(1-q.t)*mask;weights[q.b]+=q.t*mask;soilA.push(...weights.slice(0,3));soilB.push(...weights.slice(3));const rp=roadProfile(x,z);roadData.push((1-THREE.MathUtils.smoothstep(rp.d,rp.width-.45,rp.width+.65))*THREE.MathUtils.smoothstep(d,8,11),rp.urban,rp.d);colors.push(c.r,c.g,c.b);}g.setAttribute('roadData',new THREE.Float32BufferAttribute(roadData,3));g.setAttribute('soilA',new THREE.Float32BufferAttribute(soilA,3));g.setAttribute('soilB',new THREE.Float32BufferAttribute(soilB,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const bark=mat(0x493c36), leaves=[mat(0x304b29),mat(0x405632)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
 const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.IcosahedronGeometry(1.65,1), rockGeo=new THREE.DodecahedronGeometry(1), groundGeo=new THREE.PlaneGeometry(64,64);
 groundGeo.rotateX(-Math.PI/2);
@@ -245,10 +248,10 @@ function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223
 const terrainClipDepth={value:80};
 grass.onBeforeCompile=function(shader){
  shader.uniforms.arcTerrainClipDepth=terrainClipDepth;
- shader.vertexShader='attribute vec3 soilA; attribute vec3 soilB; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld;\n'+shader.vertexShader;
+ shader.vertexShader='attribute vec3 roadData; varying vec3 vRoadData; attribute vec3 soilA; attribute vec3 soilB; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld;\n'+shader.vertexShader;
  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
- vSoilA=soilA; vSoilB=soilB; vSoilWorld=(modelMatrix*vec4(position,1.0)).xz;`);
- shader.fragmentShader=`varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld;
+ vRoadData=roadData; vSoilA=soilA; vSoilB=soilB; vSoilWorld=(modelMatrix*vec4(position,1.0)).xz;`);
+ shader.fragmentShader=`varying vec3 vRoadData; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld;
  float soilHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  `+shader.fragmentShader;
  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -270,6 +273,13 @@ grass.onBeforeCompile=function(shader){
  +vSoilB.y*(vec3(0.14,0.10,0.04)+sand*0.09-crack*0.35)
  +vSoilB.z*(mineral*vec3(0.20,0.38,0.65)+vec3(-0.08,0.01,0.09));
  diffuseColor.rgb*=max(vec3(0.35),vec3(1.0)+delta);
+ float grit=soilHash(floor(p*22.0));
+ float rut=1.0-smoothstep(0.13,0.34,abs(vRoadData.z-0.85));
+ vec2 tile=p*3.0; tile.x+=0.5*mod(floor(tile.y),2.0);
+ vec2 cell=fract(tile); float joint=1.0-smoothstep(0.035,0.11,min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y)));
+ vec3 dirtTone=vec3(0.88+0.24*grit-0.17*rut);
+ vec3 paving=vec3(0.82+0.28*soilHash(floor(tile)))*(1.0-0.38*joint)+joint*vec3(0.015,0.055,0.012);
+ diffuseColor.rgb*=mix(vec3(1.0),mix(dirtTone,paving,vRoadData.y),vRoadData.x);
  `);
 
  shader.fragmentShader='uniform float arcTerrainClipDepth;\n'+shader.fragmentShader;
@@ -351,6 +361,8 @@ const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531),fcenters=vegetationCen
 // Additional small ground details; no changes to existing population or collision.
 const detailR=rng(Math.imul(cx,73471)^Math.imul(cz,15973)^822);
 for(let i=0;i<95;i++){const x=detailR()*64,z=detailR()*64,wx=cx*64+x,wz=cz*64+z;if(inSite(wx,wz)||riverDistance(wx,wz)<4.1)continue;const path=roadDistance(wx,wz)<2.8;const k=.07+detailR()*.17;const q=new THREE.Quaternion().setFromAxisAngle(up,detailR()*6.28);instance(crag,path?stone:moss,x,height(wx,wz)+k*.12,z,k*1.5,k*.45,k,q);}
+const roadR=rng(Math.imul(cx,82931)^Math.imul(cz,41927)^321);
+for(let i=0;i<180;i++){const x=roadR()*64,z=roadR()*64,wx=cx*64+x,wz=cz*64+z;if(roadDistance(wx,wz)>3.6||riverDistance(wx,wz)<12||inSite(wx,wz))continue;const rp=roadProfile(wx,wz);if(rp.d>rp.width+.3||rp.urban>.7)continue;const k=.035+roadR()*.09;instance(crag,stone,x,height(wx,wz)+k*.12,z,k*1.5,k*.45,k,new THREE.Quaternion().setFromAxisAngle(up,roadR()*6.28));}
 // Independent seed: existing trees, structures and obstacles remain unchanged.
 const underR=rng(Math.imul(cx,61781)^Math.imul(cz,23917)^230);
 const uc=vegetationCenters(underR);for(let i=0;i<1350;i++){const [x,z]=vegetationPoint(underR,i,uc),wx=cx*64+x,wz=cz*64+z;
@@ -510,6 +522,6 @@ function updateRegionalAtmosphere(dt){
 }
 
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.31.5';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.32';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
