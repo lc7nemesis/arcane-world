@@ -1,4 +1,4 @@
-// Arcane World V0.34 — seis biomas procedurais
+// Arcane World V0.34.1 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -201,43 +201,61 @@ for(let j=0;j<7;j++){const a=j*2.399,X=Math.cos(a),Z=Math.sin(a);const reach=.72
 }fernGeo.setAttribute('position',new THREE.Float32BufferAttribute(fv,3));fernGeo.setAttribute('color',new THREE.Float32BufferAttribute(fc,3));fernGeo.computeVertexNormals();const fernMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
 const litterGeo=new THREE.BufferGeometry();litterGeo.setAttribute('position',new THREE.Float32BufferAttribute([-.045,0,0,0,.018,.075,.045,0,0,-.045,0,0,.045,0,0,0,.012,-.085],3));litterGeo.computeVertexNormals();const litterMat=new THREE.MeshStandardMaterial({color:0x8b633d,side:THREE.DoubleSide,roughness:1});
 const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
-// V0.21: shared world-space river shader, independent of camera mode.
+// V0.34.1: planar scene reflection, shared across all river chunks.
+const reflectionTarget=new THREE.WebGLRenderTarget(512,512,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true});
+const reflectionVP=new THREE.Matrix4();
+const reflectionClip=new THREE.Plane(new THREE.Vector3(0,1,0),-RIVER_LEVEL-.015);
+const reflectionFrustum=new THREE.Frustum(), mainVP=new THREE.Matrix4();
+const reflectionDirection=new THREE.Vector3(),reflectionUp=new THREE.Vector3(),reflectionFocus=new THREE.Vector3();
+let reflectionCamera=null,reflectionSource=null,reflectionFrame=0;
+
 const waterMat=new THREE.ShaderMaterial({
- uniforms:{terrainClip:{value:-10},time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
+ uniforms:{reflectionMap:{value:reflectionTarget.texture},reflectionVP:{value:reflectionVP},reflectionReady:{value:0},terrainClip:{value:-10},time:{value:0},daylight:{value:1},skyColor:{value:scene.fog.color},fogStart:{value:24},fogEnd:{value:78},sunDirection:{value:new THREE.Vector3(0,1,0)},sunTint:{value:sun.color}},
  transparent:true,depthWrite:false,side:THREE.DoubleSide,
  vertexShader:`attribute float bedDepth; attribute vec3 waterTint; attribute vec2 waterFlow; attribute float pierWake; varying vec3 tint; varying vec2 flow; varying float wake; varying vec3 wp; varying float depth; varying float viewDepth;
  void main(){wp=(modelMatrix*vec4(position,1.)).xyz;depth=bedDepth;tint=waterTint;flow=waterFlow;wake=pierWake;vec4 mv=viewMatrix*vec4(wp,1.);viewDepth=-mv.z;gl_Position=projectionMatrix*mv;}`,
  fragmentShader:`varying vec3 tint; varying vec2 flow; varying float wake; varying vec3 wp; varying float depth; varying float viewDepth;
- uniform float time,daylight,fogStart,fogEnd,terrainClip;uniform vec3 skyColor,sunDirection,sunTint;
+ uniform float time,daylight,fogStart,fogEnd,terrainClip;uniform vec3 skyColor,sunDirection,sunTint; uniform sampler2D reflectionMap; uniform mat4 reflectionVP; uniform float reflectionReady;
  void main(){
  float arcMask=1.0-smoothstep(terrainClip-3.0,terrainClip+3.0,viewDepth);
  float arcNoise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
  if(arcMask>arcNoise) discard;
- float t=time;vec2 p=wp.xz; vec2 f=normalize(flow+vec2(.0001,.0001)); vec2 q=p-f*t*.65;
- float a=dot(q,vec2(1.5,2.3))+sin(p.x*.31+p.y*.23)*.8;
- float b=dot(q,vec2(-3.7,1.1))-t*.65;
- float c=dot(p,vec2(6.2,4.1))-t*3.2;
- float d=dot(p,vec2(-10.3,7.8))-t*4.4;
- vec2 slope=.035*vec2(1.5,2.3)*cos(a)+.012*vec2(-3.7,1.1)*cos(b)+.004*vec2(6.2,4.1)*cos(c)+.0015*vec2(-10.3,7.8)*cos(d);
+ float t=mod(time,4096.);vec2 p=wp.xz;vec2 f=normalize(flow+vec2(.0001));vec2 side=vec2(-f.y,f.x);
+ vec2 q=vec2(dot(p,side),dot(p,f)-t*.72);
+ float warp=sin(q.x*.73+q.y*.41)*.65+sin(q.y*.92-q.x*.34)*.35;
+ float a=q.x*2.4+q.y*.8+warp;
+ float b=q.x*-.9+q.y*3.7+sin(q.x*.91)*.9;
+ float c=q.x*6.8+q.y*2.2+warp*1.7-t*.9;
+ float d=q.x*-8.1+q.y*5.4+sin(q.y*1.3)*1.2-t*1.4;
+ float e=q.x*15.2+q.y*9.7+warp*2.1-t*2.1;
+ vec2 slopes=.055*vec2(2.4,.8)*cos(a)+.028*vec2(-.9,3.7)*cos(b)+.011*vec2(6.8,2.2)*cos(c)+.006*vec2(-8.1,5.4)*cos(d)+.002*vec2(15.2,9.7)*cos(e);
+ vec2 slope=side*slopes.x+f*slopes.y;
  vec3 n=normalize(vec3(-slope.x,1.,-slope.y));vec3 v=normalize(cameraPosition-wp);if(v.y<0.)n=-n;
- float nv=clamp(dot(n,v),0.,1.);float fresnel=.025+.975*pow(1.-nv,5.);
- float thickness=max(0.,depth);float absorption=1.-exp(-thickness*.85/max(.28,nv));
- float light=mix(.24,1.,daylight);
- vec3 body=mix(tint*.95, tint*vec3(.19,.43,.57),absorption)*light;
- float caustic=pow(.5+.5*sin(p.x*8.+sin(p.y*5.-t)*1.8+t)*sin(p.y*7.+sin(p.x*4.+t)),5.);
- body+=vec3(.12,.16,.09)*caustic*exp(-thickness*1.8)*daylight;
- vec3 reflected=mix(vec3(.055,.09,.085)*light,skyColor,clamp(reflect(-v,n).y*.65+.35,0.,1.));
- vec3 color=mix(body,reflected,fresnel);
- vec3 halfDir=normalize(v+sunDirection);float spec=pow(max(0.,dot(n,halfDir)),110.);
- color+=sunTint*spec*(.12+.8*daylight);
- float edge=1.-smoothstep(.035,.38,thickness);float streak=.5+.5*sin(dot(q,vec2(2.1,3.4))+sin(p.x*5.));
- float foam=edge*smoothstep(.62,.94,streak)*.55;
- float wakePattern=.5+.5*sin(dot(q,vec2(4.1,5.3))+sin(dot(q,vec2(-2.,3.))));
- foam=clamp(foam+wake*smoothstep(.52,.92,wakePattern)*.62,0.,.85);
- float currentLines=pow(.5+.5*sin(dot(q,vec2(-f.y,f.x))*13.+sin(dot(q,f)*1.7)),9.);
- color+=vec3(.045,.065,.07)*currentLines*daylight*(.35+.65*nv);
- color=mix(color,vec3(.48,.58,.52)*light,foam);
- float alpha=clamp(.07+.76*absorption+.65*fresnel+foam*.55+spec*.35,0.,.98);
+ float nv=clamp(dot(n,v),0.,1.);float fresnel=.035+.965*pow(1.-nv,5.);
+ float thickness=max(0.,depth);float absorption=1.-exp(-thickness*.95/max(.3,nv));
+ float light=mix(.20,1.,daylight);
+ vec3 body=mix(tint*1.35,tint*vec3(.17,.43,.55),absorption)*light;
+ float caustic=pow(1.-abs(sin(q.x*5.8+sin(q.y*3.9)*1.8)*sin(q.y*5.2+sin(q.x*3.4)*1.6)),8.);
+ body+=vec3(.13,.18,.11)*caustic*exp(-thickness*2.2)*daylight;
+ vec3 reflected=mix(vec3(.045,.08,.065)*light,skyColor,clamp(reflect(-v,n).y*.65+.35,0.,1.));
+ vec4 rp=reflectionVP*vec4(wp,1.);vec2 uv=rp.xy/max(rp.w,.0001)*.5+.5;
+ vec2 distortion=slope*.028*(.45+.55*nv);vec2 ruv=uv+distortion;
+ float valid=step(.0001,rp.w)*smoothstep(0.,.035,ruv.x)*smoothstep(0.,.035,ruv.y)*(1.-smoothstep(.965,1.,ruv.x))*(1.-smoothstep(.965,1.,ruv.y));
+ vec3 actual=texture2D(reflectionMap,clamp(ruv,vec2(.002),vec2(.998))).rgb;
+ reflected=mix(reflected,actual,valid*reflectionReady);
+ float reflectWeight=clamp(fresnel+.25*absorption+.10,0.,.94);
+ vec3 color=mix(body,reflected,reflectWeight);
+ vec3 halfDir=normalize(v+sunDirection);float nh=max(0.,dot(n,halfDir));
+ float spec=pow(nh,160.)*1.5+pow(nh,36.)*.14;
+ color+=sunTint*spec*daylight;
+ float edge=1.-smoothstep(.035,.43,thickness);
+ float streak=.5+.5*sin(q.x*7.1+q.y*2.3+sin(q.y*3.8)*1.5);
+ float breakup=.5+.5*sin(q.x*3.2-q.y*4.1+warp);
+ float foam=edge*smoothstep(.58,.91,streak)*smoothstep(.25,.65,breakup)*.72;
+ float wakePattern=.5+.5*sin(q.x*9.2+q.y*4.3+warp*2.);
+ foam=clamp(foam+wake*smoothstep(.45,.87,wakePattern)*.8,0.,.88);
+ color=mix(color,vec3(.65,.74,.69)*light,foam);
+ float alpha=clamp(.10+.80*absorption+.64*fresnel+foam*.6+spec*.2,0.,.99);
  float fog=smoothstep(fogStart,fogEnd,viewDepth);color=mix(color,skyColor,fog);alpha=mix(alpha,1.,fog);
  gl_FragColor=vec4(color,alpha);
  #include <tonemapping_fragment>
@@ -649,7 +667,28 @@ function updateRegionalAtmosphere(dt){
  dust.material.color.copy(p[7]);dust.material.opacity=p[8];dust.material.size=p[9];
 }
 
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.34';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+
+function updateWaterReflection(active){
+ active.updateMatrixWorld();mainVP.multiplyMatrices(active.projectionMatrix,active.matrixWorldInverse);reflectionFrustum.setFromProjectionMatrix(mainVP);
+ let visible=false;for(const c of chunks.values()){for(const o of c.group.children){if(o.material===waterMat&&reflectionFrustum.intersectsObject(o)){visible=true;break;}}if(visible)break;}
+ if(!visible){waterMat.uniforms.reflectionReady.value=0;return;}
+ const changed=reflectionSource!==active;
+ if(changed){reflectionCamera=active.isOrthographicCamera?new THREE.OrthographicCamera():new THREE.PerspectiveCamera();reflectionSource=active;}
+ if(!changed&&waterMat.uniforms.reflectionReady.value&&++reflectionFrame%2!==0)return;
+ const rc=reflectionCamera;rc.projectionMatrix.copy(active.projectionMatrix);rc.projectionMatrixInverse.copy(active.projectionMatrixInverse);rc.near=active.near;rc.far=active.far;
+ rc.position.copy(active.position);rc.position.y=2*RIVER_LEVEL-rc.position.y;
+ active.getWorldDirection(reflectionDirection);reflectionDirection.y*=-1;
+ reflectionUp.set(0,1,0).applyQuaternion(active.quaternion);reflectionUp.y*=-1;rc.up.copy(reflectionUp);
+ rc.lookAt(reflectionFocus.copy(rc.position).add(reflectionDirection));rc.updateMatrixWorld();
+ reflectionVP.multiplyMatrices(rc.projectionMatrix,rc.matrixWorldInverse);
+ const w=renderer.domElement.width,h=renderer.domElement.height,scale=Math.min(.55,768/Math.max(w,h));
+ const rw=Math.max(1,Math.round(w*scale)),rh=Math.max(1,Math.round(h*scale));if(reflectionTarget.width!==rw||reflectionTarget.height!==rh)reflectionTarget.setSize(rw,rh);
+ const oldTarget=renderer.getRenderTarget(),oldPlanes=renderer.clippingPlanes,oldShadow=renderer.shadowMap.autoUpdate;
+ try{waterMat.visible=false;renderer.clippingPlanes=[reflectionClip];renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(reflectionTarget);renderer.clear();renderer.render(scene,rc);waterMat.uniforms.reflectionReady.value=1;}
+ finally{renderer.setRenderTarget(oldTarget);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;waterMat.visible=true;}
+}
+
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);}
+document.querySelector('#version').textContent='V0.34.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
