@@ -1,4 +1,4 @@
-// Arcane World V0.32.1 — seis biomas procedurais
+// Arcane World V0.33 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -310,6 +310,10 @@ function vegetationCenters(random){return Array.from({length:34},()=>[random()*6
 function vegetationClear(x,z){if(riverDistance(x,z)<7||roadDistance(x,z)<4)return false;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<b.length/2+2&&Math.abs(-dx*b.uz+dz*b.ux)<4)return false;}return true;}
 const regionalPlants=biomes.map((_,i)=>{const m=groundPlantMat.clone();m.color.setHex([0xffffff,0xdce9ad,0xd6a66e,0x91cbb0,0xd5b978,0x929fff][i]);return m;});
 const regionalFerns=biomes.map((_,i)=>{const m=fernMat.clone();m.color.copy(regionalPlants[i].color);return m;});
+// V0.33: shared procedural architectural palette.
+const archStone=[0x99948a,0xa39b84,0xa28a70,0x74847a,0xb6a082,0x85869e].map(c=>{const m=ruinMat.clone();m.color.setHex(c);return m;});
+const archRoof=[0x554039,0x66503b,0x794735,0x414d46,0x806044,0x45465e].map(c=>mat(c));
+const archDark=mat(0x252b2b),archWood=mat(0x594334);
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const inSite=(x,z)=>site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27;r();
 // V0.23.3: intersect the actual terrain triangles with the water level.
 // The shoreline follows the rendered ground, not a fixed-width floating ribbon.
@@ -398,15 +402,18 @@ for(let i=0;i<24;i++){const x=2+twigR()*60,z=2+twigR()*60,a=twigR()*6.283,l=.35+
 if(site){
  const h=height(site.x,site.z), X=site.x-cx*64,Z=site.z-cz*64;
  const S=2.35;
- const box=(x,z,w,d,y,hh,m=ruinMat,solid=false)=>{instance(blockGeo,m,X+x*S,h+(y+hh/2)*S,Z+z*S,w*S,hh*S,d*S);if(solid)obstacles.push([site.x+x*S,site.z+z*S,0,w*S/2,d*S/2]);};
- const wall=(x,z,w,d,hh=3)=>{box(x,z,w,d,0,hh,ruinMat,true);box(x,z,w+.12,d+.12,hh-.18,.2,stone);box(x,z,w+.18,d+.18,0,.24,stone);if(hh>2){box(x,z,w+.09,d+.09,hh*.48,.11,stone);const along=w>d;const span=along?w:d;for(let u=-span/2+.6;u<span/2-.3;u+=2.2){if(span<2)break;box(x+(along?u:0),z+(along?0:u),along?.28:w+.22,along?d+.22:.28,0,hh*.88,ruinMat);}}};
+ const aq=biomeAt(site.x,site.z), aid=aq.t>.5?aq.b:aq.a, masonryMat=archStone[aid], roofMat=archRoof[aid];
+ const arng=rng(Math.imul(cx,19531)^Math.imul(cz,71129)^330);
+ const box=(x,z,w,d,y,hh,m=masonryMat,solid=false)=>{instance(blockGeo,m,X+x*S,h+(y+hh/2)*S,Z+z*S,w*S,hh*S,d*S);if(solid)obstacles.push([site.x+x*S,site.z+z*S,0,w*S/2,d*S/2]);};
+ const wall=(x,z,w,d,hh=3)=>{box(x,z,w,d,0,hh,masonryMat,true);const low=Math.min(height(site.x+(x-w/2)*S,site.z+(z-d/2)*S),height(site.x+(x+w/2)*S,site.z+(z+d/2)*S),height(site.x+(x-w/2)*S,site.z+(z+d/2)*S),height(site.x+(x+w/2)*S,site.z+(z-d/2)*S));const fd=Math.max(.12,(h-low)/S+.12);box(x,z,w,d,-fd,fd,masonryMat);box(x,z,w+.12,d+.12,hh-.18,.2,stone);box(x,z,w+.18,d+.18,0,.24,stone);if(hh>2){box(x,z,w+.09,d+.09,hh*.48,.11,stone);const along=w>d;const span=along?w:d;for(let u=-span/2+.6;u<span/2-.3;u+=2.2){if(span<2)break;box(x+(along?u:0),z+(along?0:u),along?.28:w+.22,along?d+.22:.28,0,hh*.88,ruinMat);}}};
  const pillar=(x,z,hh=4)=>{wall(x,z,.85,.85,hh);box(x,z,1.15,1.15,0,.25,stone);box(x,z,1.15,1.15,hh,.22,stone);};
  const tower=(x,z)=>{wall(x-1.8,z,.6,4,6);wall(x+1.8,z,.6,4,6);wall(x,z-1.8,3.6,.6,6);wall(x-1.25,z+1.8,1.1,.6,6);wall(x+1.25,z+1.8,1.1,.6,6);box(x,z+1.8,1.4,.6,2.5,3.5);box(x,z,4.1,4.1,5.8,.25,stone);for(let i=-1;i<=1;i++){box(x+i*1.4,z-1.8,.7,.65,6,.75);box(x+i*1.4,z+1.8,.7,.65,6,.75);box(x-1.8,z+i*1.4,.65,.7,6,.75);box(x+1.8,z+i*1.4,.65,.7,6,.75);}};
- const house=(x,z)=>{wall(x-2.5,z,.45,5,2.8);wall(x+2.5,z,.45,5,2.8);wall(x,z-2.5,5,.45,2.8);wall(x-1.65,z+2.5,1.7,.45,2.8);wall(x+1.65,z+2.5,1.7,.45,2.8);box(x,z+2.5,1.6,.45,2.2,.6);for(const side of [-1,1]){box(x+side*2.15,z+2.76,.18,.12,.25,2.5,bark);box(x+side*1.65,z+2.76,.7,.12,1.1,.8,bark);box(x+side*1.65,z+2.84,.08,.08,1.1,.8,stone);}box(x,z+2.77,5,.12,2.55,.18,bark);for(const sign of [-1,1]){const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),sign*-.55);instance(blockGeo,bark,X+(x+sign*1.4)*S,h+3.55*S,Z+z*S,3.25*S,.22*S,5.6*S,q);} };
+ const house=(x,z)=>{wall(x-2.5,z,.45,5,2.8);wall(x+2.5,z,.45,5,2.8);wall(x,z-2.5,5,.45,2.8);wall(x-1.65,z+2.5,1.7,.45,2.8);wall(x+1.65,z+2.5,1.7,.45,2.8);box(x,z+2.5,1.6,.45,2.2,.6);for(const side of [-1,1]){box(x+side*2.15,z+2.76,.18,.12,.25,2.5,bark);box(x+side*1.65,z+2.76,.7,.12,1.1,.8,bark);box(x+side*1.65,z+2.84,.08,.08,1.1,.8,stone);}box(x,z+2.77,5,.12,2.55,.18,bark);for(const sign of [-1,1]){const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),sign*-.55);instance(blockGeo,roofMat,X+(x+sign*1.4)*S,h+3.55*S,Z+z*S,3.25*S,.22*S,5.6*S,q);for(let j=0;j<9;j++){const u=-1.4+j*.35;instance(blockGeo,roofMat,X+(x+sign*1.4+u*Math.cos(.55))*S,h+(3.55-u*sign*Math.sin(.55)+.14)*S,Z+z*S,.075*S,.10*S,5.65*S,q);}} box(x,z,.20,5.75,4.37,.18,archWood);box(x+1.65,z-1.4,.65,.65,3.3,1.65,masonryMat);box(x+1.65,z-1.4,.85,.85,4.95,.18,stone);for(const side of [-1,1]){box(x+side*1.65,z+2.85,.52,.06,1.2,.60,archDark);box(x+side*1.65,z+2.90,.065,.06,1.2,.60,archWood);box(x+side*1.65,z+2.90,.52,.06,1.47,.065,archWood);} };
+ const arch=(x,z,span,y,depth)=>{const rad=span/2;for(let j=0;j<13;j++){const a=(j+.5)*Math.PI/13;const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),a-Math.PI/2);instance(blockGeo,masonryMat,X+(x+Math.cos(a)*rad)*S,h+(y+Math.sin(a)*rad)*S,Z+z*S,(Math.PI*rad/13+.035)*S,.36*S,depth*S,q);}};
  switch(site.type){
- case 0: tower(-9,-9);tower(9,-9);tower(-9,9);tower(9,9);wall(0,-9,14,.8,4);wall(-9,0,.8,14,4);wall(9,0,.8,14,4);wall(-5.5,9,7,.8,4);wall(5.5,9,7,.8,4);for(let i=-6;i<=6;i+=2){box(i,-9,.8,.9,4,.8);box(-9,i,.9,.8,4,.8);box(9,i,.9,.8,4,.8);}wall(-3,-3,.65,6,7);wall(3,-3,.65,6,7);wall(0,-6,6,.65,7);wall(-2,-.1,2,.65,7);wall(2,-.1,2,.65,7);box(0,-.1,2,.65,2.1,4.9);box(0,-3,6.8,6.8,7,.25,stone);for(let i=-2;i<=2;i++){box(i*1.2,-6,.65,.7,7,.65);box(i*1.2,0,.65,.7,7,.65);}break;
+ case 0: arch(0,9,3.4,2.1,.9);tower(-9,-9);tower(9,-9);tower(-9,9);tower(9,9);wall(0,-9,14,.8,4);wall(-9,0,.8,14,4);wall(9,0,.8,14,4);wall(-5.5,9,7,.8,4);wall(5.5,9,7,.8,4);for(let i=-6;i<=6;i+=2){box(i,-9,.8,.9,4,.8);box(-9,i,.9,.8,4,.8);box(9,i,.9,.8,4,.8);}wall(-3,-3,.65,6,7);wall(3,-3,.65,6,7);wall(0,-6,6,.65,7);wall(-2,-.1,2,.65,7);wall(2,-.1,2,.65,7);box(0,-.1,2,.65,2.1,4.9);box(0,-3,6.8,6.8,7,.25,stone);for(let i=-2;i<=2;i++){box(i*1.2,-6,.65,.7,7,.65);box(i*1.2,0,.65,.7,7,.65);}break;
  case 1: for(const x of [-7,7])for(const z of [-7,3])house(x,z);for(const x of [-1,1])wall(x,-1,.5,2,1);wall(0,-2,2,.5,1);wall(0,0,2,.5,1);break;
- case 2: for(const x of [-5,5])for(const z of [-8,-4,0,4,8])pillar(x,z,4.5);wall(0,-8,9,.7,3);box(0,-5,3,2,0,1,stone,true);for(const x of [-5,5])box(x,0,1.2,17,4.7,.45,stone);for(const z of [-8,-4,0,4,8])box(0,z,11,.85,4.7,.45,stone);break;
+ case 2: for(const z of [-8,-4,0,4,8])arch(0,z,9.2,.05,.65);for(const x of [-5,5])for(const z of [-8,-4,0,4,8])pillar(x,z,4.5);wall(0,-8,9,.7,3);box(0,-5,3,2,0,1,stone,true);for(const x of [-5,5])box(x,0,1.2,17,4.7,.45,stone);for(const z of [-8,-4,0,4,8])box(0,z,11,.85,4.7,.45,stone);break;
  case 3: tower(0,0);wall(-5,-4,5,.6,1.5);wall(5,-4,5,.6,1.5);break;
  case 4: for(let i=0;i<8;i++){const a=i*Math.PI/4;pillar(Math.cos(a)*7,Math.sin(a)*7,2+(i%3));}box(0,0,3,3,0,.5,stone,true);instance(crag,ruinMat,X,h+3*S,Z,1.1*S,3*S,1.1*S);break;
  case 5: {
@@ -417,7 +424,7 @@ if(site){
  case 2: for(const x of [-6,5])for(const z of [-5,5]){wall(x-2,z,.6,4,1+rr()*2);wall(x,z-2,4,.6,.6+rr()*2);if(rr()>.5)wall(x+2,z,.6,3,1.2);}break;
  case 3: wall(-4,0,.8,8,4);wall(0,-4,8,.8,3);wall(4,-2,.8,4,2);pillar(-4,-4,5);pillar(4,-4,3);break;
  }
- for(let i=0;i<8;i++){const x=rr()*17-8.5,z=rr()*17-8.5;box(x,z,.4+rr(),.4+rr(),0,.2+rr()*.6,stone);}
+ for(let i=0;i<8;i++){const x=rr()*17-8.5,z=rr()*17-8.5;box(x,z,.4+rr(),.4+rr(),0,.2+rr()*.6,stone);}for(let i=0;i<22;i++){const x=arng()*18-9,z=arng()*18-9,k=.13+arng()*.42;instance(crag,i%3===0?moss:masonryMat,X+x*S,height(site.x+x*S,site.z+z*S)+k*.25,Z+z*S,k*S,k*.65*S,k*S,new THREE.Quaternion().setFromAxisAngle(up,arng()*6.28));}
  break;
  }
  }
@@ -526,6 +533,6 @@ function updateRegionalAtmosphere(dt){
 }
 
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?35:32.5):fogOffset+(22+8*haze)*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.32.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.33';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
