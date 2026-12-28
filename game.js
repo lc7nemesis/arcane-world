@@ -1,4 +1,4 @@
-// Arcane World V0.37 — seis biomas procedurais
+// Arcane World V0.38 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -111,7 +111,7 @@ function architectureSite(cx,cz){
  if(city){const t=a();type=t<.68?1:t<.80?3:t<.90?2:t<.96?4:0;}
  return {x,z,type,kind:city?.kind,variant:type===5?Math.floor(a()*4):0};
 }
-// V0.37: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.38: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -156,7 +156,9 @@ for(const s of siteCache.values())if(s&&s.type===1){
  addAccess(s.x,s.z-25,s.x,s.z+32,1.35,.8);
  for(const z of rows)addAccess(s.x-25,s.z+z+5.5,s.x+25,s.z+z+5.5,1.15,.8);
 }
-function baseHeight(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=(1-THREE.MathUtils.smoothstep(d,26,32))*THREE.MathUtils.smoothstep(riverDistance(x,z),8,13);const flat=THREE.MathUtils.lerp(h,naturalHeight(s.x,s.z),t);const a=accessAt(x,z);return flat-.10*t*(1-THREE.MathUtils.smoothstep(a.d,a.width*.6,a.width+.5));}
+const siteHeightCache=new WeakMap();
+function siteHeight(s){if(!siteHeightCache.has(s))siteHeightCache.set(s,naturalHeight(s.x,s.z));return siteHeightCache.get(s);}
+function baseHeight(x,z){const h=naturalHeight(x,z),s=getSite(Math.floor(x/64),Math.floor(z/64));if(!s)return h;const d=Math.max(Math.abs(x-s.x),Math.abs(z-s.z));const t=(1-THREE.MathUtils.smoothstep(d,26,32))*THREE.MathUtils.smoothstep(riverDistance(x,z),8,13);const flat=THREE.MathUtils.lerp(h,siteHeight(s),t);const a=accessAt(x,z);return flat-.10*t*(1-THREE.MathUtils.smoothstep(a.d,a.width*.6,a.width+.5));}
 function height(x,z){const h=baseHeight(x,z);if(riverDistance(x,z)<6.4)return h;const a=bridgeSample(x,z,3);if(!a)return h;const w=(1-THREE.MathUtils.smoothstep(Math.abs(a.v),a.b.width/2,a.b.width/2+2))*(1-THREE.MathUtils.smoothstep(a.over,0,3));return THREE.MathUtils.lerp(h,a.y-.015,w);}
 // Regional climate zones, warped boundaries; shared by terrain, plants and map.
 const biomes=[
@@ -620,7 +622,11 @@ for(const b of bridgeIndex.get(cx+','+cz)||[]){
 // Remote ancient standing stones, batched by chunk and kept off paths.
 const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018){const x=32,z=32,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,wz)>12&&roadDistance(wx,wz)>10&&!obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<6)){const h=height(wx,wz);for(let j=0;j<6;j++){const a=j*Math.PI/3,px=x+Math.cos(a)*3,pz=z+Math.sin(a)*3,py=height(cx*64+px,cz*64+pz);const o=mesh(crag,ruinMat,group,px,py+1.6,pz);o.scale.set(.65,2.1,.7);o.rotation.y=a;obstacles.push([cx*64+px,cz*64+pz,.8]);}mesh(crystalGeo,crystalMat,group,x,h+.9,z);obstacles.push([wx,wz,.8]);}}
 
-return {group,obstacles};}
+// Exact collision broad phase: bounds include the original player clearance.
+const collisionCells=new Map(), cellSize=8;
+for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
+ for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
+return {group,obstacles,collisionCells,waterObjects:group.children.filter(o=>o.material===waterMat)};}
 let lastChunk='';function updateChunks(){const cx=Math.floor(player.position.x/SIZE),cz=Math.floor(player.position.z/SIZE),key=cx+','+cz;if(key===lastChunk)return;lastChunk=key;const keep=new Set();for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){const k=x+','+z;keep.add(k);if(!chunks.has(k))chunks.set(k,makeChunk(x,z));}for(const [k,c] of chunks)if(!keep.has(k)){scene.remove(c.group);c.group.children[0].geometry.dispose();for(const o of c.group.children){if(o.userData.ownedGeometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}chunks.delete(k);}}
 const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();joy.set(0,0);knob.style.transform='translate(-50%, -50%)';pid=null;});
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
@@ -662,7 +668,7 @@ const worldMap=createWorldMap();
 
 function onBridge(x,z){const a=bridgeSample(x,z);return !!a&&Math.abs(a.v)<a.b.width/2-.22;}
 function waterBlocked(x,z){if(onBridge(x,z))return false;return riverDistance(x,z)<4.15;}
-function free(x,z){if(waterBlocked(x,z))return false;if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.obstacles)if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
+function free(x,z){if(waterBlocked(x,z))return false;if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;const k=Math.floor(x/8)+','+Math.floor(z/8);for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.collisionCells.get(k)||[])if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
 function developerTeleport(x,z){
  if(!DEV_TELEPORT||!Number.isFinite(x)||!Number.isFinite(z))return false;
  const old=player.position.clone();
@@ -705,7 +711,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.37: bounded, local visual weather; no gameplay effects.
+// V0.38: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -739,7 +745,7 @@ function updateVisualWeather(dt){
 
 function updateWaterReflection(active){
  active.updateMatrixWorld();mainVP.multiplyMatrices(active.projectionMatrix,active.matrixWorldInverse);reflectionFrustum.setFromProjectionMatrix(mainVP);
- let visible=false;for(const c of chunks.values()){for(const o of c.group.children){if(o.material===waterMat&&reflectionFrustum.intersectsObject(o)){visible=true;break;}}if(visible)break;}
+ let visible=false;for(const c of chunks.values()){for(const o of c.waterObjects){if(reflectionFrustum.intersectsObject(o)){visible=true;break;}}if(visible)break;}
  if(!visible){waterMat.uniforms.reflectionReady.value=0;return;}
  const changed=reflectionSource!==active;
  if(changed){reflectionCamera=active.isOrthographicCamera?new THREE.OrthographicCamera():new THREE.PerspectiveCamera();reflectionSource=active;}
@@ -757,7 +763,13 @@ function updateWaterReflection(active){
  finally{renderer.setRenderTarget(oldTarget);renderer.clippingPlanes=oldPlanes;renderer.shadowMap.autoUpdate=oldShadow;waterMat.visible=true;}
 }
 
-function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);}
-document.querySelector('#version').textContent='V0.37';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+// Optional diagnostics; no DOM updates while closed.
+const debugButton=document.createElement('button');debugButton.textContent='FPS';debugButton.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;padding:5px 10px;background:#18231f;color:#dce8db;border:1px solid #758578;border-radius:6px;font:12px monospace;';
+const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
+let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
+debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.38\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);debugTick();}
+document.querySelector('#version').textContent='V0.38';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
