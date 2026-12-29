@@ -1,4 +1,4 @@
-// Arcane World V0.47.1 — oito biomas procedurais
+// Arcane World V0.48 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -60,14 +60,14 @@ function originalRoadDistance(x,z){let d=Math.abs(z-road(x));for(const a of road
 // Sample crossings once, then index bridge decks by chunk.
 const bridgeIndex=new Map();
 // Each crossing follows the road curve, with a continuous deck profile.
-function addBridge(point,start,end){
+function addBridge(point,start,end,foot=null){
  const p=point(start),q=point(end),y0=naturalHeight(...p),y1=naturalHeight(...q);
- const type=((Math.imul(Math.round((p[0]+q[0])*5),73856093)^Math.imul(Math.round((p[1]+q[1])*5),19349663))>>>0)%4;
- const width=roadProfile(...point((start+end)/2)).width*2;
+ const type=foot?foot.type:((Math.imul(Math.round((p[0]+q[0])*5),73856093)^Math.imul(Math.round((p[1]+q[1])*5),19349663))>>>0)%4;
+ const width=foot?foot.width:roadProfile(...point((start+end)/2)).width*2;
  const n=Math.max(1,Math.ceil((end-start)/2));
  const nodes=[];for(let i=0;i<=n;i++){const t=i/n,[x,z]=point(start+(end-start)*t);const y=THREE.MathUtils.lerp(y0,y1,t);nodes.push({x,z,y});}
  for(let i=0;i<n;i++){const p=nodes[i],q=nodes[i+1],dx=q.x-p.x,dz=q.z-p.z,length=Math.hypot(dx,dz);if(length<.001)continue;
- const b={x:(p.x+q.x)/2,z:(p.z+q.z)/2,ux:dx/length,uz:dz/length,length,y:(p.y+q.y)/2,slope:(q.y-p.y)/length,type,width,first:i===0,last:i===n-1,number:i};
+ const b={x:(p.x+q.x)/2,z:(p.z+q.z)/2,ux:dx/length,uz:dz/length,length,y:(p.y+q.y)/2,slope:(q.y-p.y)/length,type,width,foot:!!foot,first:i===0,last:i===n-1,number:i};
  const pad=width/2+4;for(let cx=Math.floor((Math.min(p.x,q.x)-pad)/64);cx<=Math.floor((Math.max(p.x,q.x)+pad)/64);cx++)for(let cz=Math.floor((Math.min(p.z,q.z)-pad)/64);cz<=Math.floor((Math.max(p.z,q.z)+pad)/64);cz++){const k=cx+','+cz;if(!bridgeIndex.has(k))bridgeIndex.set(k,[]);bridgeIndex.get(k).push(b);}
  }
 }
@@ -106,7 +106,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.47.1: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.48: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -268,10 +268,22 @@ for(let kind=0;kind<forestCounts.length;kind++){
  forestDiscoveries.set(c.k,{...c,kind});if(++n===forestCounts[kind])break;}
  if(n!==forestCounts[kind])console.warn('Forest discovery count',kind,n);
 }
+// Footpaths: independent of road and landmark placement.
+const trailIndex=new Map(),trailSegments=[],footCrossings=[];
+function trailAt(x,z){let d=Infinity;for(const e of trailIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));d=Math.min(d,Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz)-e.width);}return d;}
+function trailLine(points,width){for(let i=1;i<points.length;i++){const [x,z]=points[i-1],[u,v]=points[i],dx=u-x,dz=v-z,l2=dx*dx+dz*dz;if(l2<.001)continue;const e={x,z,dx,dz,l2,width};trailSegments.push(e);for(let a=Math.floor((Math.min(x,u)-3)/64);a<=Math.floor((Math.max(x,u)+3)/64);a++)for(let b=Math.floor((Math.min(z,v)-3)/64);b<=Math.floor((Math.max(z,v)+3)/64);b++){const k=a+','+b;if(!trailIndex.has(k))trailIndex.set(k,[]);trailIndex.get(k).push(e);}}}
+function trailSafe(x,z){return Math.abs(x)<2420&&Math.abs(z)<2420&&!urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+35)&&!plannedSites.has(Math.floor(x/64)+','+Math.floor(z/64))&&!forestDiscoveries.has(Math.floor(x/64)+','+Math.floor(z/64));}
+function dryTrail(points){return points.every(([x,z])=>trailSafe(x,z)&&riverDistance(x,z)>6.5);}
+function approach(point,t,sign,phase){const pts=[];for(let i=0;i<=60;i++){const d=i*2,[x,z]=point(t+sign*d),[u,v]=point(t+sign*d+1);const bend=14*Math.sin(d*.045+phase)*Math.sin(Math.PI*d/120);pts.push([x-(v-z)*bend,z+(u-x)*bend]);}return pts;}
+function buildFootpaths(){const random=rng(480071),candidates=[];for(let axis=0;axis<2;axis++)for(let fixed=-2250;fixed<=2250;fixed+=65){const point=t=>axis?[fixed,t]:[t,fixed];let start=null;for(let t=-2350;t<=2350;t+=2){const wet=riverDistance(...point(t))<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){const a=start-6,b=t+6;start=null;if(b-a<10||b-a>110)continue;const [x,z]=point((a+b)/2);if(originalRoadDistance(x,z)<100||accessAt(x,z).d<30)continue;const left=approach(point,a,-1,fixed),right=approach(point,b,1,fixed+2);if(!dryTrail(left)||!dryTrail(right))continue;let clear=true;for(let k=a;k<=b;k+=2){const [u,v]=point(k);if(!trailSafe(u,v)||bridgeSample(u,v,5)){clear=false;break;}}if(clear)candidates.push({point,a,b,x,z,left,right,score:random()});}}}candidates.sort((a,b)=>a.score-b.score);for(const c of candidates){if(footCrossings.length>=30)break;if(footCrossings.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<155))continue;const i=footCrossings.length,type=i<12?0:i<20?4:1,width=.95+random()*.8;addBridge(c.point,c.a,c.b,{type,width});trailLine(c.left,width*.5);trailLine(c.right,width*.5);const deck=[];for(let t=c.a;t<c.b;t+=2)deck.push(c.point(t));deck.push(c.point(c.b));trailLine(deck,width*.5);footCrossings.push(c);}
+// Additional winding branches start at the crossing approaches.
+let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCrossings){if(branches>=48)break;const base=(pass%2?c.left:c.right)[25+pass*7];for(let attempt=0;attempt<12;attempt++){const a=random()*Math.PI*2,len=55+random()*90,pts=[];for(let j=0;j<=Math.ceil(len/2);j++){const d=Math.min(len,j*2),bend=10*Math.sin(d*.045)*Math.sin(Math.PI*d/len);pts.push([base[0]+Math.cos(a)*d-Math.sin(a)*bend,base[1]+Math.sin(a)*d+Math.cos(a)*bend]);}if(!dryTrail(pts))continue;trailLine(pts,.4+random()*.35);branches++;break;}}console.info('Footpaths',footCrossings.length,branches);}
+buildFootpaths();
+
 regionalSplit=true;
 function biomeValue(q,k){return THREE.MathUtils.lerp(biomes[q.a][k],biomes[q.b][k],q.t);}
 const biomeSoils=biomes.map(p=>new THREE.Color(p.soil));
-function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[],soilA=[],soilB=[],roadData=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const q=biomeAt(x,z);c.copy(biomeSoils[q.a]).lerp(biomeSoils[q.b],q.t).multiplyScalar(.72+n*.48);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x77716c).lerp(biomeSoils[q.a],.18);earth.multiplyScalar(.80+.20*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));c.multiplyScalar(THREE.MathUtils.lerp(.055,1,THREE.MathUtils.smoothstep(a.getY(i),-45,-1)));}else if(roadDistance(x,z)<4.2){const r=roadProfile(x,z),blend=1-THREE.MathUtils.smoothstep(r.d,r.width-.45,r.width+.65);const dirt=new THREE.Color(0x82715d).lerp(biomeSoils[q.a],.18).lerp(new THREE.Color(0x85817a),r.urban);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}if(d>8&&roadDistance(x,z)>3.8){const organic=.5+.5*Math.sin(x*.18+Math.sin(z*.11)*2.3)*Math.cos(z*.16);const damp=.5+.5*Math.cos(x*.071-z*.09+Math.sin(z*.23));c.lerp(new THREE.Color(0x554632),THREE.MathUtils.smoothstep(organic,.52,.92)*.28);c.multiplyScalar(1-.13*damp*organic);}const mask=THREE.MathUtils.smoothstep(d,8,11)*THREE.MathUtils.smoothstep(roadDistance(x,z),3.4,5);const weights=[0,0,0,0,0,0];weights[q.a>=6?4:q.a]+=(1-q.t)*mask;weights[q.b>=6?4:q.b]+=q.t*mask;soilA.push(...weights.slice(0,3));soilB.push(...weights.slice(3));const rp=roadProfile(x,z);roadData.push((1-THREE.MathUtils.smoothstep(rp.d,rp.width-.45,rp.width+.65))*THREE.MathUtils.smoothstep(d,8,11),rp.urban,rp.d);colors.push(c.r,c.g,c.b);}g.setAttribute('roadData',new THREE.Float32BufferAttribute(roadData,3));g.setAttribute('soilA',new THREE.Float32BufferAttribute(soilA,3));g.setAttribute('soilB',new THREE.Float32BufferAttribute(soilB,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
+function terrain(cx,cz){const g=new THREE.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2);const a=g.attributes.position, colors=[],soilA=[],soilB=[],roadData=[];const c=new THREE.Color();for(let i=0;i<a.count;i++){const x=cx*64+a.getX(i)+32,z=cz*64+a.getZ(i)+32; a.setY(i,height(x,z));const n=.5+.25*Math.sin(x*.13+Math.sin(z*.09))+.2*Math.cos(z*.19+x*.05);const q=biomeAt(x,z);c.copy(biomeSoils[q.a]).lerp(biomeSoils[q.b],q.t).multiplyScalar(.72+n*.48);const d=riverDistance(x,z);if(d<8){const earth=new THREE.Color(0x77716c).lerp(biomeSoils[q.a],.18);earth.multiplyScalar(.80+.20*Math.sin(z*.53+x*.91));c.lerp(earth,1-THREE.MathUtils.smoothstep(d,5.8,8));c.multiplyScalar(THREE.MathUtils.lerp(.055,1,THREE.MathUtils.smoothstep(a.getY(i),-45,-1)));}else if(roadDistance(x,z)<4.2){const r=roadProfile(x,z),blend=1-THREE.MathUtils.smoothstep(r.d,r.width-.45,r.width+.65);const dirt=new THREE.Color(0x82715d).lerp(biomeSoils[q.a],.18).lerp(new THREE.Color(0x85817a),r.urban);dirt.multiplyScalar(.94+.10*Math.sin(x*1.9+z*2.1)+.06*Math.cos(x*.31-z*.7));c.lerp(dirt,blend);}else if(Math.sin(x*1.7+z*2.3)>.7)c.multiplyScalar(.86);const slope=Math.hypot(height(x+1,z)-height(x-1,z),height(x,z+1)-height(x,z-1));if(d>6&&roadDistance(x,z)>3)c.lerp(new THREE.Color(0x777778),Math.min(.8,Math.max(0,slope-.45)));if(d>6&&roadDistance(x,z)>3){const patch=Math.sin(x*.39+Math.cos(z*.21)*2)*Math.cos(z*.31);c.lerp(new THREE.Color(0x65573e),Math.max(0,patch-.25)*.32);}if(d>8&&roadDistance(x,z)>3.8){const organic=.5+.5*Math.sin(x*.18+Math.sin(z*.11)*2.3)*Math.cos(z*.16);const damp=.5+.5*Math.cos(x*.071-z*.09+Math.sin(z*.23));c.lerp(new THREE.Color(0x554632),THREE.MathUtils.smoothstep(organic,.52,.92)*.28);c.multiplyScalar(1-.13*damp*organic);}const mask=THREE.MathUtils.smoothstep(d,8,11)*THREE.MathUtils.smoothstep(roadDistance(x,z),3.4,5);const weights=[0,0,0,0,0,0];weights[q.a>=6?4:q.a]+=(1-q.t)*mask;weights[q.b>=6?4:q.b]+=q.t*mask;soilA.push(...weights.slice(0,3));soilB.push(...weights.slice(3));const rp=roadProfile(x,z);roadData.push((1-THREE.MathUtils.smoothstep(rp.d,rp.width-.45,rp.width+.65))*THREE.MathUtils.smoothstep(d,8,11),rp.urban,rp.d);if(d>6.4){const tr=trailAt(x,z);if(tr<.65)c.lerp(new THREE.Color(q.a===4?0xa78b65:0x88745b),.85*(1-THREE.MathUtils.smoothstep(tr,-.35,.65)));}colors.push(c.r,c.g,c.b);}g.setAttribute('roadData',new THREE.Float32BufferAttribute(roadData,3));g.setAttribute('soilA',new THREE.Float32BufferAttribute(soilA,3));g.setAttribute('soilB',new THREE.Float32BufferAttribute(soilB,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const bark=mat(0x493c36), leaves=[mat(0x304b29),mat(0x405632)], stone=mat(0x777c80), gold=mat(0xc9a55c), cloth=mat(0x55468c), skin=mat(0xd4ac85), boots=mat(0x343044);
 const trunkGeo=new THREE.CylinderGeometry(.18,.32,2.8,6), leafGeo=new THREE.IcosahedronGeometry(1.65,1), rockGeo=new THREE.DodecahedronGeometry(1), groundGeo=new THREE.PlaneGeometry(64,64);
 groundGeo.rotateX(-Math.PI/2);
@@ -398,7 +410,7 @@ grass.customProgramCacheKey=()=> 'arcane-terrain-soils-v047';
 function vegetationPatch(x,z){const a=.5+.5*Math.sin(x*.095+2*Math.sin(z*.067))*Math.cos(z*.083+Math.sin(x*.041));const b=.5+.5*Math.sin(x*.31+z*.19)*Math.cos(z*.27-x*.13);return THREE.MathUtils.smoothstep(a*.76+b*.24,.23,.78);}
 function vegetationPoint(random,i,centers){if(i%5===0)return [random()*64,random()*64];const c=centers[i%centers.length],a=random()*Math.PI*2,d=Math.pow(random(),1.7)*c[2];return [c[0]+Math.cos(a)*d,c[1]+Math.sin(a)*d];}
 function vegetationCenters(random){return Array.from({length:34},()=>[random()*64,random()*64,1.5+random()*5]);}
-function vegetationClear(x,z){if(desertAt(x,z))return false;if(riverDistance(x,z)<7||roadDistance(x,z)<4)return false;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<b.length/2+2&&Math.abs(-dx*b.uz+dz*b.ux)<4)return false;}return true;}
+function vegetationClear(x,z){if(trailAt(x,z)<.25)return false;if(desertAt(x,z))return false;if(riverDistance(x,z)<7||roadDistance(x,z)<4)return false;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<b.length/2+2&&Math.abs(-dx*b.uz+dz*b.ux)<4)return false;}return true;}
 const regionalPlants=biomes.map((_,i)=>{const m=groundPlantMat.clone();m.color.setHex([0xffffff,0xdce9ad,0xd6a66e,0x91cbb0,0xd5b978,0x929fff,0xe04450,0xb9bdc2][i]);return m;});
 const regionalFerns=biomes.map((_,i)=>{const m=fernMat.clone();m.color.copy(regionalPlants[i].color);return m;});
 // V0.33.2: shared procedural architectural palette.
@@ -418,7 +430,7 @@ const celestialIvory=buildingMaterial('#bcb49a',0), celestialGreen=mat(0x245b42)
 const celestialGems=[0x39c68a,0xd74755,0x5f9bea,0xe6b94e,0xb278df,0x75e1d8].map(c=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.32,roughness:.24,metalness:.25}));
 const libraryDome=new THREE.SphereGeometry(1,32,12,0,Math.PI*2,0,Math.PI/2);
 const libraryBookColors=[celestialRed,celestialGreen,cloth,celestialGold,boots];
-function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const discovery=forestDiscoveries.get(cx+','+cz);const inSite=(x,z)=>(discovery&&Math.hypot(x-discovery.x,z-discovery.z)<15)||gatewayClear(x,z)||(site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27);r();
+function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const discovery=forestDiscoveries.get(cx+','+cz);const inSite=(x,z)=>trailAt(x,z)<.65||(discovery&&Math.hypot(x-discovery.x,z-discovery.z)<15)||gatewayClear(x,z)||(site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27);r();
 // V0.23.3: intersect the actual terrain triangles with the water level.
 // The shoreline follows the rendered ground, not a fixed-width floating ribbon.
 // Instanced vegetation keeps draw calls low on mobile.
@@ -728,7 +740,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.47.1: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.48: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -757,14 +769,14 @@ for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,bat
 for(const b of bridgeIndex.get(cx+','+cz)||[]){
  if(Math.floor(b.x/64)!==cx||Math.floor(b.z/64)!==cz)continue;
  const x=b.x-cx*64,z=b.z-cz*64,L=b.length,Y=b.y,W=b.width,angle=-Math.atan2(b.uz,b.ux),pitch=Math.atan(b.slope),factor=Math.hypot(1,b.slope);
- const timber=b.type===0||b.type===2,reinforced=b.type===2;
+ const timber=b.type===0||b.type===2||b.type===4,reinforced=b.type===2||b.type===4;
  function part(u,v,offset,l,h,w,m,sloped=true){const o=mesh(blockGeo,m,group,x+b.ux*u-b.uz*v,Y+b.slope*u+offset,z+b.uz*u+b.ux*v);o.scale.set(l*(sloped?factor:1),h,w);o.rotation.order='YZX';o.rotation.y=angle;o.rotation.z=sloped?pitch:0;return o;}
  const top=.20/Math.cos(pitch);
  part(0,0,-top,L+.06,.40,W,timber?bark:ruinMat);
  if(timber){const n=Math.ceil(L/.55);for(let i=0;i<n;i++)part(-L/2+(i+.5)*L/n,0,-.035/Math.cos(pitch),L/n+.025,.07,W,i%3===0?ruinMat:bark);
- for(const side of [-1,1]){part(0,side*(W/2-.16),-.36,L+.06,.30,.25,bark);if(!b.first&&!b.last)part(0,side*(W/2-.12),.42,.18,.84,.18,bark,false);if(reinforced)part(0,side*(W/2-.12),.78,L+.06,.16,.18,bark);}}
+ for(const side of [-1,1]){part(0,side*(W/2-.16),-.36,L+.06,.30,.25,bark);if(!b.first&&!b.last)part(0,side*(W/2-.12),.42,.18,.84,.18,bark,false);if(reinforced)part(0,side*(W/2-.12),.78,L+.06,b.type===4?.065:.16,b.type===4?.065:.18,bark);}}
  else{for(const side of [-1,1]){part(0,side*(W/2-.12),.29,L+.06,.58,.24,stone);part(0,side*(W/2-.12),.62,L+.06,.13,.32,ruinMat);}}
- if(b.number%(timber?3:4)===0){const base=naturalHeight(b.x,b.z),bottom=Y-.4;if(bottom>base+.1)part(0,0,(base+bottom)/2-Y,timber?.38:.9,bottom-base,W*.85,timber?bark:ruinMat,false);}
+ if(b.type!==4&&b.number%(timber?3:4)===0){const base=naturalHeight(b.x,b.z),bottom=Y-.4;if(bottom>base+.1)part(0,0,(base+bottom)/2-Y,timber?.38:.9,bottom-base,W*.85,timber?bark:ruinMat,false);}
  if(!timber){const depth=.35+.65*Math.pow(Math.cos(b.number*Math.PI/4),2);part(0,0,-.4-depth/2,L+.06,depth,W*.88,ruinMat);}
 }
 
@@ -802,7 +814,7 @@ function minimap(){
  ctx.fillStyle='#161419';for(let j=0;j<160;j+=4)for(let i=0;i<160;i+=4){const x=player.position.x+(i+2-80)/.8,z=player.position.z+(j+2-80)/.8;if(riverDistance(x,z)<4.5&&!onBridge(x,z))ctx.fillRect(i,j,4,4);}
  for(let i=0;i<=160;i+=32){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,160);ctx.moveTo(0,i);ctx.lineTo(160,i);ctx.stroke();}
  ctx.fillStyle='#a1b184';for(const c of chunks.values())for(const [x,z] of c.obstacles){ctx.fillRect(80+(x-player.position.x)*.8,80+(z-player.position.z)*.8,2,2);}
- drawPlayerMarker(ctx,80,80,11);drawCardinals(ctx,160,160,true);ctx.fillStyle='#ffdc80';ctx.font='10px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)}`,5,153);
+ ctx.strokeStyle='#c4a77e';ctx.lineWidth=1;ctx.beginPath();const seen=new Set();for(let a=Math.floor((player.position.x-100)/64);a<=Math.floor((player.position.x+100)/64);a++)for(let b=Math.floor((player.position.z-100)/64);b<=Math.floor((player.position.z+100)/64);b++)for(const e of trailIndex.get(a+','+b)||[]){if(seen.has(e))continue;seen.add(e);ctx.moveTo(80+(e.x-player.position.x)*.8,80+(e.z-player.position.z)*.8);ctx.lineTo(80+(e.x+e.dx-player.position.x)*.8,80+(e.z+e.dz-player.position.z)*.8);}ctx.stroke();drawPlayerMarker(ctx,80,80,11);drawCardinals(ctx,160,160,true);ctx.fillStyle='#ffdc80';ctx.font='10px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)}`,5,153);
 }
 // Full world map: independent 2D overlay, no additional WebGL scene.
 const DEV_TELEPORT=true;
@@ -821,6 +833,7 @@ function createWorldMap(){
  function line(fn,from,to,color,width){ctx.beginPath();for(let t=from;t<=to;t+=8){const [x,z]=fn(t);if(t===from)ctx.moveTo(X(x),Z(z));else ctx.lineTo(X(x),Z(z));}ctx.strokeStyle=color;ctx.lineWidth=Math.max(.8,width*scale);ctx.stroke();}
  line(t=>[t,road(t)],-2500,2500,'#d1b184',5);for(const a of roadAnchors)line(t=>[branchRoad(t,a),t],-2500,2500,'#d1b184',4);
  if(zoom>=2){ctx.strokeStyle='#ad9875';ctx.lineWidth=Math.max(.55,2.5*scale);ctx.beginPath();for(const e of accessSegments){ctx.moveTo(X(e.x),Z(e.z));ctx.lineTo(X(e.x+e.dx),Z(e.z+e.dz));}ctx.stroke();}
+ if(zoom>=2){ctx.strokeStyle='#c4a77e';ctx.lineWidth=Math.max(.45,scale);ctx.beginPath();for(const e of trailSegments){ctx.moveTo(X(e.x),Z(e.z));ctx.lineTo(X(e.x+e.dx),Z(e.z+e.dz));}ctx.stroke();}
  for(const s of sites){ctx.fillStyle=s.type===5?'#bfc2b7':'#d5bd94';const r=Math.max(.65,12*scale);ctx.fillRect(X(s.x)-r/2,Z(s.z)-r/2,r,r);}
  for(const c of urbanCenters){const r=c.kind===3?6:5;ctx.fillStyle=c.kind===3?'#a64e49':'#e8c99a';ctx.strokeStyle='#423a2e';ctx.lineWidth=1;ctx.fillRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);ctx.strokeRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);}
  if(destination){const x=X(destination.x),y=Z(destination.z);ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.moveTo(x-13,y);ctx.lineTo(x+13,y);ctx.moveTo(x,y-13);ctx.lineTo(x,y+13);ctx.stroke();}
@@ -880,7 +893,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.47.1: bounded, local visual weather; no gameplay effects.
+// V0.48: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -917,7 +930,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.47.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.48\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 function frame(){const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderer.render(scene,cameraController.activeCamera);debugTick();}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
@@ -931,6 +944,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.47.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.48';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
