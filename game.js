@@ -1,4 +1,4 @@
-// Arcane World V0.57 — oito biomas procedurais
+// Arcane World V0.58 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.57: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.58: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -128,7 +128,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.57: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.58: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -304,7 +304,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.57: redistribute only secret sanctuaries after the existing world is planned.
+// V0.58: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -536,7 +536,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.57: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.58: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -625,12 +625,7 @@ if(site&&site.type===8){
   for(const y of [.25,4.8,9.5])b(x,z,4.58,1.0,y,.22,celestialGold,false,a);
   const px=Math.sin(a)*15.4,pz=Math.cos(a)*15.4;
   if(i%2===0){cyl(px,pz,4.8,1.05,9.6,celestialIvory);cyl(px,pz,.25,1.5,.5,celestialGold);cyl(px,pz,9.55,1.55,.5,celestialGold);obstacles.push([site.x+px,site.z+pz,.72]);}
-  // Shelves facing the central hall, with individually colored book spines.
-  if(i%2===1){const sx=Math.sin(a)*14.8,sz=Math.cos(a)*14.8;
-   b(sx,sz,3.6,.55,.1,6.3,bark,false,a);obstacles.push([site.x+sx,site.z+sz,1.7]);
-   for(let level=0;level<5;level++){const y=.4+level*1.15;b(sx,sz,3.7,.9,y,.14,celestialGold,false,a);
-    for(let j=0;j<10;j++){const u=(j-4.5)*.32,xx=sx+Math.cos(a)*u-Math.sin(a)*.35,zz=sz-Math.sin(a)*u-Math.cos(a)*.35;b(xx,zz,.24,.32,y+.14,.55+((j+level)%4)*.09,libraryBookColors[(i+j+level)%5],false,a);}}
-  }
+
  }
  // Dome and golden ribs, all static and shared in instance batches.
  instance(libraryDome,celestialGold,X,h+H,Z,17.8,8.5,17.8);
@@ -640,11 +635,6 @@ if(site&&site.type===8){
  for(const k of [-1,1]){cyl(k*4.2,18,4.8,1.65,9.6,celestialIvory);cyl(k*4.2,18,.3,2.1,.6,celestialGold);cyl(k*4.2,18,9.6,2.1,.6,celestialGold);obstacles.push([site.x+k*4.2,site.z+18,1.05]);instance(crystalGeo,celestialGems[k===1?2:0],X+k*4.2,h+11,Z+18,.8,1.4,.8);}
  b(0,18,11,3,9.8,.7,celestialGold);b(0,18,9,2.6,10.5,.65,celestialIvory);
  for(let i=0;i<3;i++)b(0,19+i*1.2,10+i*.8,1.25,-.10,.13,celestialIvory);
- // Central eternal book, open pages and engraved gold pedestal.
- cyl(0,0,.2,3.6,.4,celestialGold);cyl(0,0,.85,1.65,1.3,celestialIvory);b(0,0,2.6,1.8,1.5,.22,celestialGold,true);
- for(const k of [-1,1]){const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),k*.13);instance(blockGeo,bark,X+k*.57,h+1.79,Z,1.18,.12,1.45,q);instance(blockGeo,celestialIvory,X+k*.57,h+1.89,Z,1.08,.10,1.32,q);for(let i=0;i<6;i++)b(k*.57,-.45+i*.16,.72,.025,1.96,.015,boots);}
- for(let i=0;i<24;i++){const a=i*Math.PI/12;b(Math.sin(a)*5,Math.cos(a)*5,.12,1.2,.025,.025,celestialGold,false,a);}
- for(const k of [-1,1])for(const z of [-6,6]){b(k*8,z,3.6,1.5,0,.8,celestialIvory,true);b(k*8,z,4,1.8,.8,.2,celestialGold);for(const t of [-1,1])b(k*8,z+t*1.6,3.4,.65,0,.48,bark,true);}
  // Garden within the reserved clearing, outside the hall.
  for(const k of [-1,1])for(const z of [-12,0,12,22]){const x=k*22;const gy=height(site.x+x,site.z+z);instance(urbanCylinder,celestialIvory,X+x,gy+.25,Z+z,3.2,.5,3.2);for(let i=0;i<6;i++){const a=i*Math.PI/3;instance(broadleafGeo,regionalPlants[0],X+x+Math.cos(a)*.8,gy+.5,Z+z+Math.sin(a)*.8,.8,.8,.8);}}
 }else if(site&&site.type===7){
@@ -847,7 +837,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.57: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.58: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -907,7 +897,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.57: cache conservative world-space bounds once per streamed chunk.
+// V0.58: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -977,17 +967,18 @@ function createWorldMap(){
  drawPlayerMarker(ctx,X(player.position.x),Z(player.position.z),9);ctx.restore();drawCardinals(ctx,w,h);ctx.fillStyle='#e6d6b3';ctx.font='12px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)} m · ${zoom.toFixed(1)}×`,10,h-10);}
  function changeZoom(v,x=w/2,y=h/2){const old=zoom;zoom=Math.max(1,Math.min(32,v));if(scale){centerX+=(x-w/2)/scale*(1-old/zoom);centerZ+=(y-h/2)/scale*(1-old/zoom);}draw();}
  function close(){open=false;overlay.style.display='none';pointers.clear();tap=null;}
- function show(){destination=null;if(teleportButton){teleportButton.disabled=true;destinationLabel.textContent="DEV: toque no mapa para escolher o destino";}prepare();open=true;keys.clear();joy.set(0,0);pid=null;target=null;knob.style.transform='translate(-50%, -50%)';overlay.style.display='flex';draw();}
+ function show(){if(interior||switching)return;destination=null;if(teleportButton){teleportButton.disabled=true;destinationLabel.textContent="DEV: toque no mapa para escolher o destino";}prepare();open=true;keys.clear();joy.set(0,0);pid=null;target=null;knob.style.transform='translate(-50%, -50%)';overlay.style.display='flex';draw();}
  mini.style.pointerEvents='auto';mini.style.cursor='pointer';mini.setAttribute('role','button');mini.setAttribute('aria-label','Abrir mapa do universo');mini.tabIndex=0;mini.addEventListener('click',show);mini.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
  overlay.querySelector('[data-close]').onclick=close;overlay.querySelector('[data-plus]').onclick=()=>changeZoom(zoom*1.5);overlay.querySelector('[data-minus]').onclick=()=>changeZoom(zoom/1.5);overlay.querySelector('[data-center]').onclick=()=>{centerX=player.position.x;centerZ=player.position.z;zoom=Math.max(zoom,4);draw();};overlay.querySelector('[data-reset]').onclick=()=>{centerX=centerZ=0;zoom=1;draw();};
  if(teleportButton)teleportButton.onclick=()=>{if(!destination)return;const result=developerTeleport(destination.x,destination.z);if(result){close();notify('Teletransporte de desenvolvedor concluído');}else{destinationLabel.textContent='Nenhum destino seguro próximo. Escolha outro local.';}};
  canvas.addEventListener('pointerdown',e=>{tap=pointers.size===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7)tap=null;if(tap)return;const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];if(other){const a=Math.hypot(p.x-other.x,p.y-other.y),b=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(a>5&&b>5){const r=canvas.getBoundingClientRect();changeZoom(zoom*b/a,(e.clientX+other.x)/2-r.left,(e.clientY+other.y)/2-r.top);}}else{centerX-=(e.clientX-p.x)/scale;centerZ-=(e.clientY-p.y)/scale;centerX=Math.max(-2500,Math.min(2500,centerX));centerZ=Math.max(-2500,Math.min(2500,centerZ));draw();}pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointerup',e=>{if(DEV_TELEPORT&&tap&&tap.id===e.pointerId&&pointers.size===1&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=7){const r=canvas.getBoundingClientRect(),x=centerX+(e.clientX-r.left-w/2)/scale,z=centerZ+(e.clientY-r.top-h/2)/scale;if(Math.abs(x)<=LIMIT&&Math.abs(z)<=LIMIT)selectDestination(x,z);}tap=null;pointers.delete(e.pointerId);});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{tap=null;pointers.delete(e.pointerId);});canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(zoom*Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top);},{passive:false});addEventListener('resize',draw);addEventListener('keydown',e=>{if(open&&e.key==='Escape')close();});return {get open(){return open;},draw};
 }
+let interior=null,switching=false,returnPosition=null,returnRotation=0;
 const worldMap=createWorldMap();
 
 function onBridge(x,z){const a=bridgeSample(x,z);return !!a&&Math.abs(a.v)<a.b.width/2-.22;}
 function abyssBlocked(x,z){if(onBridge(x,z))return false;return riverDistance(x,z)<6.0;}
-function free(x,z){if(abyssBlocked(x,z))return false;if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;const k=Math.floor(x/8)+','+Math.floor(z/8);for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.collisionCells.get(k)||[])if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
+function free(x,z){if(interior)return interiorFree(x,z);if(abyssBlocked(x,z))return false;if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;const k=Math.floor(x/8)+','+Math.floor(z/8);for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.collisionCells.get(k)||[])if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
 function developerTeleport(x,z){
  if(!DEV_TELEPORT||!Number.isFinite(x)||!Number.isFinite(z))return false;
  const old=player.position.clone();
@@ -999,7 +990,7 @@ function developerTeleport(x,z){
  player.position.set(found[0],bridgeHeight(found[0],found[1],height(...found)),found[1]);updateChunks();target=null;keys.clear();joy.set(0,0);pid=null;knob.style.transform='translate(-50%, -50%)';cameraController.update(.05);minimap();return true;
 }
 const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),down=new THREE.Vector3(1,0,1).normalize();let phase=0,lastMap=0;const dustGeo=new THREE.BufferGeometry(),dustPositions=new Float32Array(180*3),dustR=rng(873);for(let i=0;i<180;i++){dustPositions[i*3]=(dustR()-.5)*48;dustPositions[i*3+1]=dustR()*9;dustPositions[i*3+2]=(dustR()-.5)*48;}dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc8d6c2,size:.065,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);updateChunks();
-const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
+const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,(x,z)=>interior?0:height(x,z),free);
 // Start in third person through the existing camera selector.
 if(!cameraController.thirdMode){const viewButton=Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Visão: isométrica");if(viewButton)viewButton.click();}
 const environment=createEnvironment(THREE,scene,ambient,sun,daylightState,tuftMat,player,height);
@@ -1034,7 +1025,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.57: bounded, local visual weather; no gameplay effects.
+// V0.58: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1066,7 +1057,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.57: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.58: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1074,8 +1065,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.57\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.57: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.58\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.58: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1128,10 +1119,10 @@ function createCinematicFilters(){
  if(solarHazeDirection.lengthSq()<.0001)solarHazeDirection.set(0,0,1);
  solarHazeDirection.normalize();solarHazeDirection.y=.12;solarHazeDirection.normalize().transformDirection(camera.matrixWorldInverse);
  final.uniforms.solarDirection.value.copy(solarHazeDirection);
- final.uniforms.solarPower.value=camera.isPerspectiveCamera?THREE.MathUtils.smoothstep(daylightState.uniforms.daylight.value,.25,.85)*Math.pow(1-weatherRain,2):0;
+ final.uniforms.solarPower.value=!interior&&camera.isPerspectiveCamera?THREE.MathUtils.smoothstep(daylightState.uniforms.daylight.value,.25,.85)*Math.pow(1-weatherRain,2):0;
  final.uniforms.solarFog.value.set(scene.fog.near,scene.fog.far);
 
- renderer.setRenderTarget(world);renderer.render(scene,camera);debugTick();
+ renderer.setRenderTarget(world);renderer.render(interior||scene,camera);debugTick();
  const shadows=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
  try{quad.material=extract;renderer.setRenderTarget(glow);renderer.render(screen,eye);quad.material=final;renderer.setRenderTarget(null);renderer.render(screen,eye);}finally{renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=shadows;}
  };
@@ -1158,9 +1149,46 @@ function updateFogVisibility(camera){
   o.visible=!hidden;if(hidden)fogHiddenCount++;
  }
 }
-function renderWorld(camera){updateFogVisibility(camera);if(cinematicFilters){try{cinematicFilters(camera);return;}catch(e){console.warn('Arcane: filters disabled',e);cinematicFilters=null;renderer.setRenderTarget(null);}}renderer.render(scene,camera);debugTick();}
+function renderWorld(camera){if(!interior)updateFogVisibility(camera);if(cinematicFilters){try{cinematicFilters(camera);return;}catch(e){console.warn('Arcane: filters disabled',e);cinematicFilters=null;renderer.setRenderTarget(null);}}renderer.render(interior||scene,camera);debugTick();}
 
-function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
+
+// Independent library scene. Only one scene is submitted to the renderer.
+
+const interiorObstacles=[];
+const entryButton=document.createElement('button');entryButton.style.cssText='display:none;position:fixed;bottom:22%;left:50%;transform:translateX(-50%);z-index:120;background:#30271b;color:#ffe6a3;border:1px solid #c7a052;border-radius:8px;padding:12px 20px;font:bold 15px Arial;pointer-events:auto';document.body.append(entryButton);
+const curtain=document.createElement('div');curtain.style.cssText='position:fixed;inset:0;background:#100d09;color:#e6ca8b;display:none;align-items:center;justify-content:center;z-index:3000;font:22px Georgia;opacity:0;transition:opacity .45s;pointer-events:auto';document.body.append(curtain);
+const bookPanel=document.createElement('div');bookPanel.style.cssText='display:none;position:fixed;inset:8% 15%;z-index:2000;background:#211b13;color:#f3dfb1;border:2px solid #b9934e;padding:20px;overflow:auto;font:16px Georgia;pointer-events:auto';document.body.append(bookPanel);
+bookPanel.innerHTML='<button style="float:right;padding:8px">Fechar</button><h2>Livro da Eternidade</h2><p>Crônicas do mundo conhecido</p><h3>As Terras Ancestrais</h3><p>Oito biomas compõem as terras conhecidas, ligados por estradas, trilhas e pontes sobre abismos.</p><h3>Os Santuários</h3><p>Dez templos secretos guardam os mistérios das eras antigas. O Santuário Profanado testemunha a destruição.</p><h3>A Forja</h3><p>Monumentos de armas cercam o grande templo da criação.</p><h3>O Conhecimento</h3><p>Este livro guarda o passado e o presente, jamais o futuro. Novas crônicas serão acrescentadas à medida que o mundo evoluir.</p>';
+bookPanel.querySelector('button').onclick=()=>{bookPanel.style.display='none';switching=false;};
+function interiorFree(x,z){return Math.hypot(x,z)<19.1&&!interiorObstacles.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+.4);}
+function buildLibrary(){
+ const room=new THREE.Scene();room.background=new THREE.Color(0x17131c);room.fog=new THREE.Fog(0x17131c,90,180);interiorObstacles.length=0;
+ const gold=new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null});
+ const ivory=new THREE.MeshStandardMaterial({color:0xd7c9ac,roughness:.64});const dark=new THREE.MeshStandardMaterial({color:0x35251e,roughness:.8});const blue=new THREE.MeshStandardMaterial({color:0x24365b,roughness:.5});const glow=new THREE.MeshStandardMaterial({color:0xffd78a,emissive:0xffb84c,emissiveIntensity:1.8});
+ const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,20),sphere=new THREE.SphereGeometry(1,20,12),ring=new THREE.TorusGeometry(1,.025,8,96);
+ const batches=new Map();function put(g,m,x,y,z,sx,sy,sz,ry=0,rx=0,rz=0){const k=g.uuid+m.uuid;let b=batches.get(k);if(!b)batches.set(k,b={g,m,matrices:[]});const o=new THREE.Object3D();o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,ry,rz);o.updateMatrix();b.matrices.push(o.matrix.clone());}
+ const B=(m,x,y,z,w,h,d,a=0)=>put(box,m,x,y,z,w,h,d,a);const C=(m,x,y,z,w,h)=>put(cyl,m,x,y,z,w,h,w);const R=(m,r,y)=>put(ring,m,0,y,0,r,r,r,0,Math.PI/2);
+ C(ivory,0,-.22,0,40,.4);C(blue,0,-.012,0,13,.025);for(const r of [3,6.6,10,15,19])R(gold,r,.035);
+ const colors=[0x763c35,0x234b45,0x263c70,0x95703d,0x55416e,0x7d694c].map(color=>new THREE.MeshStandardMaterial({color,roughness:.8}));
+ for(let i=0;i<24;i++){const a=i*Math.PI/12,x=Math.sin(a)*19.5,z=Math.cos(a)*19.5;B(ivory,x,6,z,5.2,12,.85,a);for(const y of [.35,8.9,11.6])B(gold,x,y,z,5.25,.18,1,a);
+ if(i===0){B(dark,0,3,19.0,4.2,6,.25);B(gold,0,6.1,18.8,4.6,.25,.4);continue;}
+ const sx=Math.sin(a)*18,sz=Math.cos(a)*18;B(dark,sx,4,sz,4.3,8,.6,a);for(let j=0;j<7;j++){const y=.6+j*1.05;B(gold,sx,y,sz,4.4,.12,1.1,a);for(let k=0;k<13;k++){const u=(k-6)*.30,h=.58+.25*Math.sin(k*4+j*7+i)**2;B(colors[(i+j+k)%6],sx+Math.cos(a)*u-Math.sin(a)*.42,y+.08+h/2,sz-Math.sin(a)*u-Math.cos(a)*.42,.24,h,.36,a);}}}
+ for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6,x=Math.sin(a)*14,z=Math.cos(a)*14;C(gold,x,.25,z,1.9,.5);C(ivory,x,5.8,z,1.25,10.8);for(const y of [.65,5.6,11.1])C(gold,x,y,z,1.5,.18);C(gold,x,11.5,z,1.9,.6);interiorObstacles.push([x,z,.95]);}
+ const dome=new THREE.SphereGeometry(1,48,20,0,Math.PI*2,0,Math.PI/2);const ceiling=new THREE.MeshStandardMaterial({color:0x233252,side:THREE.BackSide,roughness:.8});put(dome,ceiling,0,12,0,20,8,20);for(let i=0;i<16;i++){const a=i*Math.PI/8;for(let j=0;j<16;j++){const t=(j+.5)*Math.PI/32;put(sphere,gold,Math.sin(a)*19.8*Math.cos(t),12+7.9*Math.sin(t),Math.cos(a)*19.8*Math.cos(t),.13,.13,.13);}}
+ for(let i=0;i<6;i++){const a=(i+.5)*Math.PI/3,x=Math.sin(a)*10.8,z=Math.cos(a)*10.8;C(ivory,x,.35,z,2.1,.7);C(gold,x,.76,z,2.2,.15);put(sphere,gold,x,2.35,z,.48,1.12,.38,a);put(sphere,gold,x,3.65,z,.34,.42,.34);for(const k of [-1,1]){put(sphere,gold,x+k*.43,2.75,z,.16,.65,.17,0,0,k*.25);C(gold,x+k*.22,1.25,z,.29,.9);}interiorObstacles.push([x,z,1.1]);}
+ for(const x of [-8,8])for(const z of [-5,5]){B(dark,x,.82,z,3.8,.22,1.6);for(const dx of [-1.5,1.5])for(const dz of [-.55,.55])B(gold,x+dx,.4,z+dz,.18,.8,.18);for(let j=0;j<3;j++)B(colors[j],x+j*.6-.6,1.02,z,.48,.15,.7);interiorObstacles.push([x,z,2]);}
+ C(gold,0,.18,0,3.8,.36);C(ivory,0,.85,0,1.6,1.3);B(gold,0,1.58,0,2.6,.22,1.8);for(const k of [-1,1]){put(box,dark,k*.58,1.79,0,1.2,.13,1.5,0,0,k*.13);put(box,ivory,k*.58,1.9,0,1.1,.1,1.38,0,0,k*.13);for(let j=0;j<7;j++)B(gold,k*.58,1.98,-.5+j*.15,.72,.012,.022);}interiorObstacles.push([0,0,1.9]);
+ for(let i=0;i<8;i++){const a=i*Math.PI/4,x=Math.sin(a)*6.5,z=Math.cos(a)*6.5;C(gold,x,.55,z,.3,1.1);put(sphere,glow,x,1.35,z,.18,.28,.18);}
+ for(const {g,m,matrices} of batches.values()){const o=new THREE.InstancedMesh(g,m,matrices.length);matrices.forEach((v,i)=>o.setMatrixAt(i,v));o.instanceMatrix.needsUpdate=true;room.add(o);}
+ room.add(new THREE.HemisphereLight(0xffe6b8,0x6c688c,2.1));const light=new THREE.DirectionalLight(0xffd99b,2.4);light.position.set(4,18,7);room.add(light);const fill=new THREE.DirectionalLight(0xb4c9ff,.9);fill.position.set(-8,9,-7);room.add(fill);return room;
+}
+function resetLibraryInput(){keys.clear();joy.set(0,0);target=null;pid=null;knob.style.transform='translate(-50%, -50%)';}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function changeLibrary(){if(switching)return;switching=true;resetLibraryInput();entryButton.style.display='none';curtain.textContent=interior?'Retornando às Terras Ancestrais…':'Biblioteca Sagrada';curtain.style.display='flex';await wait(30);curtain.style.opacity='1';await wait(480);
+ try{if(!interior){returnPosition=player.position.clone();returnRotation=player.rotation.y;const room=buildLibrary();interior=room;room.add(player);player.position.set(0,0,15.8);player.rotation.y=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else{const room=interior;scene.add(player);player.position.copy(returnPosition);player.rotation.y=returnRotation;interior=null;const geometries=new Set(),materials=new Set();room.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());document.querySelector('#minimap').style.visibility='';}cameraController.update(.05);renderWorld(cameraController.activeCamera);}catch(e){console.error(e);notify('Falha na transição da biblioteca');}finally{await wait(250);curtain.style.opacity='0';await wait(480);curtain.style.display='none';resetLibraryInput();clock.getDelta();switching=false;}}
+function updateLibraryUI(){if(switching)return;const p=player.position;const read=interior&&Math.hypot(p.x,p.z)<3.6;const exit=interior&&p.z>15&&Math.abs(p.x)<3;const enter=!interior&&Math.abs(p.x-library.x)<3.2&&Math.abs(p.z-library.z-19)<4;entryButton.style.display=read||exit||enter?'block':'none';entryButton.textContent=read?'Ler Livro da Eternidade':exit?'Sair da biblioteca':'Entrar na biblioteca';entryButton.onclick=read?()=>{resetLibraryInput();switching=true;bookPanel.style.display='block';}:changeLibrary;}
+
+function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open||switching)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;if(interior){player.position.y=0;cameraController.update(dt);updateLibraryUI();renderWorld(cameraController.activeCamera);return;}updateLibraryUI();player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
 let nextFrameTime=null;
@@ -1173,6 +1201,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.57';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.58';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
