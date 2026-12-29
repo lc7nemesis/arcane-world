@@ -1,4 +1,4 @@
-// Arcane World V0.41.1 — seis biomas procedurais
+// Arcane World V0.42 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -103,7 +103,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.41.1: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.42: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -209,13 +209,12 @@ for(const biome of [0,5]){
  const site={x:c.x,z:c.z,type:7,variant:secretTemples.length};plannedSites.set(c.k,site);siteCache.delete(c.k);secretTemples.push(site);if(++count===5)break;}
  if(count!==5)throw new Error('Celestial sanctuary placement incomplete: '+biome);
 }
-// Temporary inspection copy: same renderer and variant as a secret sanctuary.
-// Remove this block after visual approval; original secret selection is unchanged.
-const inspectionTempleEnabled=true;
-if(inspectionTempleEnabled){
+// Permanent ruined sanctuary at the former inspection lot; secret selection unchanged.
+const ruinedSanctuaryEnabled=true;
+if(ruinedSanctuaryEnabled){
  const x=-32,z=32,k='-1,0';
  if(plannedSites.has(k))throw new Error('Inspection sanctuary lot occupied');
- const site={x,z,type:7,variant:secretTemples[0].variant,inspection:true};
+ const site={x,z,type:7,variant:secretTemples[0].variant,inspection:true,ruined:true};
  plannedSites.set(k,site);siteCache.delete(k);
 }
 function biomeValue(q,k){return THREE.MathUtils.lerp(biomes[q.a][k],biomes[q.b][k],q.t);}
@@ -525,6 +524,25 @@ if(site&&site.type===7){
  const b=(x,z,w,d,y,hh,m=celestialIvory,solid=false,q=identity)=>{instance(blockGeo,m,X+x,h+y+hh/2,Z+z,w,hh,d,q);if(solid)obstacles.push([site.x+x,site.z+z,0,w/2,d/2]);};
  const gem=(x,z,y,size,i)=>instance(crystalGeo,celestialGems[((i%6)+6)%6],X+x,h+y,Z+z,size,size*1.35,size);
  const col=(x,z)=>{b(x,z,1.45,1.45,0,.45,celestialGold,true);instance(urbanCylinder,celestialIvory,X+x,h+H*.47,Z+z,1.05,H*.87,1.05);for(const y of [.65,H*.45,H-.65])b(x,z,1.22,1.22,y,.22,celestialGold);b(x,z,1.5,1.5,H-.45,.45,accent);};
+ if(site.ruined){
+ const r=rng(420137), tilt=(a)=>new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),a);
+ b(0,0,W+1,D+1,-.22,.24);
+ // Broken walls retain the original footprint and surviving gold bands.
+ for(const k of [-1,1]){
+  for(let i=0;i<7;i++){const z=-D/2+(i+.5)*D/7,hh=(k===1&&i===3)?0:1.3+r()*5.8;if(hh<1)continue;b(k*W/2,z,.65,D/7-.13,0,hh,celestialIvory,true);b(k*W/2,z,.84,D/7-.15,.25,.18,celestialGold);if(hh>4)b(k*W/2,z,.84,D/7-.15,3.7,.18,celestialGold);}
+  for(let i=0;i<3;i++){const w=(W-door)/6,x=k*(door/2+(i+.5)*w),hh=2.8+r()*4;b(x,D/2,w-.09,.75,0,hh,celestialIvory,true);b(x,D/2+.43,w-.12,.18,.25,.18,celestialGold);if(i!==1){b(x,D/2+.43,.68,.18,2.05,.95,celestialGold);gem(x,D/2+.63,2.52,.43,i+v+(k===1?3:0));}b(x,D/2+.49,.24,.04,hh*.55,.7,ruinMat,false,tilt(.3));}
+  for(const z of [-D*.32,0,D*.32,D/2+.9]){const x=z>D/2?k*(door/2+.9):k*(W/2-1.4),hh=1.1+r()*4.5;b(x,z,1.45,1.45,0,.45,celestialGold,true);instance(urbanCylinder,celestialIvory,X+x,h+.45+hh/2,Z+z,1.05,hh,1.05);b(x,z,1.13,1.13,.65,.18,celestialGold);}
+  b(k*W*.32,-D/2,W*.32,.75,0,4.7+k,celestialIvory,true);b(k*W*.32,-D/2,W*.32,.9,.25,.18,celestialGold);
+  b(k*2.8,-2,.13,D*.55,.025,.025,celestialGold);
+ }
+ // Surviving roof fragment above the rear wall, broken crown on the ground.
+ b(-W*.29,-D*.39,W*.32,D*.16,5.65,.36,celestialGreen);b(-W*.29,-D*.39,W*.34,D*.17,6.01,.22,celestialGold);
+ instance(urbanRing,celestialGold,X+W*.32,h+.85,Z-D*.25,2.5,2.5,2.5,tilt(1.2));
+ const tz=-D/2+3;b(0,tz,3.4,2.5,0,.42,celestialIvory,true);b(0,tz,2.2,1.65,.42,.8,celestialGreen);b(-.56,tz-.7,1.04,.45,1.15,2.6,celestialGold);b(.63,tz-.7,.9,.45,1.15,1.45,celestialGold,false,tilt(-.22));
+ for(const k of [-1,1]){b(k*.84,1,1.3,1.6,0,.64,celestialIvory,true);b(k*.88,1+k*.13,1.48,1.95,.64,.25,celestialIvory,false,tilt(k*.12));b(k*.88,1,1.4,1.95,.56,.08,celestialGold);}
+ // Rubble and moss kept to the edges so the central aisle remains walkable.
+ for(let i=0;i<38;i++){const k=i%2?1:-1,x=k*(3.5+r()*(W/2-3)),z=(r()-.5)*(D+3),wx=site.x+x,wz=site.z+z,gy=height(wx,wz),size=.25+r()*.75;instance(rockGeo,i%5===0?celestialGold:celestialIvory,X+x,gy+size*.35,Z+z,size,size*.65,size,tilt(r()*2));if(i%3===0)instance(crag,moss,X+x,gy+.08,Z+z,size*.7,.12,size*.65);if(i%9===0)instance(crystalGeo,celestialGems[i%6],X+x,gy+.16,Z+z,.22,.28,.22);}
+ }else{
  // Walkable floor at terrain level, solid walls with an unobstructed front doorway.
  b(0,0,W+1,D+1,-.22,.24,celestialIvory);
  for(const k of [-1,1]){b(k*W/2,0,.65,D,0,H,celestialIvory,true);b(k*(W+door)/4,D/2,(W-door)/2,.75,0,H,celestialIvory,true);}
@@ -542,6 +560,7 @@ if(site&&site.type===7){
  // Throne and stone table: physical footprint collisions, no interaction yet.
  const tz=-D/2+3.0;b(0,tz,3.4,2.5,0,.42,celestialIvory,true);b(0,tz,2.2,1.65,.42,.8,accent);b(0,tz-.7,2.3,.45,1.15,3.4,celestialGold);for(const k of [-1,1])b(k*1.03,tz,.35,1.55,1.1,.75,celestialGold);gem(0,tz-.7,4.75,.65,v);
  b(0,1,2.8,1.6,0,.82,celestialIvory,true);b(0,1,3.25,2,.82,.25,celestialIvory);b(0,1,3.28,2.03,.78,.09,celestialGold);
+ }
 }else if(site){
  const h=height(site.x,site.z), X=site.x-cx*64,Z=site.z-cz*64;
  const sizeR=rng(Math.imul(cx,27183)^Math.imul(cz,7193)^331);const S=1.82+sizeR()*.53;
@@ -807,7 +826,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.41.1: bounded, local visual weather; no gameplay effects.
+// V0.42: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -864,8 +883,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.41.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.42\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);debugTick();}
-document.querySelector('#version').textContent='V0.41.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.42';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
