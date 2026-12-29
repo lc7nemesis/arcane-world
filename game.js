@@ -1,4 +1,4 @@
-// Arcane World V0.50 — oito biomas procedurais
+// Arcane World V0.50.1 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -109,7 +109,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.50: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.50.1: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -285,7 +285,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.50: redistribute only secret sanctuaries after the existing world is planned.
+// V0.50.1: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -493,7 +493,7 @@ const libraryDome=new THREE.SphereGeometry(1,32,12,0,Math.PI*2,0,Math.PI/2);
 const libraryBookColors=[celestialRed,celestialGreen,cloth,celestialGold,boots];
 
 const forgeStone=mat(0x39343a),forgeSilver=new THREE.MeshStandardMaterial({color:0xc5ced8,metalness:.55,roughness:.32}),forgeLava=new THREE.MeshStandardMaterial({color:0xff6820,emissive:0xff3100,emissiveIntensity:1.5});
-const forgeDisk=new THREE.CylinderGeometry(.5,.5,1,32),forgeBowl=new THREE.CylinderGeometry(.5,.32,1,32,1,true),forgeTri=new THREE.BufferGeometry();
+const forgeDisk=new THREE.CylinderGeometry(.5,.5,1,32),forgeFloorGeo=new THREE.CylinderGeometry(.5,.5,1,32),forgeBowl=new THREE.CylinderGeometry(.5,.32,1,32,1,true),forgeTri=new THREE.BufferGeometry();
 forgeTri.setAttribute('position',new THREE.Float32BufferAttribute([-30,0,-30,30,0,-30,0,38,0,30,0,-30,30,0,30,0,38,0,-30,0,30,-30,0,-30,0,38,0,-30,0,30,-5,0,30,-5,8,23.684,-30,0,30,-5,8,23.684,0,38,0,5,0,30,30,0,30,5,8,23.684,30,0,30,0,38,0,5,8,23.684,-5,8,23.684,5,8,23.684,0,38,0],3));forgeTri.computeVertexNormals();
 const forgeShell=new THREE.MeshStandardMaterial({color:0x51474a,roughness:.9,side:THREE.DoubleSide});
 
@@ -807,7 +807,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.50: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.50.1: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -837,14 +837,14 @@ if(forge&&Math.abs(forge.x-(cx*64+32))<100&&Math.abs(forge.z-(cz*64+32))<100){
  const own=(x,z)=>Math.floor((forge.x+x)/64)===cx&&Math.floor((forge.z+z)/64)===cz;
  const b=(x,z,w,d,y,hh,m=forgeStone,solid=false,rot=identity)=>{if(!own(x,z))return;instance(blockGeo,m,X+x,h+y+hh/2,Z+z,w,hh,d,rot);if(solid)obstacles.push([forge.x+x,forge.z+z,0,w/2,d/2]);};
  const cyl=(x,z,w,y,hh,m=forgeStone,g=forgeDisk)=>{if(own(x,z))instance(g,m,X+x,h+y+hh/2,Z+z,w,hh,w);};
- if(own(0,0)){instance(forgeTri,forgeShell,X,h,Z,1,1,1);cyl(0,0,130,-.18,.18,forgeStone);cyl(0,0,6,0,2.8,forgeSilver,forgeBowl);cyl(0,0,5.8,2.55,.12,forgeLava);obstacles.push([forge.x,forge.z,3.1]);}
+ if(own(0,0)){instance(forgeTri,forgeShell,X,h,Z,1,1,1);cyl(0,0,130,-.18,.30,forgeStone,forgeFloorGeo);cyl(0,0,6,0,2.8,forgeSilver,forgeBowl);cyl(0,0,5.8,2.55,.12,forgeLava);obstacles.push([forge.x,forge.z,3.1]);}
  for(let i=-29;i<=29;i+=2){b(i,-29,2,1,0,2,forgeStone,true);b(-29,i,1,2,0,2,forgeStone,true);b(29,i,1,2,0,2,forgeStone,true);if(Math.abs(i)>5)b(i,29,2,1,0,2,forgeStone,true);}
  for(const k of [-1,1]){b(k*5.5,29,1.2,2,0,8,celestialGold);for(let i=0;i<4;i++){const z=-15+i*9;b(k*12,z,5,2.8,0,1.25,forgeStone,true);b(k*12,z,5.4,3,.95,.3,forgeSilver);if(i%2===0){b(k*12,z,1.5,.8,1.25,.7,forgeSilver);b(k*12,z,2.4,.8,1.95,.35,forgeSilver);}}}
  for(let i=0;i<16;i++){const a=(i+.5)*Math.PI/8,x=52*Math.sin(a),z=52*Math.cos(a),m=i%2?forgeSilver:celestialGold,n=i%8; if(!own(x,z))continue;cyl(x,z,5,0,1.2);obstacles.push([forge.x+x,forge.z+z,2.5]);const p=(dx,dy,w,hh,d=.6,angle=0)=>instance(blockGeo,m,X+x+dx,h+1.2+dy,Z+z,w,hh,d,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),angle));
  if(n===4){p(0,4,4.8,6,1);p(0,4,.6,6,1.2);p(0,4,4.8,.6,1.2);}else if(n===6){for(let j=0;j<12;j++){const t=-Math.PI/2+(j+.5)*Math.PI/12;p(3*Math.cos(t),4+3*Math.sin(t),.8,.85,.65,t);}p(0,4,.12,6,.12);}else{p(0,3,.65,6);if(n===0){p(0,6,4,2,1.5);}if(n===1||n===7){p(0,5,3,.5);p(0,7.5,1.1,4.5);instance(crystalGeo,m,X+x,h+11,Z+z,.8,1.3,.5);}if(n===2){instance(crystalGeo,m,X+x,h+8.2,Z+z,1.8,2,1.8);}if(n===3){p(1.2,6,2.7,2.8,1);p(-1.2,6,2.7,2.8,1);}if(n===5)instance(crystalGeo,m,X+x,h+8.7,Z+z,1.1,2.2,.6);}}
 }
 
-for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat&&!regionalPlants.includes(batch.m)&&batch.m!==litterMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
+for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==forgeFloorGeo&&batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat&&!regionalPlants.includes(batch.m)&&batch.m!==litterMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
 // Sloped deck sections follow the road and share the movement profile.
 for(const b of bridgeIndex.get(cx+','+cz)||[]){
  if(Math.floor(b.x/64)!==cx||Math.floor(b.z/64)!==cz)continue;
@@ -974,7 +974,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.50: bounded, local visual weather; no gameplay effects.
+// V0.50.1: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1011,8 +1011,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.50\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-function frame(){forgeLava.emissiveIntensity=1.4+.3*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderer.render(scene,cameraController.activeCamera);debugTick();}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.50.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function frame(){forgeLava.emissiveIntensity=1.4+.3*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderer.render(scene,cameraController.activeCamera);debugTick();}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
 let nextFrameTime=null;
@@ -1025,6 +1025,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.50';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.50.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
