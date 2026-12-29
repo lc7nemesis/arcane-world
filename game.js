@@ -1,4 +1,4 @@
-// Arcane World V0.54 — oito biomas procedurais
+// Arcane World V0.56 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.54: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.56: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -128,7 +128,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.54: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.56: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -304,7 +304,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.54: redistribute only secret sanctuaries after the existing world is planned.
+// V0.56: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -380,7 +380,7 @@ for(let variant=0;variant<3;variant++){
  const color=new THREE.Color();
  for(let spray=0;spray<9;spray++){
   const a=spray*2.399+rr()*.6, reach=.45+rr()*.85;
-  const dir=new THREE.Vector3(Math.cos(a),.25+rr()*.55,Math.sin(a)).normalize();
+  const dir=new THREE.Vector3(Math.cos(a),-.48+rr()*.96,Math.sin(a)).normalize();
   const side=new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
   for(let j=0;j<10;j++){
    const t=.22+j*.085, sign=j%2?1:-1;
@@ -536,7 +536,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.54: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.56: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -567,21 +567,21 @@ function treePoint(x,y,z){
 function limb(x,y,z,ex,ey,ez,radius){if(treeShape){const root=Math.max(y,ey)-treeShape.oy<.6*treeShape.k;if(!root){[x,y,z]=treePoint(x,y,z);[ex,ey,ez]=treePoint(ex,ey,ez);radius*=treeShape.p[2];}}const v=new THREE.Vector3(ex-x,ey-y,ez-z);const q=new THREE.Quaternion().setFromUnitVectors(up,v.clone().normalize());instance(branchGeo,bark,(x+ex)/2,(y+ey)/2,(z+ez)/2,radius,v.length(),radius,q);}
 // A separate deterministic stream preserves existing world placement.
 function leafSpray(x,y,z,k,a,variant){
- const q=new THREE.Quaternion().setFromAxisAngle(up,a);
+ const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.32*Math.sin(a*2.4+variant),a,.42*Math.cos(a+variant),"YXZ"));
  const zone=biomeAt(cx*64+x,cz*64+z);const id=(Math.sin(x*71+z*37)*.5+.5)<zone.t?zone.b:zone.a;const profile=treeShape?treeShape.p:[1,1,1,1,1,0];
  const region=treeShape?treeShape.id:id;
  [x,y,z]=treePoint(x,y,z);
- instance(foliageGeo[variant%3],regionalFoliage[region],x,y,z,k*profile[3],k*profile[4],k*profile[3],q);
+ instance(foliageGeo[variant%3],regionalFoliage[region],x,y,z,k*profile[3]*1.18,k*profile[4]*1.35,k*profile[3]*1.18,q);
 }
 for(let i=0;i<39;i++){const x=3+r()*58,z=3+r()*58,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||(Math.abs(wz-3)<4&&Math.abs(wx-river(3))<8)||Math.hypot(wx,wz)<8||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+1.4))continue;
-const zone=biomeAt(wx,wz);if(!desertAt(wx,wz)&&r()<biomeValue(zone,"trees")){const k=(.8+r()*.85)*biomeValue(zone,"size"),dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;const species=(Math.sin(wx*71+wz*37)*.5+.5)<zone.t?zone.b:zone.a;const model=treeModel(wx,wz,species),p=treeProfiles[model].slice();p[0]*=.88+.24*treeNoise(wx,wz,2);p[1]*=.88+.24*treeNoise(wx,wz,3);p[2]*=.90+.20*treeNoise(wx,wz,4);treeShape={ox:x,oy:h,oz:z,k,p,model,id:species,angle:treeNoise(wx,wz,5)*Math.PI*2};limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);{const reach=k*(model===7?1.85:1.15)*(1+.20*Math.sin(j*2.4)),rx=x+ux*reach,rz=z+uz*reach,rwx=cx*64+rx,rwz=cz*64+rz;if(roadDistance(rwx,rwz)>3.3&&riverDistance(rwx,rwz)>6&&!inSite(rwx,rwz)){const rh=height(rwx,rwz);limb(x,h+.30*k,z,rx,rh+.035*k,rz,.14*k);}else limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);}const yy=h+(model===5?3.35+j*.10:2+j*.35)*k;
+const zone=biomeAt(wx,wz);if(!desertAt(wx,wz)&&r()<biomeValue(zone,"trees")){const k=(.8+r()*.85)*biomeValue(zone,"size"),dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;const species=(Math.sin(wx*71+wz*37)*.5+.5)<zone.t?zone.b:zone.a;const model=treeModel(wx,wz,species),p=treeProfiles[model].slice();p[0]*=.88+.24*treeNoise(wx,wz,2);p[1]*=.88+.24*treeNoise(wx,wz,3);p[2]*=.90+.20*treeNoise(wx,wz,4);treeShape={ox:x,oy:h,oz:z,k,p,model,id:species,angle:treeNoise(wx,wz,5)*Math.PI*2};limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);{const reach=k*(model===7?1.85:1.15)*(1+.20*Math.sin(j*2.4)),rx=x+ux*reach,rz=z+uz*reach,rwx=cx*64+rx,rwz=cz*64+rz;if(roadDistance(rwx,rwz)>3.3&&riverDistance(rwx,rwz)>6&&!inSite(rwx,rwz)){const rh=height(rwx,rwz);limb(x,h+.30*k,z,rx,rh+.035*k,rz,.14*k);}else limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);}const yy=h+(model===5?2.85+j*.16:1.65+j*.42)*k;
 const fork=model===4&&j<2, reach=model===1?.95:model===5?1.9:1.55;
 const ex=x+dx+ux*reach*k,ez=z+dz+uz*reach*k;
 const by=fork?h+.35*k:yy, blend=Math.min(1,(by-h)/(2.8*k));
-const elbow=yy+(model===3?.85:model===5?.42:1.1)*k;
+const elbow=yy+(model===3?.65:model===5?.30:.65+(j%2)*.35)*k;
 limb(x+dx*blend,by,z+dz*blend,ex,elbow,ez,(fork?.25:.16)*k);
-const tipY=elbow+(model===3?-.85:model===5?.22:.8)*k;
-limb(ex,elbow,ez,ex+ux*.65*k,tipY,ez+uz*.65*k,.075*k);if(!dead){for(let n=0;n<3;n++){const angle=a+(n-1)*.83, tx=ex+Math.cos(angle)*(.55+n*.14)*k,tz=ez+Math.sin(angle)*(.55+n*.14)*k,ty=elbow+(model===3?-.45-n*.34:model===5?.18+n*.10:.45+n*.19)*k;limb(ex,elbow,ez,tx,ty,tz,.038*k);leafSpray(tx,ty,tz,k*(.95+n*.09),angle,j+n);}}else{limb(ex,elbow,ez,ex-uz*.6*k,elbow+.55*k,ez+ux*.6*k,.055*k);} }if(!dead){for(let n=0;n<4;n++){const angle=n*2.399,tx=x+dx*.5+Math.cos(angle)*.65*k,tz=z+dz*.5+Math.sin(angle)*.65*k,ty=h+(4.9+n*.15)*k;limb(x+dx*.5,h+4.4*k,z+dz*.5,tx,ty,tz,.065*k);leafSpray(tx,ty,tz,k*.9,angle,n);}}treeShape=null;obstacles.push([wx,wz,.7*k]);}
+const tipY=elbow+(model===3?-.85:model===5?.10:j%2?-.35:.55)*k;
+limb(ex,elbow,ez,ex+ux*.65*k,tipY,ez+uz*.65*k,.075*k);if(!dead){for(let n=0;n<3;n++){const angle=a+(n-1)*.83, tx=ex+Math.cos(angle)*(.55+n*.14)*k,tz=ez+Math.sin(angle)*(.55+n*.14)*k,ty=Math.max(h+1.75*k,elbow+(model===3?-.45-n*.34:model===5?-.35+n*.24:-.65+n*.58)*k);limb(ex,elbow,ez,tx,ty,tz,.038*k);leafSpray(tx,ty,tz,k*(.95+n*.09),angle,j+n);}}else{limb(ex,elbow,ez,ex-uz*.6*k,elbow+.55*k,ez+ux*.6*k,.055*k);} }if(!dead){for(let n=0;n<4;n++){const angle=n*2.399,tx=x+dx*.5+Math.cos(angle)*.65*k,tz=z+dz*.5+Math.sin(angle)*.65*k,ty=h+(4.9+n*.15)*k;limb(x+dx*.5,h+4.4*k,z+dz*.5,tx,ty,tz,.065*k);leafSpray(tx,ty,tz,k*.9,angle,n);}}treeShape=null;obstacles.push([wx,wz,.7*k]);}
 else{if(r()<(zone.a===4?.12:.72))continue;const q=new THREE.Quaternion().setFromAxisAngle(up,r()*6.28);instance(crag,stone,x,h+.45,z,.7+r(),.5+r()*.65,.7+r(),q);if(!desertAt(wx,wz))instance(crag,moss,x,h+.72,z,.65,.28,.62,q);obstacles.push([wx,wz,1.1]);}}
 for(let i=0;i<65;i++){const x=r()*64,z=r()*64,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(desertAt(wx,wz)||inSite(wx,wz)||riverDistance(wx,wz)<5||roadDistance(wx,wz)<3)continue;const k=.5+r();instance(branchGeo,mushStem,x,h+.13*k,z,.055*k,.26*k,.055*k);instance(capGeo,i%5===0?glowMush:mushCap,x,h+.28*k,z,.22*k,.12*k,.22*k);}
 const fr=rng(Math.imul(cx,31337)^Math.imul(cz,17239)^531),fcenters=vegetationCenters(fr);for(let i=0;i<330;i++){const [x,z]=vegetationPoint(fr,i,fcenters),wx=cx*64+x,wz=cz*64+z;if(x<0||x>=64||z<0||z>=64||inSite(wx,wz)||!vegetationClear(wx,wz))continue;const q=biomeAt(wx,wz);if(fr()>(.08+.92*vegetationPatch(wx,wz))*(.22+.78*biomeValue(q,'fern')))continue;const k=.7+fr()*.95;instance(fernGeo,regionalFerns[fr()<q.t?q.b:q.a],x,height(wx,wz),z,k,k,k,new THREE.Quaternion().setFromAxisAngle(up,fr()*6.28));}
@@ -847,7 +847,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.54: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.56: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -907,7 +907,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.54: cache conservative world-space bounds once per streamed chunk.
+// V0.56: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1000,6 +1000,8 @@ function developerTeleport(x,z){
 }
 const clock=new THREE.Clock();const right=new THREE.Vector3(1,0,-1).normalize(),down=new THREE.Vector3(1,0,1).normalize();let phase=0,lastMap=0;const dustGeo=new THREE.BufferGeometry(),dustPositions=new Float32Array(180*3),dustR=rng(873);for(let i=0;i<180;i++){dustPositions[i*3]=(dustR()-.5)*48;dustPositions[i*3+1]=dustR()*9;dustPositions[i*3+2]=(dustR()-.5)*48;}dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xc8d6c2,size:.065,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);updateChunks();
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,height,free);
+// Start in third person through the existing camera selector.
+if(!cameraController.thirdMode){const viewButton=Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Visão: isométrica");if(viewButton)viewButton.click();}
 const environment=createEnvironment(THREE,scene,ambient,sun,daylightState,tuftMat,player,height);
 const sunOffset=new THREE.Vector3();
 // Regional atmosphere: apply after the existing day/night update, without accumulating tint.
@@ -1032,7 +1034,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.54: bounded, local visual weather; no gameplay effects.
+// V0.56: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1064,13 +1066,54 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
+// V0.56: local, world-anchored sunlight shafts, one transparent draw call.
+const shaftMax=24,shaftPositions=new Float32Array(shaftMax*12*3),shaftUV=new Float32Array(shaftMax*12*2),shaftAlpha=new Float32Array(shaftMax*12);
+const shaftGeo=new THREE.BufferGeometry();
+shaftGeo.setAttribute('position',new THREE.BufferAttribute(shaftPositions,3).setUsage(THREE.DynamicDrawUsage));
+shaftGeo.setAttribute('uv',new THREE.BufferAttribute(shaftUV,2).setUsage(THREE.DynamicDrawUsage));
+shaftGeo.setAttribute('strength',new THREE.BufferAttribute(shaftAlpha,1).setUsage(THREE.DynamicDrawUsage));
+const shaftMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,toneMapped:false,
+ uniforms:{power:{value:0},fogEnd:{value:64},tint:{value:new THREE.Color(0xffd28a)}},
+ vertexShader:`attribute float strength;varying vec2 beamUV;varying float beamStrength;varying float beamDepth;void main(){beamUV=uv;beamStrength=strength;vec4 v=modelViewMatrix*vec4(position,1.);beamDepth=-v.z;gl_Position=projectionMatrix*v;}`,
+ fragmentShader:`uniform float power;uniform float fogEnd;uniform vec3 tint;varying vec2 beamUV;varying float beamStrength;varying float beamDepth;void main(){float edge=pow(max(0.,1.-abs(beamUV.x*2.-1.)),2.);float ends=smoothstep(0.,.18,beamUV.y)*(1.-smoothstep(.65,1.,beamUV.y));float distanceFade=smoothstep(2.,7.,beamDepth)*(1.-smoothstep(fogEnd*.65,fogEnd,beamDepth));gl_FragColor=vec4(tint,power*beamStrength*edge*ends*distanceFade);}`});
+const shafts=new THREE.Mesh(shaftGeo,shaftMat);shafts.frustumCulled=false;shafts.visible=false;scene.add(shafts);
+const shaftDirection=new THREE.Vector3(),shaftSide=new THREE.Vector3(),shaftCross=new THREE.Vector3(),shaftUp=new THREE.Vector3(0,1,0);
+let shaftLast=-Infinity,shaftCell='';
+function updateSunShafts(){
+ const p=player.position,day=daylightState.uniforms.daylight.value;
+ shaftMat.uniforms.power.value=.17*THREE.MathUtils.smoothstep(day,.35,.85)*Math.pow(1-weatherRain,2.5);
+ shaftMat.uniforms.fogEnd.value=scene.fog.far;
+ shafts.visible=shaftMat.uniforms.power.value>.006;if(!shafts.visible)return;
+ const gx=Math.floor(p.x/12),gz=Math.floor(p.z/12),key=gx+','+gz,now=performance.now();
+ if(key===shaftCell&&now-shaftLast<250)return;shaftCell=key;shaftLast=now;
+ shaftDirection.copy(sun.position).sub(sun.target.position).normalize();
+ shaftSide.crossVectors(shaftDirection,shaftUp).normalize();shaftCross.crossVectors(shaftDirection,shaftSide).normalize();
+ let n=0;
+ for(let i=gx-2;i<=gx+2;i++)for(let j=gz-2;j<=gz+2;j++){
+  if(n>=shaftMax)break;
+  const r=rng(Math.imul(i,73856093)^Math.imul(j,19349663)^55017),x=i*12+2+r()*8,z=j*12+2+r()*8;
+  const q=biomeAt(x,z);if(q.a===1||q.a===4||r()>.75||Math.hypot(x-p.x,z-p.z)>32)continue;
+  const y=height(x,z)+.8,len=10+r()*8,w=.65+r()*.85;
+  // Conservative footprint check: avoid structures and blocked terrain along the beam.
+  let clear=true;for(let k=0;k<=4;k++){const d=len*k/4;if(!free(x+shaftDirection.x*d,z+shaftDirection.z*d)){clear=false;break;}}if(!clear)continue;
+  const a=.55+r()*.45;
+  let vertex=n*12;
+  for(const side of [shaftSide,shaftCross])for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+   const d=len*v,offset=(u-.5)*w*(1.6-.9*v),k=vertex++;
+   shaftPositions.set([x+shaftDirection.x*d+side.x*offset,y+shaftDirection.y*d+side.y*offset,z+shaftDirection.z*d+side.z*offset],k*3);
+   shaftUV.set([u,v],k*2);shaftAlpha[k]=a;
+  }n++;
+ }
+ shaftGeo.setDrawRange(0,n*12);for(const attr of Object.values(shaftGeo.attributes))attr.needsUpdate=true;
+}
+
 // Optional diagnostics; no DOM updates while closed.
 const debugButton=document.createElement('button');debugButton.textContent='FPS';debugButton.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;padding:5px 10px;background:#18231f;color:#dce8db;border:1px solid #758578;border-radius:6px;font:12px monospace;';
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.54\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.54: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.56\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.56: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1134,7 +1177,7 @@ function updateFogVisibility(camera){
 }
 function renderWorld(camera){updateFogVisibility(camera);if(cinematicFilters){try{cinematicFilters(camera);return;}catch(e){console.warn('Arcane: filters disabled',e);cinematicFilters=null;renderer.setRenderTarget(null);}}renderer.render(scene,camera);debugTick();}
 
-function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
+function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);updateSunShafts();renderWorld(cameraController.activeCamera);}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
 let nextFrameTime=null;
@@ -1147,6 +1190,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.54';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.56';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
