@@ -1,4 +1,4 @@
-// Arcane World V0.58 — oito biomas procedurais
+// Arcane World V0.58.1 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.58: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.58.1: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -128,7 +128,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.58: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.58.1: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -304,7 +304,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.58: redistribute only secret sanctuaries after the existing world is planned.
+// V0.58.1: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -536,7 +536,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.58: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.58.1: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -635,6 +635,18 @@ if(site&&site.type===8){
  for(const k of [-1,1]){cyl(k*4.2,18,4.8,1.65,9.6,celestialIvory);cyl(k*4.2,18,.3,2.1,.6,celestialGold);cyl(k*4.2,18,9.6,2.1,.6,celestialGold);obstacles.push([site.x+k*4.2,site.z+18,1.05]);instance(crystalGeo,celestialGems[k===1?2:0],X+k*4.2,h+11,Z+18,.8,1.4,.8);}
  b(0,18,11,3,9.8,.7,celestialGold);b(0,18,9,2.6,10.5,.65,celestialIvory);
  for(let i=0;i<3;i++)b(0,19+i*1.2,10+i*.8,1.25,-.10,.13,celestialIvory);
+ // Closed monumental portal: transition remains available from the exterior.
+ b(0,17.15,7.0,.65,0,9.8,celestialIvory,true);
+ for(const k of [-1,1]){
+  b(k*1.72,17.65,3.38,.48,0,8.9,archWood);
+  for(let j=0;j<6;j++)b(k*1.72+(j-2.5)*.53,17.92,.045,.08,.18,8.5,buildWood);
+  for(const u of [-1.55,1.55])b(k*1.72+u,17.96,.16,.15,.1,8.7,celestialGold);
+  for(const y of [.2,2.85,5.75,8.65])b(k*1.72,17.96,3.25,.15,y,.17,celestialGold);
+  for(const y of [3.6,6.6]){instance(crystalGeo,celestialGold,X+k*1.72,h+y,Z+18.03,.85,1.35,.18);}
+  b(k*.32,18.05,.19,.24,3.65,.75,celestialGold);
+ }
+ b(0,17.85,7.1,.8,8.95,.55,celestialGold);
+ for(const k of [-1,1])b(k*3.55,17.85,.35,.85,0,9.4,celestialGold);
  // Garden within the reserved clearing, outside the hall.
  for(const k of [-1,1])for(const z of [-12,0,12,22]){const x=k*22;const gy=height(site.x+x,site.z+z);instance(urbanCylinder,celestialIvory,X+x,gy+.25,Z+z,3.2,.5,3.2);for(let i=0;i<6;i++){const a=i*Math.PI/3;instance(broadleafGeo,regionalPlants[0],X+x+Math.cos(a)*.8,gy+.5,Z+z+Math.sin(a)*.8,.8,.8,.8);}}
 }else if(site&&site.type===7){
@@ -837,7 +849,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.58: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.58.1: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -897,7 +909,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.58: cache conservative world-space bounds once per streamed chunk.
+// V0.58.1: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1025,7 +1037,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.58: bounded, local visual weather; no gameplay effects.
+// V0.58.1: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1057,7 +1069,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.58: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.58.1: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1065,8 +1077,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.58\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.58: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.58.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.58.1: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1175,7 +1187,26 @@ function buildLibrary(){
  const sx=Math.sin(a)*18,sz=Math.cos(a)*18;B(dark,sx,4,sz,4.3,8,.6,a);for(let j=0;j<7;j++){const y=.6+j*1.05;B(gold,sx,y,sz,4.4,.12,1.1,a);for(let k=0;k<13;k++){const u=(k-6)*.30,h=.58+.25*Math.sin(k*4+j*7+i)**2;B(colors[(i+j+k)%6],sx+Math.cos(a)*u-Math.sin(a)*.42,y+.08+h/2,sz-Math.sin(a)*u-Math.cos(a)*.42,.24,h,.36,a);}}}
  for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6,x=Math.sin(a)*14,z=Math.cos(a)*14;C(gold,x,.25,z,1.9,.5);C(ivory,x,5.8,z,1.25,10.8);for(const y of [.65,5.6,11.1])C(gold,x,y,z,1.5,.18);C(gold,x,11.5,z,1.9,.6);interiorObstacles.push([x,z,.95]);}
  const dome=new THREE.SphereGeometry(1,48,20,0,Math.PI*2,0,Math.PI/2);const ceiling=new THREE.MeshStandardMaterial({color:0x233252,side:THREE.BackSide,roughness:.8});put(dome,ceiling,0,12,0,20,8,20);for(let i=0;i<16;i++){const a=i*Math.PI/8;for(let j=0;j<16;j++){const t=(j+.5)*Math.PI/32;put(sphere,gold,Math.sin(a)*19.8*Math.cos(t),12+7.9*Math.sin(t),Math.cos(a)*19.8*Math.cos(t),.13,.13,.13);}}
- for(let i=0;i<6;i++){const a=(i+.5)*Math.PI/3,x=Math.sin(a)*10.8,z=Math.cos(a)*10.8;C(ivory,x,.35,z,2.1,.7);C(gold,x,.76,z,2.2,.15);put(sphere,gold,x,2.35,z,.48,1.12,.38,a);put(sphere,gold,x,3.65,z,.34,.42,.34);for(const k of [-1,1]){put(sphere,gold,x+k*.43,2.75,z,.16,.65,.17,0,0,k*.25);C(gold,x+k*.22,1.25,z,.29,.9);}interiorObstacles.push([x,z,1.1]);}
+ // Sculpted guardians face the central book; all components share instance batches.
+ const robeGeo=new THREE.CylinderGeometry(.36,.76,1,24),foldGeo=new THREE.CylinderGeometry(.055,.11,1,8);
+ for(let i=0;i<6;i++){
+  const a=(i+.5)*Math.PI/3,x=Math.sin(a)*10.8,z=Math.cos(a)*10.8,f=a+Math.PI;
+  C(ivory,x,.35,z,2.1,.7);C(gold,x,.76,z,2.2,.15);
+  const P=(g,u,y,v,sx,sy,sz,rx=0,rz=0)=>put(g,gold,x+Math.cos(f)*u+Math.sin(f)*v,y,z-Math.sin(f)*u+Math.cos(f)*v,sx,sy,sz,f,rx,rz);
+  const E=(u,y,v,sx,sy,sz,rx=0,rz=0)=>P(sphere,u,y,v,sx,sy,sz,rx,rz);
+  P(robeGeo,0,1.67,0,1,1.72,.69);E(0,2.65,0,.49,.68,.30);
+  for(let j=0;j<9;j++){const t=j*Math.PI*2/9;P(foldGeo,.52*Math.sin(t),1.62,.36*Math.cos(t),1,1.42,1,0,-.12*Math.sin(t));}
+  for(const k of [-1,1]){E(k*.24,.94,.20,.18,.12,.32);E(k*.43,2.94,0,.24,.26,.27);}
+  E(0,3.16,0,.15,.23,.15);E(0,3.48,0,.29,.36,.27);E(0,3.43,.16,.23,.27,.15);E(0,3.45,.30,.065,.105,.09);
+  for(const k of [-1,1]){E(k*.13,3.48,.225,.085,.04,.07);E(k*.28,3.47,0,.055,.11,.075);E(k*.12,3.56,.22,.105,.04,.06);}
+  E(0,3.32,.22,.12,.045,.075);E(0,3.70,-.025,.30,.15,.27);
+  if(i%2===0)E(0,3.21,.19,.19,.23,.13);else{P(robeGeo,0,3.67,-.04,.48,.32,.48);}
+  for(const k of [-1,1]){const raised=(i%3===1&&k===1);E(k*.53,2.65,0,.15,.39,.16,0,k*.22);E(k*.61,raised?2.94:2.30,.22,.13,.33,.15,raised?-1.1:-.55,k*.13);E(k*.61,raised?3.16:2.12,.37,.105,.15,.10);}
+  if(i%3===0){P(box,0,2.26,.46,.72,.12,.46,-.35);}
+  if(i%3===1){P(cyl,.67,2.12,.40,.09,2.55,.09);E(.67,3.45,.40,.16,.22,.16);}
+  if(i%3===2){E(0,2.38,.43,.24,.24,.24);}
+  interiorObstacles.push([x,z,1.1]);
+ }
  for(const x of [-8,8])for(const z of [-5,5]){B(dark,x,.82,z,3.8,.22,1.6);for(const dx of [-1.5,1.5])for(const dz of [-.55,.55])B(gold,x+dx,.4,z+dz,.18,.8,.18);for(let j=0;j<3;j++)B(colors[j],x+j*.6-.6,1.02,z,.48,.15,.7);interiorObstacles.push([x,z,2]);}
  C(gold,0,.18,0,3.8,.36);C(ivory,0,.85,0,1.6,1.3);B(gold,0,1.58,0,2.6,.22,1.8);for(const k of [-1,1]){put(box,dark,k*.58,1.79,0,1.2,.13,1.5,0,0,k*.13);put(box,ivory,k*.58,1.9,0,1.1,.1,1.38,0,0,k*.13);for(let j=0;j<7;j++)B(gold,k*.58,1.98,-.5+j*.15,.72,.012,.022);}interiorObstacles.push([0,0,1.9]);
  for(let i=0;i<8;i++){const a=i*Math.PI/4,x=Math.sin(a)*6.5,z=Math.cos(a)*6.5;C(gold,x,.55,z,.3,1.1);put(sphere,glow,x,1.35,z,.18,.28,.18);}
@@ -1201,6 +1232,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.58';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.58.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
