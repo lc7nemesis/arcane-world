@@ -1,4 +1,4 @@
-// Arcane World V0.47 — oito biomas procedurais
+// Arcane World V0.47.1 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -35,27 +35,28 @@ const grass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:gr
 function river(z){const far=THREE.MathUtils.smoothstep(Math.abs(z),100,650);return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061)+far*(210*Math.sin(z*.0014)+85*Math.sin(z*.0031));}
 // Tributaries run from alternating sides of the world to the main channel.
 // World-coordinate distance field shared by terrain, vegetation and buildings.
+// Normalized distance: all existing safety thresholds follow variable widths.
+function abyssWidth(t,seed){const v=.5+.5*Math.sin(t*.0021+seed+1.1*Math.sin(t*.00083+seed));return 7+73*Math.pow(v,2.1);}
+function mainWidth(z){const blend=THREE.MathUtils.smoothstep(Math.abs(z),100,420);return 15*(1-blend)+abyssWidth(z,1.7)*blend;}
+function tributaryWidth(t,join,side){return abyssWidth(t,join*.013+side*2.3);}
 function riverDistance(x,z){
- let d=Math.abs(x-river(z))/1.7;
+ let d=Math.abs(x-river(z))*9/mainWidth(z);
  for(const side of [-1,1]){
-  const offset=side<0?350:700;
-  const k0=Math.round((z-offset)/850);
+  const offset=side<0?350:700,k0=Math.round((z-offset)/850);
   for(let k=k0-1;k<=k0+1;k++){
    const join=offset+k*850;if(Math.abs(join)>2300)continue;
-   const origin=river(join), u=side*(x-origin);
-   if(u < -12)continue;
-   const t=Math.max(0,u), center=join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006));
-   // Narrower tributaries, but retain a bed wide enough for the 1 m terrain grid.
-   d=Math.min(d,Math.abs(z-center)*1.22/1.7);
+   const origin=river(join),u=side*(x-origin);if(u < -12)continue;
+   const t=Math.max(0,u),center=join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006));
+   d=Math.min(d,Math.abs(z-center)*9/tributaryWidth(t,join,side));
   }
  }
  return d;
 }
-function road(x){return -12+9*Math.sin(x*.035);}
+function road(x){const f=THREE.MathUtils.smoothstep(Math.abs(x),100,380);return -12+9*Math.sin(x*.035)*(1-f)+f*(85*Math.sin(x*.0041)+48*Math.sin(x*.009+1.2)+22*Math.sin(x*.017));}
 // Secondary north/south routes connect to the main east/west road.
 const roadAnchors=[-1800,1800];
-function branchRoad(z,a){const t=z-road(a);return a+95*Math.sin(t*.002)+22*Math.sin(t*.009);}
-function originalRoadDistance(x,z){let d=Math.abs(z-road(x));for(const a of roadAnchors){if(Math.abs(x-a)>130)continue;d=Math.min(d,Math.abs(x-branchRoad(z,a))*1.22);}return d;}
+function branchRoad(z,a){const t=z-road(a);return a+95*Math.sin(t*.002)+22*Math.sin(t*.009)+45*Math.sin(t*.0057)+18*Math.sin(t*.013);}
+function originalRoadDistance(x,z){let d=Math.abs(z-road(x));for(const a of roadAnchors){if(Math.abs(x-a)>190)continue;d=Math.min(d,Math.abs(x-branchRoad(z,a))*1.22);}return d;}
 // Sample crossings once, then index bridge decks by chunk.
 const bridgeIndex=new Map();
 // Each crossing follows the road curve, with a continuous deck profile.
@@ -105,7 +106,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.47: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.47.1: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -115,7 +116,7 @@ function buildAccess(){
  // Multi-source search on lot boundaries; routes share trunks and never require new bridges.
  const N=79, offset=39, total=N*N, parent=new Int32Array(total).fill(-2), queue=new Int32Array(total), roots=new Map();let head=0,tail=0;
  const coord=id=>[(id%N-offset)*64,(Math.floor(id/N)-offset)*64];
- for(let id=0;id<total;id++){const [x,z]=coord(id);let u=x,v=road(x),d=Math.abs(v-z);for(const a of roadAnchors){if(Math.abs(x-a)>200)continue;const q=branchRoad(z,a);if(Math.abs(q-x)<d){u=q;v=z;d=Math.abs(q-x);}}if(d<=45&&dryAccess(x,z,u,v)){parent[id]=-1;queue[tail++]=id;roots.set(id,[u,v]);}}
+ for(let id=0;id<total;id++){const [x,z]=coord(id);let u=x,v=road(x),d=Math.abs(v-z);for(const a of roadAnchors){if(Math.abs(x-a)>220)continue;const q=branchRoad(z,a);if(Math.abs(q-x)<d){u=q;v=z;d=Math.abs(q-x);}}if(d<=45&&dryAccess(x,z,u,v)){parent[id]=-1;queue[tail++]=id;roots.set(id,[u,v]);}}
  while(head<tail){const id=queue[head++],[x,z]=coord(id),i=id%N,j=Math.floor(id/N);for(const next of [i>0?id-1:-1,i<N-1?id+1:-1,j>0?id-N:-1,j<N-1?id+N:-1]){if(next<0||parent[next]!==-2)continue;const [u,v]=coord(next);if(urbanCenters.some(c=>c.kind===1&&Math.hypot((x+u)/2-c.x,(z+v)/2-c.z)<125)||!dryAccess(x,z,u,v))continue;parent[next]=id;queue[tail++]=next;}}
  const used=new Set();
  for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=getSite(cx,cz);if(!s||s.kind===1)continue;const city=s.type!==5;const ancient=ancientCenters.some(c=>Math.hypot(s.x-c.x,s.z-c.z)<c.radius);if(!city&&!ancient&&((Math.imul(cx,31)^Math.imul(cz,73))>>>0)%3!==0)continue;
@@ -126,7 +127,7 @@ function buildAccess(){
  }
 }
 // Road profile shared by terrain and movement. Urban paving uses existing routes.
-function roadProfile(x,z){const main=Math.abs(z-road(x));let d=main,primary=true;for(const a of roadAnchors){if(Math.abs(x-a)>130)continue;const v=Math.abs(x-branchRoad(z,a))*1.22;if(v<d){d=v;primary=false;}}const width=(primary?2.95:2.15)+.18*Math.sin(x*.16+z*.11);let urban=0;if(d<4.2){for(const c of urbanCenters){if(Math.abs(x-c.x)>c.radius+20||Math.abs(z-c.z)>c.radius+20)continue;urban=Math.max(urban,1-THREE.MathUtils.smoothstep(Math.hypot(x-c.x,z-c.z),c.radius-20,c.radius+20));}}const a=accessAt(x,z);if(a.d-a.width<d-width)return {d:a.d,width:a.width,urban:a.urban,primary:false};return {d,width,urban,primary};}
+function roadProfile(x,z){const main=Math.abs(z-road(x));let d=main,primary=true;for(const a of roadAnchors){if(Math.abs(x-a)>190)continue;const v=Math.abs(x-branchRoad(z,a))*1.22;if(v<d){d=v;primary=false;}}const width=(primary?2.95:2.15)+.18*Math.sin(x*.16+z*.11);let urban=0;if(d<4.2){for(const c of urbanCenters){if(Math.abs(x-c.x)>c.radius+20||Math.abs(z-c.z)>c.radius+20)continue;urban=Math.max(urban,1-THREE.MathUtils.smoothstep(Math.hypot(x-c.x,z-c.z),c.radius-20,c.radius+20));}}const a=accessAt(x,z);if(a.d-a.width<d-width)return {d:a.d,width:a.width,urban:a.urban,primary:false};return {d,width,urban,primary};}
 function roadCut(x,z,h,waterDistance){const r=roadProfile(x,z);if(r.d>r.width+1)return h;const smooth=THREE.MathUtils.smoothstep;const depth=THREE.MathUtils.lerp((r.primary?.275:.175)+.065*Math.sin(x*.09+z*.07),.075,r.urban);const cut=depth*(1-smooth(r.d,r.width*.65,r.width+1))*smooth(waterDistance,11,19);return h-cut;}
 // Abyss terrain: preserve the old channel footprint and dry approaches.
 const DRY_MIN=0;
@@ -135,7 +136,7 @@ function naturalHeight(x,z){const d=riverDistance(x,z);const hills=1-Math.exp(-(
  const smooth=THREE.MathUtils.smoothstep;
  const bridge=1-smooth(Math.abs(z-3),2,7);
  const crest=THREE.MathUtils.lerp(1.05+.23*Math.sin(z*.19)+.12*Math.cos(z*.43),.30,bridge);
- const depth=60+12*Math.sin(x*.031+z*.019)+8*Math.cos(z*.047-x*.021);
+ const depth=70+38*Math.sin(x*.0021+z*.0031)+12*Math.cos(z*.009-x*.004);
  const lip=4.45+.12*Math.sin(x*.67+z*.49);
  const channel=THREE.MathUtils.lerp(-depth,crest,smooth(d,1.5,lip));
  const dryBase=Math.max(DRY_MIN,base);
@@ -727,7 +728,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.47: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.47.1: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -815,10 +816,9 @@ function createWorldMap(){
  const pointers=new Map();let destination=null,tap=null;
  const teleportButton=overlay.querySelector('[data-teleport]'),destinationLabel=overlay.querySelector('[data-destination]');
  function selectDestination(x,z){destination={x,z};if(teleportButton){teleportButton.disabled=false;destinationLabel.textContent=biomes[biomeAt(x,z).a].name+` · ${Math.round(x)}, ${Math.round(z)} m`; }draw();}
- function prepare(){if(base)return;const size=1024;base=document.createElement('canvas');base.width=base.height=size;const c=base.getContext('2d'),im=c.createImageData(size,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const x=(i+.5)*5000/size-2500,z=(j+.5)*5000/size-2500;const q=biomeAt(x,z),k=(j*size+i)*4;for(let c=0;c<3;c++)im.data[k+c]=THREE.MathUtils.lerp(biomes[q.a].map[c],biomes[q.b].map[c],q.t);im.data[k+3]=255;}c.putImageData(im,0,0);sites=[];for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=architectureSite(cx,cz);if(s&&s.type!==7)sites.push(s);}}
+ function prepare(){if(base)return;const size=1024;base=document.createElement('canvas');base.width=base.height=size;const c=base.getContext('2d'),im=c.createImageData(size,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const x=(i+.5)*5000/size-2500,z=(j+.5)*5000/size-2500;const q=biomeAt(x,z),k=(j*size+i)*4;for(let c=0;c<3;c++)im.data[k+c]=THREE.MathUtils.lerp(biomes[q.a].map[c],biomes[q.b].map[c],q.t);if(riverDistance(x,z)<4.5){im.data[k]=22;im.data[k+1]=20;im.data[k+2]=25;}im.data[k+3]=255;}c.putImageData(im,0,0);sites=[];for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=architectureSite(cx,cz);if(s&&s.type!==7)sites.push(s);}}
  function draw(){if(!open)return;const b=canvas.getBoundingClientRect();w=b.width;h=b.height;if(!w||!h)return;const d=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#111b16';ctx.fillRect(0,0,w,h);scale=Math.min(w,h)/5000*zoom;const X=x=>w/2+(x-centerX)*scale,Z=z=>h/2+(z-centerZ)*scale;ctx.save();ctx.beginPath();ctx.rect(X(-2500),Z(-2500),5000*scale,5000*scale);ctx.clip();ctx.drawImage(base,X(-2500),Z(-2500),5000*scale,5000*scale);
  function line(fn,from,to,color,width){ctx.beginPath();for(let t=from;t<=to;t+=8){const [x,z]=fn(t);if(t===from)ctx.moveTo(X(x),Z(z));else ctx.lineTo(X(x),Z(z));}ctx.strokeStyle=color;ctx.lineWidth=Math.max(.8,width*scale);ctx.stroke();}
- line(t=>[river(t),t],-2500,2500,'#161419',13.6);for(const side of [-1,1])for(let k=-7;k<=7;k++){const join=(side<0?350:700)+k*850;if(Math.abs(join)>2300)continue;const origin=river(join);line(t=>[origin+side*t,join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006))],0,Math.ceil((2500-side*origin)/8)*8,'#161419',10.2);}
  line(t=>[t,road(t)],-2500,2500,'#d1b184',5);for(const a of roadAnchors)line(t=>[branchRoad(t,a),t],-2500,2500,'#d1b184',4);
  if(zoom>=2){ctx.strokeStyle='#ad9875';ctx.lineWidth=Math.max(.55,2.5*scale);ctx.beginPath();for(const e of accessSegments){ctx.moveTo(X(e.x),Z(e.z));ctx.lineTo(X(e.x+e.dx),Z(e.z+e.dz));}ctx.stroke();}
  for(const s of sites){ctx.fillStyle=s.type===5?'#bfc2b7':'#d5bd94';const r=Math.max(.65,12*scale);ctx.fillRect(X(s.x)-r/2,Z(s.z)-r/2,r,r);}
@@ -836,7 +836,7 @@ function createWorldMap(){
 const worldMap=createWorldMap();
 
 function onBridge(x,z){const a=bridgeSample(x,z);return !!a&&Math.abs(a.v)<a.b.width/2-.22;}
-function abyssBlocked(x,z){if(onBridge(x,z))return false;return riverDistance(x,z)<5.2;}
+function abyssBlocked(x,z){if(onBridge(x,z))return false;return riverDistance(x,z)<6.0;}
 function free(x,z){if(abyssBlocked(x,z))return false;if(Math.abs(x)>LIMIT||Math.abs(z)>LIMIT)return false;const k=Math.floor(x/8)+','+Math.floor(z/8);for(const c of chunks.values())for(const [ox,oz,r,hw,hd] of c.collisionCells.get(k)||[])if(hw!==undefined?Math.abs(x-ox)<hw+.4&&Math.abs(z-oz)<hd+.4:Math.hypot(x-ox,z-oz)<r+.4)return false;return true;}
 function developerTeleport(x,z){
  if(!DEV_TELEPORT||!Number.isFinite(x)||!Number.isFinite(z))return false;
@@ -880,7 +880,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.47: bounded, local visual weather; no gameplay effects.
+// V0.47.1: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -917,7 +917,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.47\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.47.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 function frame(){const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderer.render(scene,cameraController.activeCamera);debugTick();}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
@@ -931,6 +931,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.47';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.47.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
