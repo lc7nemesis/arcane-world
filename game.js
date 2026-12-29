@@ -1,4 +1,4 @@
-// Arcane World V0.40 — seis biomas procedurais
+// Arcane World V0.40.1 — seis biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -93,7 +93,8 @@ function reserveLot(tx,tz,type,kind,variant=0,near=false){
 for(const [a,z] of [[-1800,-1800],[-1800,1800],[1800,1800]]){
  const x=branchRoad(z,a)+ (a<0?100:-100);
  const home=reserveLot(x,z,1,1);if(!home)continue;
- urbanCenters.push({x:home.x,z:home.z,radius:220,kind:1});
+ home.layout=urbanCenters.length;
+ urbanCenters.push({x:home.x,z:home.z,radius:220,kind:1,layout:home.layout});
  for(const [dx,dz,type] of [[0,-64,2],[-64,0,3],[64,0,3],[0,64,6]])reserveLot(home.x+dx,home.z+dz,type,1);
 }
 const villain=reserveLot(branchRoad(-1800,1800)-100,-1800,0,3);
@@ -102,7 +103,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.40: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.40.1: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -113,9 +114,9 @@ function buildAccess(){
  const N=79, offset=39, total=N*N, parent=new Int32Array(total).fill(-2), queue=new Int32Array(total), roots=new Map();let head=0,tail=0;
  const coord=id=>[(id%N-offset)*64,(Math.floor(id/N)-offset)*64];
  for(let id=0;id<total;id++){const [x,z]=coord(id);let u=x,v=road(x),d=Math.abs(v-z);for(const a of roadAnchors){if(Math.abs(x-a)>200)continue;const q=branchRoad(z,a);if(Math.abs(q-x)<d){u=q;v=z;d=Math.abs(q-x);}}if(d<=45&&dryAccess(x,z,u,v)){parent[id]=-1;queue[tail++]=id;roots.set(id,[u,v]);}}
- while(head<tail){const id=queue[head++],[x,z]=coord(id),i=id%N,j=Math.floor(id/N);for(const next of [i>0?id-1:-1,i<N-1?id+1:-1,j>0?id-N:-1,j<N-1?id+N:-1]){if(next<0||parent[next]!==-2)continue;const [u,v]=coord(next);if(!dryAccess(x,z,u,v))continue;parent[next]=id;queue[tail++]=next;}}
+ while(head<tail){const id=queue[head++],[x,z]=coord(id),i=id%N,j=Math.floor(id/N);for(const next of [i>0?id-1:-1,i<N-1?id+1:-1,j>0?id-N:-1,j<N-1?id+N:-1]){if(next<0||parent[next]!==-2)continue;const [u,v]=coord(next);if(urbanCenters.some(c=>c.kind===1&&Math.hypot((x+u)/2-c.x,(z+v)/2-c.z)<125)||!dryAccess(x,z,u,v))continue;parent[next]=id;queue[tail++]=next;}}
  const used=new Set();
- for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=getSite(cx,cz);if(!s)continue;const city=s.type!==5;const ancient=ancientCenters.some(c=>Math.hypot(s.x-c.x,s.z-c.z)<c.radius);if(!city&&!ancient&&((Math.imul(cx,31)^Math.imul(cz,73))>>>0)%3!==0)continue;
+ for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=getSite(cx,cz);if(!s||s.kind===1)continue;const city=s.type!==5;const ancient=ancientCenters.some(c=>Math.hypot(s.x-c.x,s.z-c.z)<c.radius);if(!city&&!ancient&&((Math.imul(cx,31)^Math.imul(cz,73))>>>0)%3!==0)continue;
  const x=s.x,z=s.z+32;const endZ=s.z+(s.type===0?26:s.type===1?18:s.type===2?22:s.type===3?8:s.type===4?20:23);if(!dryAccess(x,endZ,x,z))continue;
  const left=(cz+1+offset)*N+cx+offset,right=left+1;let id=-1;for(const k of [left,right]){if(parent[k]===-2)continue;const [u,v]=coord(k);if(dryAccess(x,z,u,v)){id=k;break;}}if(id<0)continue;
  const width=city?1.65:1.05,urban=city?.65:0;addAccess(x,endZ,x,z,width,urban);const [u,v]=coord(id);addAccess(x,z,u,v,width,urban);
@@ -141,20 +142,37 @@ scanCrossings(t=>[t,road(t)]);for(const a of roadAnchors)scanCrossings(t=>[branc
 const siteCache=new Map();
 function getSite(cx,cz){const key=cx+','+cz;if(!siteCache.has(key))siteCache.set(key,architectureSite(cx,cz));return siteCache.get(key);}
 buildAccess();
-// Residential streets occupy the gaps between rows, not the house footprints.
-for(const s of siteCache.values())if(s&&s.type===1){
- const rows=s.kind===2?[-17,-3,11]:[-21,-7,7,21];
- addAccess(s.x,s.z-25,s.x,s.z+32,1.35,.8);
- for(const z of rows)addAccess(s.x-29,s.z+z+7,s.x+29,s.z+z+7,1.15,.8);
-}
+// Three distinct residential street graphs; one external connector per town.
+const cityLayouts=[
+ {entry:6, streets:[[6,30,6,-29],[-29,0,29,0],[-29,-15,29,-15],[-29,15,29,15]]},
+ {entry:-6,streets:[[-6,30,-6,-29],[-6,-15,31,-15],[31,-15,31,15],[31,15,-31,15],[-31,15,-31,-15],[-29,0,29,0]]},
+ {entry:18,streets:[[18,30,18,-29],[-18,-29,18,-29],[-18,-29,-18,15],[-18,15,18,15],[-18,0,18,0],[-29,-15,18,-15]]}
+];
 const cityGates=[];
 for(const c of urbanCenters.filter(c=>c.kind===1)){
- const z=c.z+32,bx=branchRoad(z,c.x<0?-1800:1800);
- if(dryAccess(bx,z,c.x,z))addAccess(bx,z,c.x,z,2.8,.8);
- addAccess(c.x,c.z+18,c.x,z,2.5,.8);
- const g={x:c.x,z:c.z+30,mx:c.x+11,mz:c.z+39,variant:cityGates.length};
- if(riverDistance(g.mx,g.mz)<15||roadDistance(g.mx,g.mz)<5)g.mx=c.x-11;
+ const layout=cityLayouts[c.layout], x=c.x+layout.entry,z=c.z+30;
+ const a=c.x<0?-1800:1800, side=branchRoad(z,a)<x?-1:1;
+ // Approach bends before the arch so the road crosses its opening at right angles.
+ let approach=null;
+ for(const offset of [42,40,44,46,48,38,50,36,52]){
+  const q=c.z+offset,bx=branchRoad(q,a);
+  if(dryAccess(bx,q,x,q)&&dryAccess(x,q,x,z)){approach={q,bx};break;}
+ }
+ if(!approach)throw new Error('No dry city entrance '+c.layout);
+ addAccess(approach.bx,approach.q,x,approach.q,2.8,.8);
+ addAccess(x,approach.q,x,z,2.8,.8);
+ for(const [u,v,w,t] of layout.streets)addAccess(c.x+u,c.z+v,c.x+w,c.z+t,1.25,.8);
+ // Monument on the opposite side of the approach, beside the arch.
+ const g={x,z,mx:x-side*11,mz:z+5,variant:c.layout};
  cityGates.push(g);
+ // Connect civic lots from the residential network, without any additional external roads.
+ const civic=[...plannedSites.values()].filter(s=>s.kind===1&&s.type!==1&&Math.hypot(s.x-c.x,s.z-c.z)<100);
+ for(const s of civic){
+  const dx=s.x-c.x,dz=s.z-c.z;
+  if(dz<0&&dx===0){addAccess(c.x+layout.entry,c.z-29,c.x+layout.entry,c.z-32,1.25,.8);addAccess(c.x+layout.entry,c.z-32,s.x,c.z-32,1.25,.8);addAccess(s.x,c.z-32,s.x,s.z+23,1.25,.8);}
+  else if(dx===0&&dz>0){/* Civic courtyard is reached on foot from the entrance plaza. */}
+  else {const edge=c.x+Math.sign(dx)*31, lane=c.z+(dz>0?15:0), front=s.z+15;addAccess(edge,lane,edge,front,1.25,.8);addAccess(edge,front,s.x,front,1.25,.8);addAccess(s.x,front,s.x,s.z+8,1.25,.8);}
+ }
 }
 function gatewayClear(x,z){return cityGates.some(g=>Math.abs(x-g.x)<8&&Math.abs(z-g.z)<4||Math.hypot(x-g.mx,z-g.mz)<7);}
 const siteHeightCache=new WeakMap();
@@ -514,8 +532,8 @@ if(site){
  switch(site.type){
  case 0: arch(0,9,3.4,2.1,.9);tower(-9,-9);tower(9,-9);tower(-9,9);tower(9,9);wall(0,-9,14,.8,4);wall(-9,0,.8,14,4);wall(9,0,.8,14,4);wall(-5.5,9,7,.8,4);wall(5.5,9,7,.8,4);for(let i=-6;i<=6;i+=2){box(i,-9,.8,.9,4,.8);box(-9,i,.9,.8,4,.8);box(9,i,.9,.8,4,.8);}wall(-3,-3,.65,6,7);wall(3,-3,.65,6,7);wall(0,-6,6,.65,7);wall(-2,-.1,2,.65,7);wall(2,-.1,2,.65,7);box(0,-.1,2,.65,2.1,4.9);box(0,-3,6.8,6.8,7,.25,stone);for(let i=-2;i<=2;i++){box(i*1.2,-6,.65,.7,7,.65);box(i*1.2,0,.65,.7,7,.65);}break;
  case 1: {
- const rows=site.kind===2?[-17,-3,11]:[-21,-7,7,21];
- const cols=site.kind===2?[-15,-7,7,15]:site.kind===1?[-24,-13,7,17,27]:[-21,-14,-7,7,14,21];
+ const rows=site.kind===2?[-17,-3,11]:[-22,-8,8,22];
+ const cols=site.kind===2?[-15,-7,7,15]:[-24,-12,0,12,24];
  for(const z of rows)for(const x of cols)house(x+(arng()-.5)*.3,z+(arng()-.5)*.3);
  break; }
  case 6: house(-12,-10,true);house(0,-10);house(12,-10);break;
@@ -739,7 +757,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.40: bounded, local visual weather; no gameplay effects.
+// V0.40.1: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -796,8 +814,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.40\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.40.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);debugTick();}
-document.querySelector('#version').textContent='V0.40';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.40.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
