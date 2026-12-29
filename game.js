@@ -1,4 +1,4 @@
-// Arcane World V0.46 — oito biomas procedurais
+// Arcane World V0.46.1 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -105,7 +105,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.46: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.46.1: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -808,7 +808,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.46: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.46.1: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -862,13 +862,33 @@ const joystick=document.querySelector('#joystick'),knob=document.querySelector('
 function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;joy.set((e.clientX-b.left-b.width/2)/radius,(e.clientY-b.top-b.height/2)/radius);if(joy.length()>1)joy.normalize();knob.style.transform=`translate(-50%, -50%) translate(${joy.x*radius}px,${joy.y*radius}px)`;}
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
 let target=null;const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||cameraController.thirdMode)return;ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);const p=new THREE.Vector3();const floors=Array.from(chunks.values(),c=>c.group.children[0]);const hits=ray.intersectObjects(floors,false);if(hits.length)target=hits[0].point;});
-const {minimap,notify}=createHUD(chunks,player);
+const {notify}=createHUD(chunks,player);
+// North is -Z, east is +X; player model faces local +Z.
+const mapFacing=new THREE.Vector3();
+function drawPlayerMarker(ctx,x,y,size){
+ let yaw=player.rotation.y;
+ if(cameraController.firstMode){cameraController.activeCamera.getWorldDirection(mapFacing);if(Math.hypot(mapFacing.x,mapFacing.z)>1e-5)yaw=Math.atan2(mapFacing.x,mapFacing.z);}
+ ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI-yaw);ctx.beginPath();ctx.moveTo(0,-size);ctx.lineTo(-size*.72,size*.65);ctx.lineTo(size*.72,size*.65);ctx.closePath();ctx.fillStyle='#fff0b8';ctx.strokeStyle='#211c15';ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.fill();ctx.stroke();ctx.restore();
+}
+function drawCardinals(ctx,w,h,mini=false){
+ ctx.save();ctx.font=`bold ${mini?15:13}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff0b8';ctx.strokeStyle='#172019';ctx.lineWidth=3;ctx.lineJoin='round';
+ const inset=mini?12:16;
+ for(const [label,x,y] of [['N',w/2,inset],['S',w/2,h-inset-(mini?15:0)],['O',inset,h/2],['L',w-inset,h/2]]){ctx.strokeText(label,x,y);ctx.fillText(label,x,y);}
+ ctx.restore();
+}
+const miniCanvas=document.querySelector('#minimap-canvas'),miniCtx=miniCanvas.getContext('2d');
+function minimap(){
+ const ctx=miniCtx;ctx.fillStyle='#303c39';ctx.fillRect(0,0,160,160);ctx.strokeStyle='#658260';
+ for(let i=0;i<=160;i+=32){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,160);ctx.moveTo(0,i);ctx.lineTo(160,i);ctx.stroke();}
+ ctx.fillStyle='#a1b184';for(const c of chunks.values())for(const [x,z] of c.obstacles){ctx.fillRect(80+(x-player.position.x)*.8,80+(z-player.position.z)*.8,2,2);}
+ drawPlayerMarker(ctx,80,80,11);drawCardinals(ctx,160,160,true);ctx.fillStyle='#ffdc80';ctx.font='10px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)}`,5,153);
+}
 // Full world map: independent 2D overlay, no additional WebGL scene.
 const DEV_TELEPORT=true;
 function createWorldMap(){
  const mini=document.querySelector('#minimap');
  const overlay=document.createElement('div'); overlay.style.cssText='display:none;position:fixed;inset:0;z-index:1000;background:#19231e;color:#e6d6b3;padding:12px;box-sizing:border-box;flex-direction:column;gap:8px;touch-action:none;';
- overlay.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>ARCANE WORLD · 25 km²</strong><button data-close>Fechar ×</button></div><div style="flex:1;min-height:0;position:relative;overflow:hidden"><canvas style="width:100%;height:100%;display:block;touch-action:none"></canvas></div><div style="display:flex;justify-content:center;gap:8px"><button data-minus>−</button><button data-plus>+</button><button data-center>Minha posição</button><button data-reset>Mapa inteiro</button></div><div style="font:11px Arial;text-align:center">Azul: rios · Bege: estradas e caminhos (zoom 2×) · Quadrados: cidades · Cinza: ruínas · Amarelo: você</div>';
+ overlay.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>ARCANE WORLD · 25 km²</strong><button data-close>Fechar ×</button></div><div style="flex:1;min-height:0;position:relative;overflow:hidden"><canvas style="width:100%;height:100%;display:block;touch-action:none"></canvas></div><div style="display:flex;justify-content:center;gap:8px"><button data-minus>−</button><button data-plus>+</button><button data-center>Minha posição</button><button data-reset>Mapa inteiro</button></div><div style="font:11px Arial;text-align:center">Azul: rios · Bege: estradas e caminhos (zoom 2×) · Quadrados: cidades · Cinza: ruínas · Triângulo dourado: sua direção</div>';
  if(DEV_TELEPORT)overlay.insertAdjacentHTML('beforeend','<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span data-destination style="flex:1;font:12px Arial">DEV: toque no mapa para escolher o destino</span><button data-teleport disabled>Teletransportar</button></div>');
  document.body.appendChild(overlay); for(const b of overlay.querySelectorAll('button'))b.style.cssText='background:#354337;color:#f2e2be;border:1px solid #a89670;border-radius:5px;padding:9px;cursor:pointer;';
  const canvas=overlay.querySelector('canvas'),ctx=canvas.getContext('2d'); let open=false,zoom=1,centerX=0,centerZ=0,scale=1,w=1,h=1,base=null,sites=null;
@@ -884,7 +904,7 @@ function createWorldMap(){
  for(const s of sites){ctx.fillStyle=s.type===5?'#bfc2b7':'#d5bd94';const r=Math.max(.65,12*scale);ctx.fillRect(X(s.x)-r/2,Z(s.z)-r/2,r,r);}
  for(const c of urbanCenters){const r=c.kind===3?6:5;ctx.fillStyle=c.kind===3?'#a64e49':'#e8c99a';ctx.strokeStyle='#423a2e';ctx.lineWidth=1;ctx.fillRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);ctx.strokeRect(X(c.x)-r,Z(c.z)-r,r*2,r*2);}
  if(destination){const x=X(destination.x),y=Z(destination.z);ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.moveTo(x-13,y);ctx.lineTo(x+13,y);ctx.moveTo(x,y-13);ctx.lineTo(x,y+13);ctx.stroke();}
- ctx.fillStyle='#ffe174';ctx.strokeStyle='#30281a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(player.position.x),Z(player.position.z),5,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();ctx.fillStyle='#e6d6b3';ctx.font='12px Arial';ctx.fillText('N ↑',10,18);ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)} m · ${zoom.toFixed(1)}×`,10,h-10);}
+ drawPlayerMarker(ctx,X(player.position.x),Z(player.position.z),9);ctx.restore();drawCardinals(ctx,w,h);ctx.fillStyle='#e6d6b3';ctx.font='12px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)} m · ${zoom.toFixed(1)}×`,10,h-10);}
  function changeZoom(v,x=w/2,y=h/2){const old=zoom;zoom=Math.max(1,Math.min(32,v));if(scale){centerX+=(x-w/2)/scale*(1-old/zoom);centerZ+=(y-h/2)/scale*(1-old/zoom);}draw();}
  function close(){open=false;overlay.style.display='none';pointers.clear();tap=null;}
  function show(){destination=null;if(teleportButton){teleportButton.disabled=true;destinationLabel.textContent="DEV: toque no mapa para escolher o destino";}prepare();open=true;keys.clear();joy.set(0,0);pid=null;target=null;knob.style.transform='translate(-50%, -50%)';overlay.style.display='flex';draw();}
@@ -940,7 +960,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.46: bounded, local visual weather; no gameplay effects.
+// V0.46.1: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -997,7 +1017,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.46\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.46.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 function frame(){waterMat.uniforms.time.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);updateChunks();cameraController.update(dt);waterMat.uniforms.terrainClip.value=terrainClipDepth.value;sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);waterMat.uniforms.fogStart.value=scene.fog.near;waterMat.uniforms.fogEnd.value=scene.fog.far;waterMat.uniforms.sunDirection.value.subVectors(sun.position,sun.target.position).normalize();updateWaterReflection(cameraController.activeCamera);renderer.render(scene,cameraController.activeCamera);debugTick();}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
@@ -1011,6 +1031,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.46';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.46.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
