@@ -1,4 +1,4 @@
-// Arcane World V2.12 — Physical World
+// Arcane World V2.13 — Ventos Ancestrais
 
 import { createPlayer } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
@@ -64,7 +64,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.12\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.13\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 // V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
@@ -214,7 +214,7 @@ for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){
  const q=mesh(new THREE.OctahedronGeometry(.17,0),trimMat,scene,x+dx*.61,y+2.87,z+dz*.61);q.scale.set(.85,1.35,.35);q.rotation.y=a;
  }
 }
-// V2.12: authored roadside heritage sites, independent deterministic seed.
+// V2.13: authored roadside heritage sites, independent deterministic seed.
 const heritage=new THREE.Group();scene.add(heritage);
 const hr=rng(211);
 const masonry=cobbleMat.clone();masonry.color.set(0xa9a298);
@@ -246,8 +246,33 @@ let first=false,yaw=0,pitch=.24,drag=null,lx=0,ly=0,phase=0;
 const button=document.createElement('button');button.textContent='Visão: terceira pessoa';button.style.cssText='position:fixed;left:8px;top:115px;z-index:1000;background:#303c39;color:white;border:1px solid #a98b50;padding:8px;border-radius:5px';document.body.append(button);button.onclick=()=>{first=!first;pitch=first?0:.24;player.visible=!first;button.textContent=first?'Visão: primeira pessoa':'Visão: terceira pessoa';};
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{if(drag!==null)return;drag=e.pointerId;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(drag);});canvas.addEventListener('pointermove',e=>{if(e.pointerId!==drag)return;yaw-=(e.clientX-lx)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-ly)*.004,first?-1.2:-.08,first?1.2:.65);lx=e.clientX;ly=e.clientY;});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===drag)drag=null;});
 const map=document.querySelector('#minimap-canvas'),mc=map.getContext('2d');function minimap(){mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=player.position.z+(i-40)*2;const x=80+(center(z)-player.position.x)*.7,y=80-(z-player.position.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / 200 m',8,150);}
+// Local windblown dust: pooled soft sprites, no external textures.
+const dustRandom=rng(213781),dustCanvas=document.createElement('canvas');
+dustCanvas.width=dustCanvas.height=128;
+const dc=dustCanvas.getContext('2d');
+const dg=dc.createRadialGradient(64,64,0,64,64,63);
+dg.addColorStop(0,'rgba(255,255,255,.65)');dg.addColorStop(.35,'rgba(255,255,255,.42)');dg.addColorStop(.7,'rgba(255,255,255,.12)');dg.addColorStop(1,'rgba(255,255,255,0)');dc.fillStyle=dg;dc.fillRect(0,0,128,128);
+const dustMap=new THREE.CanvasTexture(dustCanvas);dustMap.colorSpace=THREE.SRGBColorSpace;
+const dustPool=[];let windTime=0,windSpawn=0;
+for(let i=0;i<64;i++){
+ const fine=i>=40;const mat=new THREE.SpriteMaterial({map:dustMap,color:fine?0xc8b69b:0xb6a58a,transparent:true,opacity:0,depthWrite:false,depthTest:true,fog:true});
+ const sprite=new THREE.Sprite(mat);sprite.visible=false;scene.add(sprite);dustPool.push({sprite,fine,age:0,life:0});
+}
+function updateDust(dt){
+ windTime+=dt;const gust=Math.pow(Math.max(0,Math.sin(windTime*.42+Math.sin(windTime*.17))),3);const speed=.65+gust*3.1;const angle=.55+.22*Math.sin(windTime*.11);const wx=Math.cos(angle),wz=Math.sin(angle);
+ windSpawn+=dt*(2+gust*11);
+ while(windSpawn>=1){windSpawn--;const d=dustPool.find(q=>!q.sprite.visible);if(!d)break;
+ const z=THREE.MathUtils.clamp(player.position.z+(dustRandom()-.5)*44,1,LENGTH-1);const x=center(z)+(dustRandom()<.5?-1:1)*(4.8+dustRandom()*12);
+ d.sprite.position.set(x,height(x,z)+.12,z);d.age=0;d.life=3+dustRandom()*4;d.seed=dustRandom()*6.28;d.lift=.12+dustRandom()*.35;d.size=d.fine?.09+dustRandom()*.15:1.1+dustRandom()*1.8;d.sprite.visible=true;
+ }
+ for(const d of dustPool){if(!d.sprite.visible)continue;d.age+=dt;const t=d.age/d.life,p=d.sprite.position;if(t>=1||Math.abs(p.z-player.position.z)>55){d.sprite.visible=false;continue;}
+ const swirl=Math.sin(windTime*1.7+d.seed);p.x+=dt*(wx*speed+swirl*.35);p.z+=dt*(wz*speed+Math.cos(windTime+d.seed)*.35);p.y=Math.max(height(p.x,p.z)+.12,p.y+dt*(d.lift*(1-t)-.12*t+swirl*.08));
+ const size=d.size*(.7+t*1.4);d.sprite.scale.set(size*(d.fine?1:1.8),size*(d.fine?1:.48),1);d.sprite.material.rotation=d.seed*.12+swirl*.1;d.sprite.material.opacity=Math.sin(Math.PI*t)*(d.fine?.24:.19)*(.55+.45*gust);
+ }
+}
+
 const clock=new THREE.Clock();let lastMap=0;renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12:0;const p=player.position;p.y=groundY(p.x,p.z);updateChunks();const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(first){camera.position.copy(p);camera.position.y+=2.12;camera.lookAt(camera.position.clone().addScaledVector(f,Math.cos(pitch)).add(new THREE.Vector3(0,-Math.sin(pitch),0)));}else{const focus=p.clone().add(new THREE.Vector3(0,1.85,0));let d=5.8;for(let q=.6;q<=5.8;q+=.25){const xx=focus.x-f.x*q,zz=focus.z-f.z*q;if(focus.y+Math.tan(pitch)*q<groundY(xx,zz)+.35){d=Math.max(.55,q-.3);break;}}camera.position.copy(focus).addScaledVector(f,-d);camera.position.y=Math.max(focus.y+Math.tan(pitch)*d,groundY(camera.position.x,camera.position.z)+.4);camera.lookAt(focus.addScaledVector(f,1.2));}sun.position.copy(p).add(new THREE.Vector3(-24,30,48));sun.target.position.copy(p);camera.updateMatrixWorld();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.12';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Physical World');
+function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12:0;const p=player.position;p.y=groundY(p.x,p.z);updateChunks();updateDust(dt);const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(first){camera.position.copy(p);camera.position.y+=2.12;camera.lookAt(camera.position.clone().addScaledVector(f,Math.cos(pitch)).add(new THREE.Vector3(0,-Math.sin(pitch),0)));}else{const focus=p.clone().add(new THREE.Vector3(0,1.85,0));let d=5.8;for(let q=.6;q<=5.8;q+=.25){const xx=focus.x-f.x*q,zz=focus.z-f.z*q;if(focus.y+Math.tan(pitch)*q<groundY(xx,zz)+.35){d=Math.max(.55,q-.3);break;}}camera.position.copy(focus).addScaledVector(f,-d);camera.position.y=Math.max(focus.y+Math.tan(pitch)*d,groundY(camera.position.x,camera.position.z)+.4);camera.lookAt(focus.addScaledVector(f,1.2));}sun.position.copy(p).add(new THREE.Vector3(-24,30,48));sun.target.position.copy(p);camera.updateMatrixWorld();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
+document.querySelector('#version').textContent='V2.13';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Ventos Ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
