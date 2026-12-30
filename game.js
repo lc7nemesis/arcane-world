@@ -1,7 +1,6 @@
-// Arcane World V0.70 — oito biomas procedurais
+// Arcane World V0.71 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
-import { createEnvironment } from "./modules/environment.js";
 import { createHUD } from "./modules/hud.js";
 const loading = document.querySelector('#loading-screen');
 const portrait = matchMedia('(orientation: portrait)');
@@ -1023,7 +1022,7 @@ for(const o of group.children){
  fogCandidates.push({o,bounds});
 }
 enhanceExteriorChunk(group,obstacles,cx,cz);return {group,obstacles,collisionCells,fogCandidates};}
-// V0.70: experimental exterior quality, no reduction of existing visibility or density.
+// V0.71: experimental exterior quality, no reduction of existing visibility or density.
 const exteriorMaterials=new WeakSet(), exteriorMaps=new WeakMap();
 const exteriorAOCanvas=document.createElement('canvas');exteriorAOCanvas.width=exteriorAOCanvas.height=128;
 const exteriorAOCtx=exteriorAOCanvas.getContext('2d'),exteriorGrad=exteriorAOCtx.createRadialGradient(64,64,8,64,64,64);
@@ -1136,7 +1135,51 @@ updateChunks();
 const cameraController=createCameraController(THREE,camera,player,terrainClipDepth,renderer,(x,z)=>interior?0:height(x,z),free);
 // Start in third person through the existing camera selector.
 if(!cameraController.thirdMode){const viewButton=Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim()==="Visão: isométrica");if(viewButton)viewButton.click();}
-const environment=createEnvironment(THREE,scene,ambient,sun,daylightState,tuftMat,player,height);
+const windTime={value:0};
+tuftMat.onBeforeCompile=shader=>{
+ shader.uniforms.arcWind=windTime;
+ shader.vertexShader='uniform float arcWind;\n'+shader.vertexShader;
+ shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+ float breeze=sin(arcWind*1.7+instanceMatrix[3].x*.19+instanceMatrix[3].z*.13);
+ transformed.x+=breeze*position.y*.22;
+ transformed.z+=cos(arcWind*1.2+instanceMatrix[3].z*.2)*position.y*.12;`);
+};
+
+// Birds are lightweight ambient silhouettes, not simulated NPCs.
+const birdMat=new THREE.MeshBasicMaterial({color:0x252b2d,side:THREE.DoubleSide});
+const wingGeo=new THREE.BufferGeometry();
+wingGeo.setAttribute('position',new THREE.Float32BufferAttribute([0,0,.12,.45,0,.02,.30,0,-.16,0,0,.12,.30,0,-.16,0,0,-.08],3));
+const birdBody=new THREE.SphereGeometry(.09,6,4);
+const birds=[];let nextBird=8+Math.random()*12;
+function spawnBirds(){
+ const a=Math.random()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),count=1+Math.floor(Math.random()*3);
+ for(let i=0;i<count;i++){
+  const root=new THREE.Group(),left=new THREE.Mesh(wingGeo,birdMat),rightWing=new THREE.Mesh(wingGeo,birdMat),body=new THREE.Mesh(birdBody,birdMat);
+  left.scale.x=-1;body.scale.set(.7,.55,2);root.add(left,rightWing,body);
+  const x=player.position.x-dx*27-dz*i*1.5,z=player.position.z-dz*27+dx*i*1.5;
+  root.position.set(x,Math.max(player.position.y+5,height(x,z)+5)+i*.6,z);root.rotation.y=Math.atan2(dx,dz);scene.add(root);
+  birds.push({root,left,rightWing,dx,dz,speed:4+Math.random()*1.5,age:0,phase:Math.random()*6.28,alt:5+Math.random()*2});
+ }
+}
+function updateBirds(dt){
+ nextBird-=dt;if(nextBird<=0){if(birds.length===0)spawnBirds();nextBird=30+Math.random()*150;}
+ for(let i=birds.length-1;i>=0;i--){const b=birds[i];b.age+=dt;const p=b.root.position;p.x+=b.dx*b.speed*dt;p.z+=b.dz*b.speed*dt;
+ const desired=Math.max(height(p.x,p.z)+b.alt,player.position.y+4);p.y=THREE.MathUtils.lerp(p.y,desired,1-Math.exp(-2*dt));
+ const flap=Math.sin(b.age*2+b.phase)>.05?Math.sin(b.age*15+b.phase)*.7:.08;
+ b.left.rotation.z=-flap;b.rightWing.rotation.z=flap;
+ if(b.age>16||Math.hypot(p.x-player.position.x,p.z-player.position.z)>65){scene.remove(b.root);birds.splice(i,1);}
+ }
+}
+
+let windElapsed=0;
+const fixedDayFog=new THREE.Color(0xa6b9c4);
+function updateFixedDay(dt){
+ windElapsed+=dt;windTime.value=windElapsed;updateBirds(dt);
+ scene.fog.color.copy(fixedDayFog);scene.background.copy(fixedDayFog);
+ ambient.intensity=1.08;ambient.color.set(0xd4e5f5);ambient.groundColor.set(0x756954);
+ sun.intensity=3.35;sun.color.set(0xfff0d7);
+}
+
 const sunOffset=new THREE.Vector3();
 // Regional atmosphere: apply after the existing day/night update, without accumulating tint.
 const regionalAtmospheres=[
@@ -1161,7 +1204,7 @@ function updateRegionalAtmosphere(dt){
  scene.fog.color.lerp(p[0],.12+.27*day);scene.background.copy(scene.fog.color);
  sun.color.lerp(p[1],.35*day);ambient.color.lerp(p[2],.25+.18*day);
  sun.intensity*=p[5]*(.94+.06*day);ambient.intensity*=p[6]*(1.08+.06*day);
- renderer.toneMappingExposure=1.04+.08*day;
+ renderer.toneMappingExposure=1.20;
  if(cinematicProbe){const reflection=.28+.52*day;celestialGold.envMapIntensity=reflection;forgeSilver.envMapIntensity=reflection;for(const m of celestialGems)m.envMapIntensity=reflection*.75;}
  scene.fog.near*=p[3];scene.fog.far=Math.max(scene.fog.near+8,scene.fog.far*p[4]);
  dust.material.color.copy(p[7]);dust.material.opacity=p[8];dust.material.size=p[9];
@@ -1173,28 +1216,18 @@ const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
 const weatherGroup=new THREE.Group();scene.add(weatherGroup);
-const rainN=480,rainArray=new Float32Array(rainN*6),rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.BufferAttribute(rainArray,3).setUsage(THREE.DynamicDrawUsage));
-const rainMat=new THREE.LineBasicMaterial({color:0xb9d2e5,transparent:true,opacity:0,depthWrite:false});const rain=new THREE.LineSegments(rainGeo,rainMat);rain.frustumCulled=false;weatherGroup.add(rain);
-const rainSeeds=Array.from({length:rainN},()=>[weatherRandom()*44,weatherRandom()*44,weatherRandom()*24,13+weatherRandom()*8]);
 function weatherTexture(glow){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const g=ctx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,glow?'rgba(255,255,255,1)':'rgba(255,255,255,.55)');g.addColorStop(.3,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);}
-const mistTex=weatherTexture(false),glowTex=weatherTexture(true),mist=[];
-for(let i=0;i<14;i++){const m=new THREE.SpriteMaterial({map:mistTex,color:0xb7c9c1,transparent:true,opacity:0,depthWrite:false});const s=new THREE.Sprite(m);s.scale.set(12,2.1,1);weatherGroup.add(s);mist.push(s);}
+const glowTex=weatherTexture(true);
 const moteN=96,moteArray=new Float32Array(moteN*3),moteGeo=new THREE.BufferGeometry();moteGeo.setAttribute('position',new THREE.BufferAttribute(moteArray,3).setUsage(THREE.DynamicDrawUsage));const moteMat=new THREE.PointsMaterial({map:glowTex,color:0xd7e69a,size:.19,transparent:true,depthWrite:false,opacity:0});const weatherMotes=new THREE.Points(moteGeo,moteMat);weatherMotes.frustumCulled=false;weatherGroup.add(weatherMotes);
 const leafN=36,leafGeoWeather=new THREE.PlaneGeometry(.19,.10),leafMatWeather=new THREE.MeshBasicMaterial({color:0xb88643,side:THREE.DoubleSide,transparent:true,opacity:.85,depthWrite:false});const fallingLeaves=new THREE.InstancedMesh(leafGeoWeather,leafMatWeather,leafN);fallingLeaves.frustumCulled=false;weatherGroup.add(fallingLeaves);const leafDummy=new THREE.Object3D();
 const moteSeeds=Array.from({length:moteN},()=>[weatherRandom()*36,weatherRandom()*36,weatherRandom()*6,weatherRandom()*6.28]);
-let weatherTime=0,weatherNext=18,weatherTarget=0,weatherRain=0,weatherStorm=false,flash=0,flashNext=9;
+let weatherTime=0,flash=0,flashNext=45;
 const weatherCloud=new THREE.Color(0x687782),weatherFlash=new THREE.Color(0xdce8ff);const wrapWeather=(v,n)=>((v%n)+n)%n-n/2;
 function updateVisualWeather(dt){
  weatherTime+=dt;const t=weatherTime,p=player.position,q=biomeAt(p.x,p.z),day=daylightState.uniforms.daylight.value;
- weatherNext-=dt;if(weatherNext<=0){const chance=[.62,.48,.55,.82,.02,.48,.50,.40][q.a];weatherTarget=weatherRandom()<chance?.35+weatherRandom()*.65:0;weatherStorm=weatherTarget>.77;weatherNext=40+weatherRandom()*85;}
- weatherRain+=(weatherTarget-weatherRain)*(1-Math.exp(-dt*.19));const w=weatherRain;weatherWind.value=.7+.35*Math.sin(t*.23)+.22*Math.sin(t*.91)+w*1.5;
- rain.visible=w>.025;rainMat.opacity=w*.58;const count=Math.floor(rainN*w);rainGeo.setDrawRange(0,count*2);
- if(rain.visible){for(let i=0;i<count;i++){const s=rainSeeds[i],x=p.x+wrapWeather(s[0]+t*(1.2+w*2)-p.x,44),z=p.z+wrapWeather(s[1]+t*.7-p.z,44),y=p.y-2+((s[2]-t*s[3])%24+24)%24;const j=i*6;rainArray.set([x,y,z,x-.12-w*.25,y+.65+w*.45,z-.08],j);}rainGeo.attributes.position.needsUpdate=true;}
- scene.fog.color.lerp(weatherCloud,w*.36);scene.background.copy(scene.fog.color);sun.intensity*=1-w*.58;ambient.intensity*=1-w*.18;
- flashNext-=dt;flash=Math.max(0,flash-dt*5);if(weatherStorm&&w>.7&&flashNext<=0){flash=1;flashNext=12+weatherRandom()*28;}if(flash>0){ambient.intensity+=flash*1.2;sun.intensity+=flash*2;scene.background.lerp(weatherFlash,flash*.22);}
- const mistStrength=[.15,.06,.12,.32,.025,.22,.16,.24][q.a]*(.65+.35*Math.cos(t*.12))+w*.08;
- for(let i=0;i<mist.length;i++){const s=mist[i],seed=moteSeeds[i],x=p.x+wrapWeather(seed[0]+t*.24-p.x,36),z=p.z+wrapWeather(seed[1]+t*.12-p.z,36);s.position.set(x,height(x,z)+.85,z);s.material.opacity=mistStrength*(.6+.4*Math.sin(t*.3+i));}
- const arc=q.a===5,arid=q.a===4,forest=q.a===0||q.a===2||q.a===3||q.a>=6;weatherMotes.visible=arc||arid||(forest&&day<.55);moteMat.color.set(arc?0x9daaff:arid?0xd2b17c:0xd7f58b);moteMat.size=arc?.23:arid?.11:.17;moteMat.opacity=(arc?.65:arid?.28:(1-day)*.72)*(1-w*.65);
+ weatherWind.value=.7+.35*Math.sin(t*.23)+.22*Math.sin(t*.91);
+ flashNext-=dt;flash=Math.max(0,flash-dt*5);if(flashNext<=0){flash=1;flashNext=45+weatherRandom()*75;}if(flash>0){ambient.intensity+=flash*1.2;sun.intensity+=flash*2;scene.background.lerp(weatherFlash,flash*.22);}
+ const arc=q.a===5,arid=q.a===4,forest=q.a===0||q.a===2||q.a===3||q.a>=6;weatherMotes.visible=arc||arid||(forest&&day<.55);moteMat.color.set(arc?0x9daaff:arid?0xd2b17c:0xd7f58b);moteMat.size=arc?.23:arid?.11:.17;moteMat.opacity=(arc?.65:arid?.28:(1-day)*.72);
  if(weatherMotes.visible){for(let i=0;i<moteN;i++){const s=moteSeeds[i],x=p.x+wrapWeather(s[0]+t*(arid?1.8:.13)-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t*.6+s[3])*.8-p.z,36);moteArray.set([x,p.y+.3+s[2]*.65+Math.sin(t+s[3])*.4,z],i*3);}moteGeo.attributes.position.needsUpdate=true;}
  fallingLeaves.visible=forest||arc;leafMatWeather.color.set(q.a===2?0xc08038:arc?0x7775b0:q.a===6?0xa52b35:q.a===7?0x92979d:0x687c42);
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
@@ -1208,7 +1241,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.67\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.71\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 // V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
@@ -1222,8 +1255,8 @@ function createCinematicFilters(){
  varying vec2 vUv;uniform sampler2D image;uniform vec2 pixel;
  vec3 bright(vec2 uv){vec3 c=texture2D(image,uv).rgb;float b=max(c.r,max(c.g,c.b));return c*clamp((b-1.35)/max(b,.001),0.,1.);}
  void main(){vec3 c=bright(vUv)*.25;for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){if(x!=0||y!=0)c+=bright(vUv+vec2(float(x),float(y))*pixel*2.)*.09375;}}gl_FragColor=vec4(c,1.);}`});
- const final=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,vertexShader,uniforms:{image:{value:world.texture},depthMap:{value:world.depthTexture},glowMap:{value:glow.texture},pixel:{value:new THREE.Vector2()},glowPixel:{value:new THREE.Vector2()},inverseProjection:{value:new THREE.Matrix4()},solarDirection:{value:new THREE.Vector3()},solarPower:{value:0},eclipseGrade:{value:0},solarFog:{value:new THREE.Vector2()}},fragmentShader:`
- varying vec2 vUv;uniform sampler2D image,depthMap,glowMap;uniform vec2 pixel,glowPixel;uniform mat4 inverseProjection;uniform vec3 solarDirection;uniform float solarPower,eclipseGrade;uniform vec2 solarFog;
+ const final=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:true,vertexShader,uniforms:{image:{value:world.texture},depthMap:{value:world.depthTexture},glowMap:{value:glow.texture},pixel:{value:new THREE.Vector2()},glowPixel:{value:new THREE.Vector2()},inverseProjection:{value:new THREE.Matrix4()},solarDirection:{value:new THREE.Vector3()},solarPower:{value:0},eclipseGrade:{value:0},outdoorGrade:{value:0},solarFog:{value:new THREE.Vector2()}},fragmentShader:`
+ varying vec2 vUv;uniform sampler2D image,depthMap,glowMap;uniform vec2 pixel,glowPixel;uniform mat4 inverseProjection;uniform vec3 solarDirection;uniform float solarPower,eclipseGrade,outdoorGrade;uniform vec2 solarFog;
  float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
  vec3 sampleColor(vec2 uv){return texture2D(image,uv).rgb;}
  float viewDepth(vec2 uv){float d=texture2D(depthMap,uv).r;vec4 p=inverseProjection*vec4(uv*2.-1.,d*2.-1.,1.);return -p.z/p.w;}
@@ -1236,7 +1269,7 @@ function createCinematicFilters(){
  c=mix(c,aa,edge*.65);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*.10*(1.-edge));
  float d=viewDepth(vUv);float ao=0.;if(texture2D(depthMap,vUv).r<.9999){vec2 p=pixel*3.;ao=(occlude(vUv+vec2(p.x,0.),d)+occlude(vUv-vec2(p.x,0.),d)+occlude(vUv+vec2(0.,p.y),d)+occlude(vUv-vec2(0.,p.y),d))*.25;}c*=1.-ao*(.17+eclipseGrade*.19);
  vec3 b=texture2D(glowMap,vUv).rgb*.36;for(int i=0;i<4;i++){vec2 axis=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):vec2(0.,-1.);b+=texture2D(glowMap,vUv+axis*glowPixel*2.).rgb*.16;}c+=b*(.18+eclipseGrade*.12);
- float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,1.035);c*=mix(vec3(.985,1.,1.025),vec3(1.025,1.,.985),smoothstep(.12,1.2,y));
+ float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,1.035+outdoorGrade*.12);c=mix(c,c*mix(.90,1.08,smoothstep(.08,.8,y)),outdoorGrade);c*=mix(vec3(.985,1.,1.025),vec3(1.025,1.,.985),smoothstep(.12,1.2,y));
  // Angular halo and soft solar disc, weighted by existing fog depth.
  if(solarPower>.001){
   vec4 ray=inverseProjection*vec4(vUv*2.-1.,1.,1.);
@@ -1256,13 +1289,13 @@ function createCinematicFilters(){
  }`});
  const size=new THREE.Vector2();let width=0,height=0;
  return function renderFiltered(camera){renderer.getDrawingBufferSize(size);if(size.x!==width||size.y!==height){width=Math.max(1,size.x);height=Math.max(1,size.y);world.setSize(width,height);glow.setSize(Math.max(1,Math.ceil(width/4)),Math.max(1,Math.ceil(height/4)));extract.uniforms.pixel.value.set(1/width,1/height);final.uniforms.pixel.value.copy(extract.uniforms.pixel.value);final.uniforms.glowPixel.value.set(1/glow.width,1/glow.height);}
- final.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);final.uniforms.eclipseGrade.value=interior?(interior.userData.kind==='eclipse'?1:.65):1;
+ final.uniforms.outdoorGrade.value=interior?0:1;final.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);final.uniforms.eclipseGrade.value=interior?(interior.userData.kind==='eclipse'?1:.65):1;
  // A low apparent sun on the horizon; azimuth follows the existing light.
  solarHazeDirection.copy(sun.position).sub(sun.target.position);solarHazeDirection.y=0;
  if(solarHazeDirection.lengthSq()<.0001)solarHazeDirection.set(0,0,1);
  solarHazeDirection.normalize();solarHazeDirection.y=.12;solarHazeDirection.normalize().transformDirection(camera.matrixWorldInverse);
  final.uniforms.solarDirection.value.copy(solarHazeDirection);
- final.uniforms.solarPower.value=!interior&&camera.isPerspectiveCamera?THREE.MathUtils.smoothstep(daylightState.uniforms.daylight.value,.25,.85)*Math.pow(1-weatherRain,2):0;
+ final.uniforms.solarPower.value=!interior&&camera.isPerspectiveCamera?THREE.MathUtils.smoothstep(daylightState.uniforms.daylight.value,.25,.85):0;
  final.uniforms.solarFog.value.set(scene.fog.near,scene.fog.far);
 
  renderer.setRenderTarget(world);renderer.render(interior||scene,camera);debugTick();
@@ -1292,7 +1325,7 @@ function updateFogVisibility(camera){
   o.visible=!hidden;if(hidden)fogHiddenCount++;
  }
 }
-function renderWorld(camera){if(!interior)updateFogVisibility(camera);if(cinematicFilters){try{cinematicFilters(camera);return;}catch(e){console.warn('Arcane: filters disabled',e);cinematicFilters=null;renderer.setRenderTarget(null);}}renderer.render(interior||scene,camera);debugTick();}
+function renderWorld(camera){renderer.toneMappingExposure=interior?1.12:1.20;if(!interior)updateFogVisibility(camera);if(cinematicFilters){try{cinematicFilters(camera);return;}catch(e){console.warn('Arcane: filters disabled',e);cinematicFilters=null;renderer.setRenderTarget(null);}}renderer.render(interior||scene,camera);debugTick();}
 
 
 // Independent library scene. Only one scene is submitted to the renderer.
@@ -1535,7 +1568,7 @@ async function changeLibrary(kind='library'){if(switching)return;switching=true;
  try{if(!interior){if(!EclipseReflector){try{EclipseReflector=(await import('three/addons/objects/Reflector.js')).Reflector;}catch(e){console.warn('Eclipse: planar reflection unavailable',e);}}returnPosition=player.position.clone();returnRotation=player.rotation.y;const room=typeof kind==='number'?buildTemple(kind):kind==='forge'?buildForge():kind==='eclipse'?buildEclipse():buildLibrary();if(kind!=='eclipse')enhanceInterior(room);interior=room;room.add(player);player.position.set(0,0,typeof kind==='number'?room.userData.halfD-1.2:kind==='forge'?25:kind==='eclipse'?27:15.8);player.rotation.y=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else{const room=interior;scene.add(player);player.position.copy(returnPosition);player.rotation.y=returnRotation;interior=null;room.userData.eclipseMirror?.dispose();const geometries=new Set(),materials=new Set();room.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());room.userData.floorTextures?.forEach(t=>t.dispose());document.querySelector('#minimap').style.visibility='';}cameraController.update(.05);renderWorld(cameraController.activeCamera);}catch(e){console.error(e);notify('Falha na transição do interior');}finally{await wait(250);curtain.style.opacity='0';await wait(480);curtain.style.display='none';resetLibraryInput();clock.getDelta();switching=false;}}
 function updateLibraryUI(){if(switching)return;const p=player.position,isForge=interior?.userData.kind==='forge',isTemple=interior?.userData.kind==='temple';const isEclipse=interior?.userData.kind==='eclipse';const enterEclipse=!interior&&villain&&Math.abs(p.x-villain.x)<3.5&&Math.abs(p.z-villain.z-28)<2.5;const read=interior&&!isForge&&!isTemple&&!isEclipse&&Math.hypot(p.x,p.z)<3.6;const exit=interior&&p.z>(isTemple?interior.userData.halfD-2.5:isForge?24:isEclipse?26:15)&&Math.abs(p.x)<3;const enter=!interior&&Math.abs(p.x-library.x)<3.2&&Math.abs(p.z-library.z-19)<4;const enterForge=!interior&&forge&&Math.abs(p.x-forge.x)<5&&Math.abs(p.z-forge.z-32)<3;const temple=!interior&&secretTemples.find(t=>Math.abs(p.x-t.x)<2.7&&Math.abs(p.z-t.z-(29+(t.variant%2)*3)/2-1.8)<2.3);entryButton.style.display=read||exit||enter||enterForge||enterEclipse||temple?'block':'none';entryButton.textContent=read?'Ler Livro da Eternidade':exit?(isTemple?'Sair do templo':isForge?'Sair da forja':isEclipse?'Sair do palácio':'Sair da biblioteca'):temple?'Entrar — Templo '+templeNames[temple.variant]:enterForge?'Entrar na forja':enterEclipse?'Entrar no Palácio do Eclipse':'Entrar na biblioteca';entryButton.onclick=read?()=>{resetLibraryInput();switching=true;bookPanel.style.display='block';}:()=>changeLibrary(temple?temple.variant:enterForge?'forge':enterEclipse?'eclipse':'library');}
 
-function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open||switching)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;if(interior){if(interior.userData.lava)interior.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);player.position.y=0;cameraController.update(dt);updateLibraryUI();renderWorld(cameraController.activeCamera);return;}updateLibraryUI();player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
+function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open||switching)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;if(interior){if(interior.userData.lava)interior.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);player.position.y=0;cameraController.update(dt);updateLibraryUI();renderWorld(cameraController.activeCamera);return;}updateLibraryUI();player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(sunOffset.set(-30,44,24));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;updateFixedDay(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
 let nextFrameTime=null;
@@ -1556,6 +1589,6 @@ const exteriorBeamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:fals
 if(villain){for(const k of [-1,1]){const beam=new THREE.Mesh(exteriorBeamGeo,exteriorBeamMat);beam.position.set(villain.x+k*9,height(villain.x+k*9,villain.z+24)+8,villain.z+24);scene.add(beam);}}
 try{EclipseReflector=(await import('three/addons/objects/Reflector.js')).Reflector;if(villain){const mirror=new EclipseReflector(new THREE.RingGeometry(24,26.8,96),{textureWidth:384,textureHeight:384,color:0xffffff,clipBias:.003});mirror.rotation.x=-Math.PI/2;mirror.position.set(villain.x,height(villain.x,villain.z)+.035,villain.z);mirror.material.transparent=true;mirror.material.depthWrite=false;mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( base.rgb, 0.23 );');mirror.renderOrder=2;scene.add(mirror);}}catch(e){console.warn('Exterior planar reflection unavailable',e);}
 
-document.querySelector('#version').textContent='V0.70';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.71';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
