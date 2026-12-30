@@ -1,4 +1,4 @@
-// Arcane World V0.66 — oito biomas procedurais
+// Arcane World V0.67 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.66: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.67: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -39,7 +39,7 @@ try {
  const pmrem=new THREE.PMREMGenerator(renderer);
  try{cinematicProbe=pmrem.fromEquirectangular(source);}finally{source.dispose();pmrem.dispose();}
 }catch(error){console.warn('Arcane: reflection probe unavailable',error);}
-// V0.66: linear tangent-space normals and packed roughness/metalness.
+// V0.67: linear tangent-space normals and packed roughness/metalness.
 function pbrSurface(m, strength=2, rough=.85, metal=0, owned=null){
  const src=m.map;if(!src?.image)return m;
  const n=Math.min(256,src.image.width),c=document.createElement('canvas');c.width=c.height=n;
@@ -143,7 +143,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.66: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.67: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -324,7 +324,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.66: redistribute only secret sanctuaries after the existing world is planned.
+// V0.67: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -590,7 +590,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.66: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.67: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -920,7 +920,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.66: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.67: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -1006,7 +1006,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.66: cache conservative world-space bounds once per streamed chunk.
+// V0.67: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1147,7 +1147,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.66: bounded, local visual weather; no gameplay effects.
+// V0.67: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1179,7 +1179,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.66: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.67: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1187,8 +1187,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.66\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.66: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.67\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1430,14 +1430,20 @@ function buildEclipse(){
  const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,32),sphere=new THREE.SphereGeometry(1,32,20),ring=new THREE.TorusGeometry(1,.025,8,96),batches=new Map();
  function P(g,m,x,y,z,w,h,d,ry=0,rx=0){const k=g.uuid+m.uuid;let b=batches.get(k);if(!b)batches.set(k,b={g,m,matrices:[]});const o=new THREE.Object3D();o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(rx,ry,0);o.updateMatrix();b.matrices.push(o.matrix.clone());}
  const B=(m,x,y,z,w,h,d,a=0)=>P(box,m,x,y,z,w,h,d,a),C=(m,x,y,z,w,h)=>P(cyl,m,x,y,z,w,h,w),R=(m,r,y)=>P(ring,m,0,y,0,r,r,r,0,Math.PI/2);
- C(wall,0,-.28,0,62,.5);floorSlab(room,black,0,0,62,62,true);for(const r of [5,10,18,24,29])R(gold,r,.035);
+ C(wall,0,-.28,0,62,.5);floorSlab(room,black,0,0,62,62,true);const inlay=new THREE.RingGeometry(.994,1.006,128);for(const r of [5,10,18,24,29])P(inlay,gold,0,.018,0,r,r,1,0,-Math.PI/2);
+ const petal=new THREE.TorusGeometry(1,.018,6,40);for(let i=0;i<24;i++){const a=i*Math.PI/12;P(petal,gold,Math.sin(a)*14,.019,Math.cos(a)*14,1.25,3.5,1,a,-Math.PI/2);}
+ for(let i=0;i<48;i++){const a=i*Math.PI/24;B(gold,Math.sin(a)*26,.018,Math.cos(a)*26,.055,.012,3.5,a);}
+
  for(let i=0;i<40;i++){const a=i*Math.PI/20,x=Math.sin(a)*30,z=Math.cos(a)*30;B(wall,x,12,z,4.8,24,1,a);for(const y of [.35,8,16,23.5])B(gold,x,y,z,4.8,.16,1.2,a);if(i%2===0){const px=Math.sin(a)*23,pz=Math.cos(a)*23;C(gold,px,.4,pz,3,.8);C(wall,px,11.8,pz,1.8,22);for(const y of [1,8,15,22.7])C(gold,px,y,pz,2.2,.25);C(gold,px,23.2,pz,3,.8);interiorObstacles.push([px,pz,1.5]);}}
  const dome=new THREE.Mesh(new THREE.SphereGeometry(30,48,24,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:0x1c1424,side:THREE.BackSide,roughness:.65}));dome.scale.y=.4;dome.position.y=24;room.add(dome);for(const r of [12,20,28])R(gold,r,24+12*Math.sqrt(1-r*r/900)-.15);
  P(sphere,red,0,34,0,5,.25,5);P(sphere,wall,0,33.7,0,4.4,.2,4.4);R(gold,5.2,33.5);
  B(wall,0,4,29,7,8,.5);for(const k of [-1,1])B(gold,k*3.5,4,28.7,.3,8,.4);B(gold,0,8.2,28.7,7.5,.35,.4);
  // Ground-level throne dais with decorative steps and collision.
  for(let j=0;j<3;j++)B(wall,0,.15+j*.3,-17,12-j*2,.3,8-j*1.4);B(gold,0,1.5,-18,4,.5,3);B(wall,0,4,-19,4,5,.8);B(gold,0,6.6,-19,4.5,.5,1);for(const k of [-1,1]){B(gold,k*1.9,2.3,-18,.45,1.5,2);C(gold,k*6,.65,-17,2.5,1.3);P(sphere,red,k*6,2,-17,.65,.9,.65);interiorObstacles.push([k*6,-17,1.3]);}interiorObstacles.push([0,-17,0,6,4]);
- for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4,x=Math.sin(a)*27,z=Math.cos(a)*27;C(wall,x,.65,z,2.8,1.3);C(gold,x,1.4,z,2.4,.25);P(sphere,gold,x,2.8,z,.7,1.2,.5);P(sphere,gold,x,4.2,z,.42,.5,.42);for(const k of [-1,1]){P(sphere,gold,x+k*.65,2.9,z,.24,.9,.24);P(sphere,gold,x+k*.32,1.9,z,.28,.6,.3);}interiorObstacles.push([x,z,1.4]);}
+ for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4,x=Math.sin(a)*27,z=Math.cos(a)*27;C(wall,x,.65,z,2.8,1.3);C(gold,x,1.4,z,2.4,.25);
+ const robe=new THREE.LatheGeometry([new THREE.Vector2(.65,0),new THREE.Vector2(.61,.15),new THREE.Vector2(.42,.9),new THREE.Vector2(.36,1.45),new THREE.Vector2(.58,1.85),new THREE.Vector2(.48,2.15),new THREE.Vector2(.19,2.35),new THREE.Vector2(0,2.38)],24);
+ P(robe,gold,x,1.55,z,1,1,1,a);P(sphere,gold,x,4.12,z,.31,.43,.29,a);for(const k of [-1,1]){P(sphere,gold,x+Math.cos(a)*k*.48,3.15,z-Math.sin(a)*k*.48,.23,.76,.24,a);P(sphere,gold,x+Math.cos(a)*k*.48,2.48,z-Math.sin(a)*k*.48,.15,.23,.16,a);}
+ interiorObstacles.push([x,z,1.4]);}
  // Layered capitals, fluting, wall relief and radial ceiling ribs.
  const trim=new THREE.MeshStandardMaterial({color:0x68503b,metalness:.65,roughness:.46,envMap:cinematicProbe?.texture||null});
  const arch=new THREE.TorusGeometry(1,.055,8,32,Math.PI);
@@ -1445,6 +1451,22 @@ function buildEclipse(){
  if(i%2===0){const x=sn*23,z=cs*23;for(let j=0;j<12;j++){const q=j*Math.PI/6;C(trim,x+.86*Math.sin(q),11.8,z+.86*Math.cos(q),.13,20.8);}for(const y of [.85,1.12,22.1,22.4,23.65])C(trim,x,y,z,2.55,.18);}
  if(i%2===0)for(let j=0;j<12;j++){const q=(j+.5)*Math.PI/24,r=29*Math.cos(q),y=24+12*Math.sin(q);P(sphere,trim,sn*r,y,cs*r,.18,.18,.18);}
  }
+ // Sculpted capitals and deep framed wall panels.
+ const leaf=new THREE.SphereGeometry(1,12,10),bead=new THREE.SphereGeometry(1,10,8);
+ const velvet=new THREE.MeshStandardMaterial({color:0x410d19,roughness:.88});
+ for(let i=0;i<20;i++){const a=i*Math.PI/10,x=Math.sin(a)*23,z=Math.cos(a)*23;
+ for(const y of [.95,22.45,23.1]){C(wall,x,y,z,2.65,.24);C(gold,x,y+.13,z,2.75,.09);}
+ for(let j=0;j<12;j++){const q=j*Math.PI/6,dx=Math.sin(q),dz=Math.cos(q);P(leaf,gold,x+dx*1.04,22.85,z+dz*1.04,.22,.62,.13,q);P(bead,trim,x+dx*1.32,23.25,z+dz*1.32,.13,.13,.13);P(leaf,trim,x+dx*1.05,1.3,z+dz*1.05,.19,.43,.12,q);}}
+ for(let i=1;i<40;i++){const a=i*Math.PI/20,sn=Math.sin(a),cs=Math.cos(a);const at=(m,u,y,r,w,h,d)=>B(m,sn*r+cs*u,y,cs*r-sn*u,w,h,d,a);
+ for(const k of [-1,1]){at(wall,k*1.7,11,28.85,.26,12,.65);at(gold,k*1.7,11,28.48,.065,12,.1);}
+ at(wall,0,4.8,28.85,3.6,.35,.85);at(trim,0,5.03,28.72,3.5,.12,.8);
+ P(arch,trim,sn*28.72,17,cs*28.72,1.7,2.75,2,a);
+ for(let j=0;j<5;j++){const y=7+j*1.55;P(leaf,trim,sn*28.95,y,cs*28.95,.32,.55,.12,a);for(const k of [-1,1])P(leaf,gold,sn*28.9+cs*k*.47,y,cs*28.9-sn*k*.47,.13,.34,.08,a);}}
+ // Ceremonial throne: tall upholstered back, carved crest and front steps.
+ B(velvet,0,4.4,-18.48,3.15,4.6,.24);B(velvet,0,1.83,-17.85,3.3,.23,2.5);
+ for(const k of [-1,1]){C(wall,k*2.1,4.5,-19, .7,6.5);C(gold,k*2.1,7.85,-19,.95,.3);P(leaf,gold,k*2.1,8.4,-19,.42,.65,.42);for(let j=0;j<6;j++)P(bead,gold,k*1.7,2.5+j*.68,-18.27,.10,.10,.10);}
+ P(arch,gold,0,6.8,-18.4,2.05,1.8,1);P(sphere,red,0,7.8,-18.5,.6,.7,.25);for(let j=0;j<3;j++){B(wall,0,.10+j*.10,-12.5-j*.48,7-j*.4,.2+j*.2,.48);B(gold,0,.20+j*.20,-12.27-j*.48,7-j*.4,.045,.07);}
+ interiorObstacles.push([0,-12.95,0,3.5,.75]);
  // Static contact shading baked into a small radial decal, no extra shadow pass.
  const ac=document.createElement('canvas');ac.width=ac.height=128;const ax=ac.getContext('2d'),grad=ax.createRadialGradient(64,64,8,64,64,64);grad.addColorStop(0,'rgba(0,0,0,.78)');grad.addColorStop(.45,'rgba(0,0,0,.42)');grad.addColorStop(1,'rgba(0,0,0,0)');ax.fillStyle=grad;ax.fillRect(0,0,128,128);const aoTex=new THREE.CanvasTexture(ac);owned.push(aoTex);const aoMat=new THREE.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});const aoGeo=new THREE.PlaneGeometry(1,1);for(const [x,z,r,w,d] of interiorObstacles)P(aoGeo,aoMat,x,.012,z,w?2*w+3:2*r+3,d?2*d+3:2*r+3,1,0,-Math.PI/2);
  for(const {g,m,matrices} of batches.values()){const mesh=new THREE.InstancedMesh(g,m,matrices.length);matrices.forEach((v,i)=>mesh.setMatrixAt(i,v));if(m===aoMat)mesh.renderOrder=3;room.add(mesh);}
@@ -1452,7 +1474,7 @@ function buildEclipse(){
  // Local warm pools and reflected fill; static lights, no shadow maps.
  for(const [x,z,color] of [[-13,-12,0xffb85b],[13,-12,0xffb85b],[0,17,0xe34b38]]){const light=new THREE.PointLight(color,210,32,2);light.position.set(x,6,z);room.add(light);}
  // Soft additive atmospheric cones, a stylized approximation to volumetric scattering.
- const beamGeo=new THREE.ConeGeometry(2.7,16,24,1,true);const beamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{},vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`varying vec2 v;void main(){float a=sin(v.y*3.14159)*.035;gl_FragColor=vec4(1.,.48,.16,a);}`});
+ const beamGeo=new THREE.ConeGeometry(2.7,16,24,1,true);const beamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{},vertexShader:`varying vec2 v;varying vec3 n,p;void main(){v=uv;n=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);p=q.xyz;gl_Position=projectionMatrix*q;}`,fragmentShader:`varying vec2 v;varying vec3 n,p;void main(){float a=sin(v.y*3.14159)*.035*pow(abs(dot(normalize(n),normalize(-p))),1.5);gl_FragColor=vec4(1.,.48,.16,a);}`});
  for(const x of [-12,12]){const beam=new THREE.Mesh(beamGeo,beamMat);beam.position.set(x,12,-10);room.add(beam);}
  // Optional planar mirror: local addon, loaded only for the palace.
  if(EclipseReflector){const geo=new THREE.CircleGeometry(30.8,96);const mirror=new EclipseReflector(geo,{textureWidth:384,textureHeight:384,color:0xffffff,clipBias:.003});mirror.rotation.x=-Math.PI/2;mirror.position.y=-.008;mirror.material.transparent=true;mirror.material.depthWrite=false;mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( base.rgb, 0.23 );');mirror.renderOrder=2;room.add(mirror);room.userData.eclipseMirror=mirror;}
@@ -1477,6 +1499,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.66';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.67';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
