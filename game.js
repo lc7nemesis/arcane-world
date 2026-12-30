@@ -1,4 +1,4 @@
-// Arcane World V2.03 — A Grande Estrada
+// Arcane World V2.04 — A Grande Estrada
 
 import { createPlayer } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
@@ -8,8 +8,8 @@ async function start() {
 if(portrait.matches) await new Promise(resolve=>{const ready=()=>{if(!portrait.matches){portrait.removeEventListener('change',ready);resolve();}};portrait.addEventListener('change',ready);ready();});
 const THREE = await import('three');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x82939f);
-scene.fog = new THREE.Fog(0x82939f, 240, 2500);
+scene.background = new THREE.Color(0xaaa092);
+scene.fog = new THREE.Fog(0xaaa092, 80, 800);
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.shadowMap.enabled = true;
@@ -19,7 +19,7 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.15,3600);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}addEventListener("resize",resize);resize();
-const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
+const ambient=new THREE.HemisphereLight(0xd4c9b8,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
 // V0.67: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
@@ -31,7 +31,7 @@ try {
   const key=5*Math.exp(-Math.pow(dx*13,2)-Math.pow((v-.24)*11,2));
   const fill=1.4*Math.exp(-Math.pow((u-.72)*8,2)-Math.pow((v-.32)*8,2));
   const i=(y*w+x)*4;
-  for(let c=0;c<3;c++)pixels[i+c]=THREE.DataUtils.toHalfFloat(.045+sky*[.27,.36,.48][c]+horizon*[.24,.18,.13][c]+key*[1,.76,.48][c]+fill*[.48,.68,1][c]);
+  for(let c=0;c<3;c++)pixels[i+c]=THREE.DataUtils.toHalfFloat(.045+sky*[.36,.33,.29][c]+horizon*[.24,.18,.13][c]+key*[1,.76,.48][c]+fill*[.78,.72,.64][c]);
   pixels[i+3]=THREE.DataUtils.toHalfFloat(1);
  }
  const source=new THREE.DataTexture(pixels,w,h,THREE.RGBAFormat,THREE.HalfFloatType);
@@ -64,7 +64,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.03\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.04\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 // V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
@@ -92,7 +92,7 @@ function createCinematicFilters(){
  c=mix(c,aa,edge*.65);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*(.10+.09*outdoorGrade)*(1.-edge));
  float d=viewDepth(vUv);float ao=0.;if(texture2D(depthMap,vUv).r<.9999){vec2 p=pixel*3.;ao=(occlude(vUv+vec2(p.x,0.),d)+occlude(vUv-vec2(p.x,0.),d)+occlude(vUv+vec2(0.,p.y),d)+occlude(vUv-vec2(0.,p.y),d))*.25;}c*=1.-ao*(.17+eclipseGrade*.19);
  vec3 b=texture2D(glowMap,vUv).rgb*.36;for(int i=0;i<4;i++){vec2 axis=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):vec2(0.,-1.);b+=texture2D(glowMap,vUv+axis*glowPixel*2.).rgb*.16;}c+=b*(.18+eclipseGrade*.12);
- float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,1.035+outdoorGrade*.12);c=mix(c,c*mix(.90,1.08,smoothstep(.08,.8,y)),outdoorGrade);c*=mix(vec3(.985,1.,1.025),vec3(1.025,1.,.985),smoothstep(.12,1.2,y));
+ float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,1.035+outdoorGrade*.12);c=mix(c,c*mix(.90,1.08,smoothstep(.08,.8,y)),outdoorGrade);c*=mix(vec3(1.,.995,.985),vec3(1.035,1.015,.975),smoothstep(.12,1.2,y));
  // Angular halo and soft solar disc, weighted by existing fog depth.
  if(solarPower>.001){
   vec4 ray=inverseProjection*vec4(vUv*2.-1.,1.,1.);
@@ -117,7 +117,7 @@ function createCinematicFilters(){
   float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
   float sat=1.+.12*(1.-smoothstep(.25,.85,chroma/max(Y,.08)))*(1.-.65*high);
   c=mix(vec3(Y),c,sat);
-  c*=mix(vec3(.96,.985,1.035),vec3(1.035,1.005,.96),shadow);
+  c*=mix(vec3(.99,.985,.975),vec3(1.045,1.015,.955),shadow);
  }
  gl_FragColor=vec4(max(c,vec3(0.)),1.);
  #include <tonemapping_fragment>
@@ -173,7 +173,7 @@ mountainMat.map=rockTex;mountainMat.bumpMap=rockTex;mountainMat.bumpScale=.65;mo
 // A low-resolution continuous base remains beneath the streamed detailed ground.
 for(let part=0;part<7;part++){const pos=[],col=[],uv=[],idx=[];const rows=80,cols=144;for(let j=0;j<=rows;j++){const z=-1000+part*1000+j*1000/rows;for(let i=0;i<=cols;i++){const q=i/cols*2-1;const x=center(z)+Math.sign(q)*Math.pow(Math.abs(q),1.5)*1900;const d=Math.abs(x-center(z));let y=distantHeight(x,z);if(d<=160)y-=3;else y-=3*(1-THREE.MathUtils.smoothstep(d,160,190));pos.push(x,y,z);uv.push(x/28,z/28);const n=noise2(x*.012,z*.012),strata=Math.sin(y*.11+noise2(x*.008,z*.008)*5);const v=.42+.22*n+.045*strata;col.push(v*.94,v*.98,v*1.02);if(i<cols&&j<rows){const k=j*(cols+1)+i;idx.push(k,k+cols+1,k+1,k+1,k+cols+1,k+cols+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();scene.add(new THREE.Mesh(g,mountainMat));}
 // Static procedural sky texture: no additional cloud geometry or render pass.
-const skyCanvas=document.createElement('canvas');skyCanvas.width=1024;skyCanvas.height=512;const sc=skyCanvas.getContext('2d');const im=sc.createImageData(1024,512);for(let y=0;y<512;y++)for(let x=0;x<1024;x++){const u=x/1024,v=y/512,ang=u*Math.PI*2;const xx=Math.cos(ang)*4,zz=Math.sin(ang)*4;const h=Math.max(0,1-Math.abs(v-.5)*2);const cloud=THREE.MathUtils.smoothstep(noise2(xx+v*8,zz+v*5)*.65+noise2(xx*3+v*16,zz*3)*.35,.43,.76)*Math.sin(Math.PI*v)**2;const i=(y*1024+x)*4;im.data[i]=80+54*h+cloud*55;im.data[i+1]=105+42*h+cloud*48;im.data[i+2]=128+28*h+cloud*39;im.data[i+3]=255;}sc.putImageData(im,0,0);const skyTex=new THREE.CanvasTexture(skyCanvas);skyTex.colorSpace=THREE.SRGBColorSpace;skyTex.mapping=THREE.EquirectangularReflectionMapping;scene.background=skyTex;
+const skyCanvas=document.createElement('canvas');skyCanvas.width=1024;skyCanvas.height=512;const sc=skyCanvas.getContext('2d');const im=sc.createImageData(1024,512);for(let y=0;y<512;y++)for(let x=0;x<1024;x++){const u=x/1024,v=y/512,ang=u*Math.PI*2;const xx=Math.cos(ang)*4,zz=Math.sin(ang)*4;const h=Math.max(0,1-Math.abs(v-.5)*2);const cloud=THREE.MathUtils.smoothstep(noise2(xx+v*8,zz+v*5)*.65+noise2(xx*3+v*16,zz*3)*.35,.43,.76)*Math.sin(Math.PI*v)**2;const i=(y*1024+x)*4;im.data[i]=112+58*h+cloud*42*(1-h);im.data[i+1]=109+51*h+cloud*39*(1-h);im.data[i+2]=105+41*h+cloud*35*(1-h);im.data[i+3]=255;}sc.putImageData(im,0,0);const skyTex=new THREE.CanvasTexture(skyCanvas);skyTex.colorSpace=THREE.SRGBColorSpace;skyTex.mapping=THREE.EquirectangularReflectionMapping;scene.background=skyTex;
 player.position.set(center(12),base(12),12);player.rotation.y=0;
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
 function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;joy.set((e.clientX-b.left-b.width/2)/radius,(e.clientY-b.top-b.height/2)/radius);if(joy.length()>1)joy.normalize();knob.style.transform=`translate(-50%, -50%) translate(${joy.x*radius}px,${joy.y*radius}px)`;}
@@ -184,8 +184,8 @@ let first=false,yaw=0,pitch=.24,drag=null,lx=0,ly=0,phase=0;
 const button=document.createElement('button');button.textContent='Visão: terceira pessoa';button.style.cssText='position:fixed;left:8px;top:115px;z-index:1000;background:#303c39;color:white;border:1px solid #a98b50;padding:8px;border-radius:5px';document.body.append(button);button.onclick=()=>{first=!first;pitch=first?0:.24;player.visible=!first;button.textContent=first?'Visão: primeira pessoa':'Visão: terceira pessoa';};
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{if(drag!==null)return;drag=e.pointerId;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(drag);});canvas.addEventListener('pointermove',e=>{if(e.pointerId!==drag)return;yaw-=(e.clientX-lx)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-ly)*.004,first?-1.2:-.08,first?1.2:.65);lx=e.clientX;ly=e.clientY;});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===drag)drag=null;});
 const map=document.querySelector('#minimap-canvas'),mc=map.getContext('2d');function minimap(){mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=player.position.z+(i-40)*2;const x=80+(center(z)-player.position.x)*.7,y=80-(z-player.position.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / 5000 m',8,150);}
-const clock=new THREE.Clock();let next=0,lastMap=0;renderer.toneMappingExposure=1.06;ambient.intensity=.98;ambient.color.set(0xd4e5f5);ambient.groundColor.set(0x756954);sun.intensity=3.0;sun.color.set(0xfff0d7);
+const clock=new THREE.Clock();let next=0,lastMap=0;renderer.toneMappingExposure=1.06;ambient.intensity=.98;ambient.color.set(0xe4d9c7);ambient.groundColor.set(0x756954);sun.intensity=3.0;sun.color.set(0xffe5bc);
 function frame(now){if(portrait.matches||document.hidden){clock.getDelta();next=0;return;}if(now<next)return;next=now+1000/30-1;const dt=Math.min(clock.getDelta(),.05);const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12:0;const p=player.position;p.y=height(p.x,p.z);updateChunks();const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(first){camera.position.copy(p);camera.position.y+=2.12;camera.lookAt(camera.position.clone().addScaledVector(f,Math.cos(pitch)).add(new THREE.Vector3(0,-Math.sin(pitch),0)));}else{const focus=p.clone().add(new THREE.Vector3(0,1.85,0));let d=5.8;for(let q=.6;q<=5.8;q+=.25){const xx=focus.x-f.x*q,zz=focus.z-f.z*q;if(focus.y+Math.tan(pitch)*q<height(xx,zz)+.35){d=Math.max(.55,q-.3);break;}}camera.position.copy(focus).addScaledVector(f,-d);camera.position.y=Math.max(focus.y+Math.tan(pitch)*d,height(camera.position.x,camera.position.z)+.4);camera.lookAt(focus.addScaledVector(f,1.2));}sun.position.copy(p).add(new THREE.Vector3(-30,44,24));sun.target.position.copy(p);camera.updateMatrixWorld();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.03';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — A Grande Estrada');
+document.querySelector('#version').textContent='V2.04';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Amber Drama');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
