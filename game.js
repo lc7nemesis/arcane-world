@@ -1,4 +1,4 @@
-// Arcane World V0.71 — oito biomas procedurais
+// Arcane World V0.72 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
@@ -1022,7 +1022,7 @@ for(const o of group.children){
  fogCandidates.push({o,bounds});
 }
 enhanceExteriorChunk(group,obstacles,cx,cz);return {group,obstacles,collisionCells,fogCandidates};}
-// V0.71: experimental exterior quality, no reduction of existing visibility or density.
+// V0.72: experimental exterior quality, no reduction of existing visibility or density.
 const exteriorMaterials=new WeakSet(), exteriorMaps=new WeakMap();
 const exteriorAOCanvas=document.createElement('canvas');exteriorAOCanvas.width=exteriorAOCanvas.height=128;
 const exteriorAOCtx=exteriorAOCanvas.getContext('2d'),exteriorGrad=exteriorAOCtx.createRadialGradient(64,64,8,64,64,64);
@@ -1241,7 +1241,7 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.71\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.72\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 // V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
@@ -1266,7 +1266,7 @@ function createCinematicFilters(){
  // Lightweight FXAA-style directional edge smoothing, then restrained sharpening.
  float edge=smoothstep(.045,.16,(hi-lo)/max(hi,.15));vec2 dir=vec2(-(ln-ls),le-lw);dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+.08),-2.,2.)*pixel;
  vec3 aa=(sampleColor(vUv+dir*.33)+sampleColor(vUv-dir*.33))*.5;
- c=mix(c,aa,edge*.65);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*.10*(1.-edge));
+ c=mix(c,aa,edge*.65);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*(.10+.09*outdoorGrade)*(1.-edge));
  float d=viewDepth(vUv);float ao=0.;if(texture2D(depthMap,vUv).r<.9999){vec2 p=pixel*3.;ao=(occlude(vUv+vec2(p.x,0.),d)+occlude(vUv-vec2(p.x,0.),d)+occlude(vUv+vec2(0.,p.y),d)+occlude(vUv-vec2(0.,p.y),d))*.25;}c*=1.-ao*(.17+eclipseGrade*.19);
  vec3 b=texture2D(glowMap,vUv).rgb*.36;for(int i=0;i<4;i++){vec2 axis=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):vec2(0.,-1.);b+=texture2D(glowMap,vUv+axis*glowPixel*2.).rgb*.16;}c+=b*(.18+eclipseGrade*.12);
  float y=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(y),c,1.035+outdoorGrade*.12);c=mix(c,c*mix(.90,1.08,smoothstep(.08,.8,y)),outdoorGrade);c*=mix(vec3(.985,1.,1.025),vec3(1.025,1.,.985),smoothstep(.12,1.2,y));
@@ -1282,6 +1282,19 @@ function createCinematicFilters(){
   vec3 tint=mix(vec3(.83,.83,.79),vec3(1.0,.73,.34),gold);
   c=mix(c,tint,haze*fogWeight*solarPower*.55);
   c=mix(c,vec3(1.2,1.03,.72),disc*fogWeight*solarPower*.60);
+ }
+ // Dark Drama: exterior-only luminance grading in the existing pass.
+ if(outdoorGrade>.5){
+  float L=max(dot(c,vec3(.2126,.7152,.0722)),.0001);
+  float shadow=smoothstep(.025,.42,L);
+  float high=smoothstep(.75,2.4,L);
+  float gain=mix(.72,1.06,shadow)*mix(1.,.88,high);
+  c*=gain;
+  float Y=dot(c,vec3(.2126,.7152,.0722));
+  float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+  float sat=1.+.12*(1.-smoothstep(.25,.85,chroma/max(Y,.08)))*(1.-.65*high);
+  c=mix(vec3(Y),c,sat);
+  c*=mix(vec3(.96,.985,1.035),vec3(1.035,1.005,.96),shadow);
  }
  gl_FragColor=vec4(max(c,vec3(0.)),1.);
  #include <tonemapping_fragment>
@@ -1589,6 +1602,6 @@ const exteriorBeamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:fals
 if(villain){for(const k of [-1,1]){const beam=new THREE.Mesh(exteriorBeamGeo,exteriorBeamMat);beam.position.set(villain.x+k*9,height(villain.x+k*9,villain.z+24)+8,villain.z+24);scene.add(beam);}}
 try{EclipseReflector=(await import('three/addons/objects/Reflector.js')).Reflector;if(villain){const mirror=new EclipseReflector(new THREE.RingGeometry(24,26.8,96),{textureWidth:384,textureHeight:384,color:0xffffff,clipBias:.003});mirror.rotation.x=-Math.PI/2;mirror.position.set(villain.x,height(villain.x,villain.z)+.035,villain.z);mirror.material.transparent=true;mirror.material.depthWrite=false;mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( base.rgb, 0.23 );');mirror.renderOrder=2;scene.add(mirror);}}catch(e){console.warn('Exterior planar reflection unavailable',e);}
 
-document.querySelector('#version').textContent='V0.71';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.72';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
