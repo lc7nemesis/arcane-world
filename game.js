@@ -1,4 +1,4 @@
-// Arcane World V0.62 — oito biomas procedurais
+// Arcane World V0.63 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.62: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.63: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -39,6 +39,19 @@ try {
  const pmrem=new THREE.PMREMGenerator(renderer);
  try{cinematicProbe=pmrem.fromEquirectangular(source);}finally{source.dispose();pmrem.dispose();}
 }catch(error){console.warn('Arcane: reflection probe unavailable',error);}
+// V0.63: linear tangent-space normals and packed roughness/metalness.
+function pbrSurface(m, strength=2, rough=.85, metal=0, owned=null){
+ const src=m.map;if(!src?.image)return m;
+ const n=Math.min(256,src.image.width),c=document.createElement('canvas');c.width=c.height=n;
+ const ctx=c.getContext('2d');ctx.drawImage(src.image,0,0,n,n);const rgba=ctx.getImageData(0,0,n,n).data;
+ const h=new Float32Array(n*n);for(let i=0;i<h.length;i++)h[i]=(rgba[i*4]*.2126+rgba[i*4+1]*.7152+rgba[i*4+2]*.0722)/255;
+ const normal=new Uint8Array(n*n*4),orm=new Uint8Array(n*n*4);
+ const at=(x,y)=>h[((y+n)%n)*n+(x+n)%n];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=(y*n+x)*4,dx=(at(x+1,y)-at(x-1,y))*strength,dy=(at(x,y+1)-at(x,y-1))*strength,l=Math.hypot(dx,dy,1);normal[i]=Math.round(127.5*(1-dx/l));normal[i+1]=Math.round(127.5*(1+dy/l));normal[i+2]=Math.round(127.5*(1+1/l));normal[i+3]=255;orm[i]=255;orm[i+1]=Math.round(255*Math.max(.12,Math.min(1,rough+(0.5-at(x,y))*.24)));orm[i+2]=Math.round(255*metal);orm[i+3]=255;}
+ function tex(data){const t=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);t.flipY=true;t.wrapS=src.wrapS;t.wrapT=src.wrapT;t.repeat.copy(src.repeat);t.offset.copy(src.offset);t.rotation=src.rotation;t.center.copy(src.center);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=src.anisotropy;t.needsUpdate=true;owned?.push(t);return t;}
+ m.normalMap=tex(normal);m.normalScale.set(1,1);m.bumpMap=null;m.roughnessMap=tex(orm);m.roughness=1;if(metal>0){m.metalnessMap=m.roughnessMap;m.metalness=1;}m.needsUpdate=true;return m;
+}
+
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});
 // Locally generated, seamless painterly surface texture.
 const texCanvas=document.createElement('canvas');texCanvas.width=texCanvas.height=512;
@@ -128,7 +141,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.62: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.63: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -308,7 +321,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.62: redistribute only secret sanctuaries after the existing world is planned.
+// V0.63: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -372,7 +385,7 @@ function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z
 function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,512,512);for(let i=0;i<18000;i++){const x=r()*512,y=r()*512,v=Math.floor(35+r()*200);t.fillStyle=`rgba(${v},${v},${v},${.05+r()*.23})`;t.fillRect(x,y,kind==='bark'?1+r()*5:2+r()*10,kind==='bark'?12+r()*80:1+r()*8);}if(kind==='bark'){for(let i=0;i<110;i++){let x=r()*512;t.strokeStyle='rgba(35,24,16,.32)';t.lineWidth=1+r()*3;t.beginPath();t.moveTo(x,0);for(let y=0;y<=512;y+=16)t.lineTo(x+Math.sin(y*.045+i)*5,y);t.stroke();}}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;}
 function masonry(){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(718);t.fillStyle='#514b43';t.fillRect(0,0,512,512);for(let j=0;j<8;j++)for(let i=-1;i<5;i++){const x=i*128+(j%2)*64,y=j*64,v=110+Math.floor(r()*65);t.fillStyle=`rgb(${v},${v-5},${v-12})`;t.fillRect(x+3,y+3,122,58);t.fillStyle='rgba(255,255,255,.16)';t.fillRect(x+4,y+4,120,3);t.fillStyle='rgba(0,0,0,.22)';t.fillRect(x+4,y+57,120,4);}for(let i=0;i<14000;i++){const x=r()*512,y=r()*512;t.fillStyle=r()<.5?'rgba(30,25,20,.14)':'rgba(220,215,190,.13)';t.fillRect(x,y,1+r()*5,1+r()*4);}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;return tex;}
 
-bark.map=surface(19,'#b0a59a','bark');stone.map=surface(24,'#b9b9b9','rock');bark.bumpMap=bark.map;bark.bumpScale=.075;stone.bumpMap=stone.map;stone.bumpScale=.045;
+bark.map=surface(19,'#b0a59a','bark');stone.map=surface(24,'#b9b9b9','rock');bark.bumpMap=bark.map;bark.bumpScale=.075;stone.bumpMap=stone.map;stone.bumpScale=.045;pbrSurface(bark,2.8,.88);pbrSurface(stone,2.2,.85);
 
 function organic(g,seed,amount){const a=g.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),y=a.getY(i),z=a.getZ(i);const k=1+amount*(Math.sin(x*7+y*4+seed)*Math.cos(z*5-y*3)+.4*Math.sin(z*13+x*8));a.setXYZ(i,x*k,y*k,z*k);}g.computeVertexNormals();return g;}
 const crag=organic(new THREE.IcosahedronGeometry(1,2),7,.25);
@@ -420,7 +433,7 @@ const {player,legs,arms,cape}=createPlayer(THREE,scene,mat,mesh,surface,skin,boo
 const daylightState={uniforms:{daylight:{value:1}}};
 const crystalMat=new THREE.MeshStandardMaterial({color:0x6ad9e8,emissive:0x1688b5,emissiveIntensity:.65,roughness:.25});
 const crystalGeo=new THREE.OctahedronGeometry(.7), blockGeo=new THREE.BoxGeometry(1,1,1), bushGeo=new THREE.IcosahedronGeometry(.65,0);
-const bushMat=mat(0x3d5932), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;
+const bushMat=mat(0x3d5932), flowerMat=mat(0xb47b55), ruinMat=mat(0x62666d);ruinMat.map=masonry();ruinMat.bumpMap=ruinMat.map;ruinMat.bumpScale=.065;pbrSurface(ruinMat,3,.86);
 const neutralBush=bushMat.clone(),neutralFlower=flowerMat.clone();neutralBush.color.setHex(0xffffff);neutralFlower.color.setHex(0xffffff);
 const tuftGeo=new THREE.BufferGeometry(),tv=[];for(let i=0;i<7;i++){const a=i*2.399,X=Math.cos(a),Z=Math.sin(a),hh=.48+(i%4)*.16;const blade=(t,sign)=>{const d=.075+.48*t*t,w=.052*(1-t)*sign;return [X*d-Z*w,hh*t,Z*d+X*w];};for(let j=0;j<3;j++){const t=j/4,u=(j+1)/4;tv.push(...blade(t,-1),...blade(t,1),...blade(u,1),...blade(t,-1),...blade(u,1),...blade(u,-1));}tv.push(...blade(.75,-1),...blade(.75,1),...blade(1,0));}tuftGeo.setAttribute('position',new THREE.Float32BufferAttribute(tv,3));tuftGeo.computeVertexNormals();const tuftMat=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1});
 // Shared folded leaves and flower heads, built entirely from geometry.
@@ -503,7 +516,7 @@ const archStone=[0x99948a,0xa39b84,0xa28a70,0x74847a,0xb6a082,0x85869e,0x99817e,
 const archRoof=[0x554039,0x66503b,0x794735,0x414d46,0x806044,0x45465e,0x55343a,0x515358].map(c=>mat(c));
 const archDark=mat(0x252b2b),archWood=mat(0x594334);
 // Shared procedural material textures, generated once.
-function buildingMaterial(base,kind){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),r=rng(917+kind*73);g.fillStyle=base;g.fillRect(0,0,128,128);for(let i=0;i<900;i++){g.fillStyle=r()<.5?'rgba(0,0,0,.09)':'rgba(255,255,255,.09)';g.fillRect(r()*128,r()*128,kind===0?1+r()*2:2+r()*5,kind===0?8+r()*30:1+r()*4);}if(kind===0||kind===3){for(let x=0;x<128;x+=16){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x,0,2,128);}}if(kind===2||kind===4){for(let y=0;y<128;y+=16){g.fillStyle='rgba(30,20,15,.45)';g.fillRect(0,y,128,2);for(let x=(y/16%2)*16-16;x<128;x+=32)g.fillRect(x,y,2,16);}}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:.045,roughness:.95});}
+function buildingMaterial(base,kind){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),r=rng(917+kind*73);g.fillStyle=base;g.fillRect(0,0,128,128);for(let i=0;i<900;i++){g.fillStyle=r()<.5?'rgba(0,0,0,.09)':'rgba(255,255,255,.09)';g.fillRect(r()*128,r()*128,kind===0?1+r()*2:2+r()*5,kind===0?8+r()*30:1+r()*4);}if(kind===0||kind===3){for(let x=0;x<128;x+=16){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x,0,2,128);}}if(kind===2||kind===4){for(let y=0;y<128;y+=16){g.fillStyle='rgba(30,20,15,.45)';g.fillRect(0,y,128,2);for(let x=(y/16%2)*16-16;x<128;x+=32)g.fillRect(x,y,2,16);}}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return pbrSurface(new THREE.MeshStandardMaterial({map:t,roughness:.95}),kind===0?2.5:1.8,.87);}
 const buildWood=buildingMaterial('#806044',0),buildPlaster=buildingMaterial('#c4b18c',1),buildBrick=buildingMaterial('#92583e',2),buildThatch=buildingMaterial('#9c814b',3),buildTile=buildingMaterial('#794637',4),buildSand=buildingMaterial('#b49a70',2),buildMetal=mat(0x6d6652);
 const gableGeo=new THREE.BufferGeometry();gableGeo.setAttribute('position',new THREE.Float32BufferAttribute([-0.5,0,0, .5,0,0, 0,1,0, .5,0,0,-.5,0,0,0,1,0],3));gableGeo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,.5,1,1,0,0,0,.5,1],2));gableGeo.computeVertexNormals();
 // Shared urban props; no per-chunk geometry or external assets.
@@ -526,10 +539,15 @@ const libraryBookColors=[celestialRed,celestialGreen,cloth,celestialGold,boots];
 const forgeStone=mat(0x39343a),forgeSilver=new THREE.MeshStandardMaterial({color:0xc5ced8,metalness:.55,roughness:.32}),forgeLava=new THREE.MeshStandardMaterial({color:0xff6820,emissive:0xff3100,emissiveIntensity:1.5});
 // Limit reflection sampling to existing ornamental materials.
 if(cinematicProbe){for(const m of [celestialGold,forgeSilver,...celestialGems]){m.envMap=cinematicProbe.texture;m.envMapIntensity=.65;m.needsUpdate=true;}}
-celestialGold.roughness=.32;forgeSilver.roughness=.29;
+celestialGold.roughness=.32;celestialGold.metalness=.88;forgeSilver.roughness=.29;forgeSilver.metalness=.92;
 forgeLava.roughness=.72;
+const metalMicro=surface(631,'#bcbcbc','bark');
+const metalTemplate=pbrSurface(new THREE.MeshStandardMaterial({map:metalMicro}),.65,.31,.96);
+function polishMetal(m){if(m.metalness<.5)return m;m.normalMap=metalTemplate.normalMap;m.normalScale.set(.35,.35);m.roughnessMap=metalTemplate.roughnessMap;m.metalnessMap=metalTemplate.metalnessMap;m.roughness=Math.min(1,m.roughness/.31);m.metalness=1;m.needsUpdate=true;return m;}
+polishMetal(celestialGold);polishMetal(forgeSilver);
 
-const forgeWall=new THREE.MeshStandardMaterial({color:0x777078,map:masonry(),roughness:.92});forgeWall.bumpMap=forgeWall.map;forgeWall.bumpScale=.07;
+
+const forgeWall=new THREE.MeshStandardMaterial({color:0x777078,map:masonry(),roughness:.92});forgeWall.bumpMap=forgeWall.map;forgeWall.bumpScale=.07;pbrSurface(forgeWall,3,.87);
 const forgeDisk=new THREE.CylinderGeometry(.5,.5,1,32),forgeFloorGeo=new THREE.CylinderGeometry(.5,.5,1,32),forgeBowl=new THREE.CylinderGeometry(.5,.32,1,32,1,true),forgeTri=new THREE.BufferGeometry();
 forgeTri.setAttribute('position',new THREE.Float32BufferAttribute([-30,0,-30,30,0,-30,0,38,0,30,0,-30,30,0,30,0,38,0,-30,0,30,-30,0,-30,0,38,0,-30,0,30,-5,0,30,-5,8,23.684,-30,0,30,-5,8,23.684,0,38,0,5,0,30,30,0,30,5,8,23.684,30,0,30,0,38,0,5,8,23.684,-5,8,23.684,5,8,23.684,0,38,0],3));forgeTri.computeVertexNormals();
 const forgeShell=new THREE.MeshStandardMaterial({color:0x51474a,roughness:.9,side:THREE.DoubleSide});
@@ -549,7 +567,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.62: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.63: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -865,7 +883,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.62: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.63: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -927,7 +945,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.62: cache conservative world-space bounds once per streamed chunk.
+// V0.63: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1068,7 +1086,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.62: bounded, local visual weather; no gameplay effects.
+// V0.63: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1100,7 +1118,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.62: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.63: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1108,8 +1126,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.62\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.62: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.63\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.63: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1219,14 +1237,14 @@ function interiorFloor(room,marble){
  }
  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
  (room.userData.floorTextures??=[]).push(tex);
- return new THREE.MeshStandardMaterial({map:tex,bumpMap:tex,bumpScale:marble?.035:.065,roughness:marble?.67:.94});
+ return pbrSurface(new THREE.MeshStandardMaterial({map:tex,roughness:1}),marble?1.5:2.8,marble?.48:.86,0,room.userData.floorTextures);
 }
 function floorSlab(room,material,x,z,w,d,circular=false){
  const g=circular?new THREE.CircleGeometry(w/2,96):new THREE.PlaneGeometry(w,d);g.rotateX(-Math.PI/2);const p=g.attributes.position,uv=g.attributes.uv;for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+x)/8,(p.getZ(i)+z)/8);uv.needsUpdate=true;const m=new THREE.Mesh(g,material);m.position.set(x,circular?-.018:.002,z);room.add(m);
 }
 function buildLibrary(){
  const room=new THREE.Scene();room.background=new THREE.Color(0x17131c);room.fog=new THREE.Fog(0x17131c,90,180);interiorObstacles.length=0;
- const gold=new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null});
+ const gold=polishMetal(new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null}));
  const ivory=new THREE.MeshStandardMaterial({color:0xd7c9ac,roughness:.64});const dark=new THREE.MeshStandardMaterial({color:0x35251e,roughness:.8});const blue=new THREE.MeshStandardMaterial({color:0x24365b,roughness:.5});const glow=new THREE.MeshStandardMaterial({color:0xffd78a,emissive:0xffb84c,emissiveIntensity:1.8});
  const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,20),sphere=new THREE.SphereGeometry(1,20,12),ring=new THREE.TorusGeometry(1,.025,8,96);
  const batches=new Map();function put(g,m,x,y,z,sx,sy,sz,ry=0,rx=0,rz=0){const k=g.uuid+m.uuid;let b=batches.get(k);if(!b)batches.set(k,b={g,m,matrices:[]});const o=new THREE.Object3D();o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,ry,rz);o.updateMatrix();b.matrices.push(o.matrix.clone());}
@@ -1267,7 +1285,7 @@ function buildLibrary(){
 }
 function buildForge(){
  const room=new THREE.Scene();room.userData.kind='forge';room.background=new THREE.Color(0x211516);room.fog=new THREE.Fog(0x211516,95,180);interiorObstacles.length=0;
- const M=(color,metalness=0,roughness=.8)=>new THREE.MeshStandardMaterial({color,metalness,roughness,envMap:metalness?cinematicProbe?.texture||null:null});
+ const M=(color,metalness=0,roughness=.8)=>polishMetal(new THREE.MeshStandardMaterial({color,metalness,roughness,envMap:metalness?cinematicProbe?.texture||null:null}));
  const stone=M(0x514348),dark=M(0x29252b),trim=M(0x9a7550,.45,.42),gold=M(0xd6a448,.75,.32),steel=M(0x9ca7b4,.7,.35),wood=M(0x493126),lava=new THREE.MeshStandardMaterial({color:0xff7222,emissive:0xff3500,emissiveIntensity:2.2}),hot=new THREE.MeshStandardMaterial({color:0xffcf65,emissive:0xff7b15,emissiveIntensity:2.6});room.userData.lava=lava;
  const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,20),cone=new THREE.ConeGeometry(.5,1,8),ball=new THREE.SphereGeometry(1,12,8),batches=new Map(),obj=new THREE.Object3D();
  function P(g,m,x,y,z,w,h,d,ry=0,rz=0){const key=g.uuid+m.uuid;let b=batches.get(key);if(!b)batches.set(key,b={g,m,matrices:[]});obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(0,ry,rz);obj.updateMatrix();b.matrices.push(obj.matrix.clone());}
@@ -1298,7 +1316,7 @@ function buildTemple(v){
  room.userData={kind:'temple',v,halfW:W/2-.8,halfD:D/2-.8};interiorObstacles.length=0;
  const colors=[0x527a43,0xbda66b,0xa32136,0x963d29,0x9ba7b5,0x8050d5,0x435ba3,0xffd98b,0x39a86b,0xc58e47],c=colors[v];
  room.background=new THREE.Color(0x18151b);room.fog=new THREE.Fog(0x18151b,65,120);
- const M=(color,metalness=0,roughness=.7)=>new THREE.MeshStandardMaterial({color,metalness,roughness,envMap:metalness?cinematicProbe?.texture||null:null});
+ const M=(color,metalness=0,roughness=.7)=>polishMetal(new THREE.MeshStandardMaterial({color,metalness,roughness,envMap:metalness?cinematicProbe?.texture||null:null}));
  const gold=M(v===4?0xb8c6d4:0xd8aa4b,.84,.23),stone=M([0x77796b,0xb8a98b,0x3b3038,0x51403a,0x838995,0x625774,0x646b90,0xe4d6b7,0x536e53,0xb99865][v]),dark=M(0x29232b),accent=M(c,.25),glow=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:1.4});
  const floor=interiorFloor(room,[1,4,6,7,9].includes(v)),wall=floor.clone();wall.color.copy(stone.color).lerp(new THREE.Color(0xffffff),.25);wall.bumpScale=.09;wall.roughness=.83;floor.color.copy(stone.color).lerp(new THREE.Color(0xffffff),.4);
  const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,20),ball=new THREE.SphereGeometry(1,28,20),cone=new THREE.ConeGeometry(.5,1,12),ring=new THREE.TorusGeometry(1,.045,8,48),gem=new THREE.OctahedronGeometry(1),batches=new Map(),o=new THREE.Object3D();
@@ -1355,6 +1373,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.62';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.63';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
