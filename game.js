@@ -1,4 +1,4 @@
-// Arcane World V0.69 — oito biomas procedurais
+// Arcane World V0.70 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -64,7 +64,7 @@ const soilR=rng(27191);
 for(let i=0;i<1800;i++){const x=soilR()*512,y=soilR()*512,a=soilR()*Math.PI*2,l=1+soilR()*4;tc.save();tc.translate(x,y);tc.rotate(a);tc.fillStyle=i%3===0?'rgba(72,57,39,.28)':'rgba(121,105,76,.22)';tc.beginPath();tc.ellipse(0,0,l,l*.28,0,0,Math.PI*2);tc.fill();tc.restore();}
 const groundTex=new THREE.CanvasTexture(texCanvas);groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping;groundTex.repeat.set(16,16);groundTex.colorSpace=THREE.SRGBColorSpace;groundTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 const grass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,map:groundTex,bumpMap:groundTex,bumpScale:.10});
-function river(z){const far=THREE.MathUtils.smoothstep(Math.abs(z),100,650);return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061)+far*(210*Math.sin(z*.0014)+85*Math.sin(z*.0031));}
+function river(z){const far=THREE.MathUtils.smoothstep(Math.abs(z),100,390);return 19+12*Math.sin(z*.025)+5*Math.sin(z*.061)+far*(210*Math.sin(z*.0014)+85*Math.sin(z*.0031));}
 // Tributaries run from alternating sides of the world to the main channel.
 // World-coordinate distance field shared by terrain, vegetation and buildings.
 // Normalized distance: all existing safety thresholds follow variable widths.
@@ -79,7 +79,7 @@ function riverDistance(x,z){
  for(const side of [-1,1]){
   const offset=side<0?350:700,k0=Math.round((z-offset)/850);
   for(let k=k0-1;k<=k0+1;k++){
-   const join=offset+k*850;if(Math.abs(join)>2300)continue;
+   const join=offset+k*850;if(Math.abs(join)>1380)continue;
    const origin=river(join),u=side*(x-origin);if(u < -12)continue;
    const t=Math.max(0,u),center=join+side*(105*Math.sin(t*.0017)+34*Math.sin(t*.006));
    d=Math.min(d,Math.abs(z-center)*9/tributaryWidth(t,join,side));
@@ -91,7 +91,7 @@ function riverDistance(x,z){
 }
 function road(x){const f=THREE.MathUtils.smoothstep(Math.abs(x),100,380);return -12+9*Math.sin(x*.035)*(1-f)+f*(85*Math.sin(x*.0041)+48*Math.sin(x*.009+1.2)+22*Math.sin(x*.017));}
 // Secondary north/south routes connect to the main east/west road.
-const roadAnchors=[-1800,1800];
+const roadAnchors=[-1080,1080];
 function branchRoad(z,a){const t=z-road(a);return a+95*Math.sin(t*.002)+22*Math.sin(t*.009)+45*Math.sin(t*.0057)+18*Math.sin(t*.013);}
 function originalRoadDistance(x,z){let d=Math.abs(z-road(x));for(const a of roadAnchors){if(Math.abs(x-a)>190)continue;d=Math.min(d,Math.abs(x-branchRoad(z,a))*1.22);}return d;}
 // Sample crossings once, then index bridge decks by chunk.
@@ -108,7 +108,7 @@ function addBridge(point,start,end,foot=null){
  const pad=width/2+4;for(let cx=Math.floor((Math.min(p.x,q.x)-pad)/64);cx<=Math.floor((Math.max(p.x,q.x)+pad)/64);cx++)for(let cz=Math.floor((Math.min(p.z,q.z)-pad)/64);cz<=Math.floor((Math.max(p.z,q.z)+pad)/64);cz++){const k=cx+','+cz;if(!bridgeIndex.has(k))bridgeIndex.set(k,[]);bridgeIndex.get(k).push(b);}
  }
 }
-function scanCrossings(point){let start=null;for(let t=-2499;t<=2499;t++){const wet=riverDistance(...point(t))<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){addBridge(point,Math.max(-2499,start-4),Math.min(2499,t+4));start=null;}}}
+function scanCrossings(point){let start=null;for(let t=-1499;t<=1499;t++){const wet=riverDistance(...point(t))<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){addBridge(point,Math.max(-1499,start-4),Math.min(1499,t+4));start=null;}}}
 function bridgeSample(x,z,margin=0){let best=null,dist=Infinity;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z,u=dx*b.ux+dz*b.uz,v=-dx*b.uz+dz*b.ux;const over=Math.max(0,Math.abs(u)-b.length/2);if(over>margin+.12||Math.abs(v)>b.width/2+margin)continue;const d=Math.hypot(v,over);if(d<dist){dist=d;best={b,u,v,over,y:b.y+b.slope*Math.max(-b.length/2,Math.min(b.length/2,u))};}}return best;}
 function bridgeHeight(x,z,h){const a=bridgeSample(x,z);return a?a.y:h;}
 
@@ -121,7 +121,7 @@ function reserveLot(tx,tz,type,kind,variant=0,near=false){
  const candidates=[];const bx=Math.floor(tx/64),bz=Math.floor(tz/64);
  for(let dz=-5;dz<=5;dz++)for(let dx=-5;dx<=5;dx++){
  const cx=bx+dx,cz=bz+dz,x=cx*64+32,z=cz*64+32,k=cx+','+cz;
- if(Math.abs(x)>2400||Math.abs(z)>2400||plannedSites.has(k))continue;
+ if(Math.abs(x)>1400||Math.abs(z)>1400||plannedSites.has(k))continue;
  const d=originalRoadDistance(x,z);if(d<34||(near&&d>110))continue;
  candidates.push({x,z,k,d,score:Math.hypot(x-tx,z-tz)});
  }
@@ -130,16 +130,16 @@ function reserveLot(tx,tz,type,kind,variant=0,near=false){
  if(!clear)continue;const site={x:c.x,z:c.z,type,kind,variant};plannedSites.set(c.k,site);return site;}
  return null;
 }
-for(const [a,z] of [[-1800,-1800],[-1800,1800],[1800,1800]]){
+for(const [a,z] of [[-1080,-1080],[-1080,1080],[1080,1080]]){
  const x=branchRoad(z,a)+ (a<0?100:-100);
  const home=reserveLot(x,z,1,1);if(!home)continue;
  home.layout=urbanCenters.length;
  urbanCenters.push({x:home.x,z:home.z,radius:220,kind:1,layout:home.layout});
  for(const [dx,dz,type] of [[0,-64,2],[-64,0,3],[64,0,3],[0,64,6]])reserveLot(home.x+dx,home.z+dz,type,1);
 }
-const villain=reserveLot(branchRoad(-1800,1800)-100,-1800,0,3);
+const villain=reserveLot(branchRoad(-1080,1080)-100,-1080,0,3);
 if(villain)urbanCenters.push({x:villain.x,z:villain.z,radius:180,kind:3});
-for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800],[1800,-800],[1800,800]]){
+for(const [x,z] of [[-720,0],[-360,0],[360,0],[720,0],[-1080,-480],[-1080,480],[1080,-480],[1080,480]]){
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
@@ -151,12 +151,12 @@ function addAccess(x,z,u,v,width,urban){const dx=u-x,dz=v-z,l2=dx*dx+dz*dz;if(l2
 function dryAccess(x,z,u,v){const n=Math.ceil(Math.hypot(u-x,v-z)/2);for(let i=0;i<=n;i++){const t=n?i/n:0;if(riverDistance(x+(u-x)*t,z+(v-z)*t)<12)return false;}return true;}
 function buildAccess(){
  // Multi-source search on lot boundaries; routes share trunks and never require new bridges.
- const N=79, offset=39, total=N*N, parent=new Int32Array(total).fill(-2), queue=new Int32Array(total), roots=new Map();let head=0,tail=0;
+ const N=47, offset=23, total=N*N, parent=new Int32Array(total).fill(-2), queue=new Int32Array(total), roots=new Map();let head=0,tail=0;
  const coord=id=>[(id%N-offset)*64,(Math.floor(id/N)-offset)*64];
  for(let id=0;id<total;id++){const [x,z]=coord(id);let u=x,v=road(x),d=Math.abs(v-z);for(const a of roadAnchors){if(Math.abs(x-a)>220)continue;const q=branchRoad(z,a);if(Math.abs(q-x)<d){u=q;v=z;d=Math.abs(q-x);}}if(d<=45&&dryAccess(x,z,u,v)){parent[id]=-1;queue[tail++]=id;roots.set(id,[u,v]);}}
  while(head<tail){const id=queue[head++],[x,z]=coord(id),i=id%N,j=Math.floor(id/N);for(const next of [i>0?id-1:-1,i<N-1?id+1:-1,j>0?id-N:-1,j<N-1?id+N:-1]){if(next<0||parent[next]!==-2)continue;const [u,v]=coord(next);if(urbanCenters.some(c=>c.kind===1&&Math.hypot((x+u)/2-c.x,(z+v)/2-c.z)<125)||!dryAccess(x,z,u,v))continue;parent[next]=id;queue[tail++]=next;}}
  const used=new Set();
- for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=getSite(cx,cz);if(!s||s.kind===1)continue;const city=s.type!==5;const ancient=ancientCenters.some(c=>Math.hypot(s.x-c.x,s.z-c.z)<c.radius);if(!city&&!ancient&&((Math.imul(cx,31)^Math.imul(cz,73))>>>0)%3!==0)continue;
+ for(let cz=-23;cz<=22;cz++)for(let cx=-23;cx<=22;cx++){const s=getSite(cx,cz);if(!s||s.kind===1)continue;const city=s.type!==5;const ancient=ancientCenters.some(c=>Math.hypot(s.x-c.x,s.z-c.z)<c.radius);if(!city&&!ancient&&((Math.imul(cx,31)^Math.imul(cz,73))>>>0)%3!==0)continue;
  const x=s.x,z=s.z+32;const endZ=s.z+(s.type===0?26:s.type===1?18:s.type===2?22:s.type===3?8:s.type===4?20:23);if(!dryAccess(x,endZ,x,z))continue;
  const left=(cz+1+offset)*N+cx+offset,right=left+1;let id=-1;for(const k of [left,right]){if(parent[k]===-2)continue;const [u,v]=coord(k);if(dryAccess(x,z,u,v)){id=k;break;}}if(id<0)continue;
  const width=city?1.65:1.05,urban=city?.65:0;addAccess(x,endZ,x,z,width,urban);const [u,v]=coord(id);addAccess(x,z,u,v,width,urban);
@@ -195,7 +195,7 @@ const cityLayouts=[
 const cityGates=[];
 for(const c of urbanCenters.filter(c=>c.kind===1)){
  const layout=cityLayouts[c.layout], x=c.x+layout.entry,z=c.z+30;
- const a=c.x<0?-1800:1800, side=branchRoad(z,a)<x?-1:1;
+ const a=c.x<0?-1080:1080, side=branchRoad(z,a)<x?-1:1;
  // Approach bends before the arch so the road crosses its opening at right angles.
  let approach=null;
  for(const offset of [42,40,44,46,48,38,50,36,52]){
@@ -230,23 +230,23 @@ function height(x,z){if(eclipseMoat&&eclipseRadius(x,z)<57){const r=eclipseRadiu
 // Regional climate zones, warped boundaries; shared by terrain, plants and map.
 const biomes=[
  {name:'Floresta ancestral',x:0,z:0,soil:0x485538,h:.27,trees:.86,grass:.85,size:1.18,fern:1,map:[65,91,49]},
- {name:'Grandes planícies',x:2200,z:2100,soil:0x7b8248,h:.23,trees:.12,grass:1,size:.85,fern:.18,map:[130,146,74]},
- {name:'Floresta outonal',x:-2200,z:2100,soil:0x795137,h:.09,trees:.79,grass:.52,size:1,fern:.45,map:[156,99,49]},
- {name:'Terras pantanosas',x:-2200,z:-2100,soil:0x414a39,h:.31,trees:.52,grass:.72,size:.8,fern:.95,map:[66,85,68]},
- {name:'Deserto',x:2200,z:-2100,soil:0x9a805b,h:.12,trees:0,grass:0,size:.65,fern:0,map:[168,140,89]},
- {name:'Floresta arcana',x:0,z:2450,soil:0x41465d,h:.62,trees:.75,grass:.8,size:1.1,fern:.8,map:[79,83,139]}
+ {name:'Grandes planícies',x:1320,z:1260,soil:0x7b8248,h:.23,trees:.12,grass:1,size:.85,fern:.18,map:[130,146,74]},
+ {name:'Floresta outonal',x:-1320,z:1260,soil:0x795137,h:.09,trees:.79,grass:.52,size:1,fern:.45,map:[156,99,49]},
+ {name:'Terras pantanosas',x:-1320,z:-1260,soil:0x414a39,h:.31,trees:.52,grass:.72,size:.8,fern:.95,map:[66,85,68]},
+ {name:'Deserto',x:1320,z:-1260,soil:0x9a805b,h:.12,trees:0,grass:0,size:.65,fern:0,map:[168,140,89]},
+ {name:'Floresta arcana',x:0,z:1470,soil:0x41465d,h:.62,trees:.75,grass:.8,size:1.1,fern:.8,map:[79,83,139]}
 ];
 function originalBiomeAt(x,z){
  const wx=x+360*Math.sin(z*.0017)+170*Math.sin(x*.0031+z*.002),wz=z+340*Math.sin(x*.0015)+140*Math.cos(z*.003);
  let a=0,b=0,d1=Infinity,d2=Infinity;
- for(let i=0;i<6;i++){const p=biomes[i],d=Math.hypot(wx-p.x,wz-p.z)+(i===0?-550:0);if(d<d1){d2=d1;b=a;d1=d;a=i;}else if(d<d2){d2=d;b=i;}}
- return {a,b,t:.5*(1-THREE.MathUtils.smoothstep(d2-d1,0,650))};
+ for(let i=0;i<6;i++){const p=biomes[i],d=Math.hypot(wx-p.x,wz-p.z)+(i===0?-330:0);if(d<d1){d2=d1;b=a;d1=d;a=i;}else if(d<d2){d2=d;b=i;}}
+ return {a,b,t:.5*(1-THREE.MathUtils.smoothstep(d2-d1,0,390))};
 }
 biomes.push({...biomes[0],name:'Floresta Carmesim',soil:0x64302e,h:.99,map:[145,45,48]}, {...biomes[0],name:'Floresta Cinzenta',soil:0x55585c,h:0,map:[112,116,122]});
 let regionalSplit=false;
 function biomeAt(x,z){if(abyssIsland&&Math.abs(x-abyssIsland.x)<110&&Math.abs(z-abyssIsland.z)<110&&islandRadius(x,z)<102){const a=Math.sin(x*.075+Math.sin(z*.05))*Math.cos(z*.061)>0?6:5;return {a,b:a===6?5:6,t:.15};}const q=originalBiomeAt(x,z);if(!regionalSplit)return q;
- const u=x+180*Math.sin(z*.003)+90*Math.sin(x*.005+z*.004),id=u<-420?6:u>420?7:0;
- const blend=.5*(1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(u)-420),0,180));
+ const u=x+180*Math.sin(z*.003)+90*Math.sin(x*.005+z*.004),id=u<-252?6:u>252?7:0;
+ const blend=.5*(1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(u)-252),0,108));
  if(q.a===0&&q.t<blend)return {a:id,b:id===0?(u<0?6:7):0,t:blend};
  return {a:q.a===0?id:q.a,b:q.b===0?id:q.b,t:q.t};}
 function desertAt(x,z){return originalBiomeAt(x,z).a===4;}
@@ -254,14 +254,14 @@ function desertAt(x,z){return originalBiomeAt(x,z).a===4;}
 const secretTemples=[];
 for(const biome of [0,5]){
  const candidates=[], random=rng(481927+biome*391);
- for(let cz=-37;cz<=37;cz++)for(let cx=-37;cx<=37;cx++){
+ for(let cz=-22;cz<=21;cz++)for(let cx=-22;cx<=21;cx++){
   const x=cx*64+32,z=cz*64+32,k=cx+','+cz,q=biomeAt(x,z);
   if(q.a!==biome||q.t>.25||plannedSites.has(k)||Math.hypot(x,z)<220||roadDistance(x,z)<100||urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+100))continue;
   let clear=true;for(let dz=-28;dz<=28&&clear;dz+=4)for(let dx=-28;dx<=28;dx+=4){if(riverDistance(x+dx,z+dz)<14||roadDistance(x+dx,z+dz)<45){clear=false;break;}}
   if(clear)candidates.push({x,z,k,score:random()});
  }
  candidates.sort((a,b)=>a.score-b.score);
- let count=0;for(const c of candidates){if(secretTemples.some(t=>Math.hypot(t.x-c.x,t.z-c.z)<220))continue;
+ let count=0;for(const c of candidates){if(secretTemples.some(t=>Math.hypot(t.x-c.x,t.z-c.z)<135))continue;
  const site={x:c.x,z:c.z,type:7,variant:secretTemples.length};plannedSites.set(c.k,site);siteCache.delete(c.k);secretTemples.push(site);if(++count===5)break;}
  if(count!==5)throw new Error('Celestial sanctuary placement incomplete: '+biome);
 }
@@ -298,7 +298,7 @@ addAccess(library.ex,library.ez,library.ex,library.rz,2.6,.8);
 const forestDiscoveries=new Map();
 const forestCounts=[20,8,12,15,6,8,10];
 const forestCandidates=[], forestRandom=rng(440179);
-for(let cz=-37;cz<=37;cz++)for(let cx=-37;cx<=37;cx++){
+for(let cz=-22;cz<=21;cz++)for(let cx=-22;cx<=21;cx++){
  const x=cx*64+32,z=cz*64+32,k=cx+','+cz,q=biomeAt(x,z);
  if(![0,2,5].includes(q.a)||q.t>.32||getSite(cx,cz)||Math.hypot(x,z)<120||urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+80))continue;
  let clear=true;const h=height(x,z);
@@ -307,7 +307,7 @@ for(let cz=-37;cz<=37;cz++)for(let cx=-37;cx<=37;cx++){
 }
 forestCandidates.sort((a,b)=>a.score-b.score);
 for(let kind=0;kind<forestCounts.length;kind++){
- let n=0;for(const c of forestCandidates){if(forestDiscoveries.has(c.k)||[...forestDiscoveries.values()].some(p=>Math.hypot(p.x-c.x,p.z-c.z)<150))continue;
+ let n=0;for(const c of forestCandidates){if(forestDiscoveries.has(c.k)||[...forestDiscoveries.values()].some(p=>Math.hypot(p.x-c.x,p.z-c.z)<90))continue;
  forestDiscoveries.set(c.k,{...c,kind});if(++n===forestCounts[kind])break;}
  if(n!==forestCounts[kind])console.warn('Forest discovery count',kind,n);
 }
@@ -315,10 +315,10 @@ for(let kind=0;kind<forestCounts.length;kind++){
 const trailIndex=new Map(),trailSegments=[],footCrossings=[];
 function trailAt(x,z){let d=Infinity;for(const e of trailIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));d=Math.min(d,Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz)-e.width);}return d;}
 function trailLine(points,width){for(let i=1;i<points.length;i++){const [x,z]=points[i-1],[u,v]=points[i],dx=u-x,dz=v-z,l2=dx*dx+dz*dz;if(l2<.001)continue;const e={x,z,dx,dz,l2,width};trailSegments.push(e);for(let a=Math.floor((Math.min(x,u)-3)/64);a<=Math.floor((Math.max(x,u)+3)/64);a++)for(let b=Math.floor((Math.min(z,v)-3)/64);b<=Math.floor((Math.max(z,v)+3)/64);b++){const k=a+','+b;if(!trailIndex.has(k))trailIndex.set(k,[]);trailIndex.get(k).push(e);}}}
-function trailSafe(x,z){return Math.abs(x)<2420&&Math.abs(z)<2420&&!urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+35)&&!plannedSites.has(Math.floor(x/64)+','+Math.floor(z/64))&&!forestDiscoveries.has(Math.floor(x/64)+','+Math.floor(z/64));}
+function trailSafe(x,z){return Math.abs(x)<1420&&Math.abs(z)<1420&&!urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+35)&&!plannedSites.has(Math.floor(x/64)+','+Math.floor(z/64))&&!forestDiscoveries.has(Math.floor(x/64)+','+Math.floor(z/64));}
 function dryTrail(points){return points.every(([x,z])=>trailSafe(x,z)&&riverDistance(x,z)>6.5);}
 function approach(point,t,sign,phase){const pts=[];for(let i=0;i<=60;i++){const d=i*2,[x,z]=point(t+sign*d),[u,v]=point(t+sign*d+1);const bend=14*Math.sin(d*.045+phase)*Math.sin(Math.PI*d/120);pts.push([x-(v-z)*bend,z+(u-x)*bend]);}return pts;}
-function buildFootpaths(){const random=rng(480071),candidates=[];for(let axis=0;axis<2;axis++)for(let fixed=-2250;fixed<=2250;fixed+=65){const point=t=>axis?[fixed,t]:[t,fixed];let start=null;for(let t=-2350;t<=2350;t+=2){const wet=riverDistance(...point(t))<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){const a=start-6,b=t+6;start=null;if(b-a<10||b-a>110)continue;const [x,z]=point((a+b)/2);if(originalRoadDistance(x,z)<100||accessAt(x,z).d<30)continue;const left=approach(point,a,-1,fixed),right=approach(point,b,1,fixed+2);if(!dryTrail(left)||!dryTrail(right))continue;let clear=true;for(let k=a;k<=b;k+=2){const [u,v]=point(k);if(!trailSafe(u,v)||bridgeSample(u,v,5)){clear=false;break;}}if(clear)candidates.push({point,a,b,x,z,left,right,score:random()});}}}candidates.sort((a,b)=>a.score-b.score);for(const c of candidates){if(footCrossings.length>=30)break;if(footCrossings.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<155))continue;const i=footCrossings.length,type=i<12?0:i<20?4:1,width=.95+random()*.8;addBridge(c.point,c.a,c.b,{type,width});trailLine(c.left,width*.5);trailLine(c.right,width*.5);const deck=[];for(let t=c.a;t<c.b;t+=2)deck.push(c.point(t));deck.push(c.point(c.b));trailLine(deck,width*.5);footCrossings.push(c);}
+function buildFootpaths(){const random=rng(480071),candidates=[];for(let axis=0;axis<2;axis++)for(let fixed=-1350;fixed<=1350;fixed+=65){const point=t=>axis?[fixed,t]:[t,fixed];let start=null;for(let t=-1410;t<=1410;t+=2){const wet=riverDistance(...point(t))<6.4;if(wet&&start===null)start=t;if(!wet&&start!==null){const a=start-6,b=t+6;start=null;if(b-a<10||b-a>110)continue;const [x,z]=point((a+b)/2);if(originalRoadDistance(x,z)<100||accessAt(x,z).d<30)continue;const left=approach(point,a,-1,fixed),right=approach(point,b,1,fixed+2);if(!dryTrail(left)||!dryTrail(right))continue;let clear=true;for(let k=a;k<=b;k+=2){const [u,v]=point(k);if(!trailSafe(u,v)||bridgeSample(u,v,5)){clear=false;break;}}if(clear)candidates.push({point,a,b,x,z,left,right,score:random()});}}}candidates.sort((a,b)=>a.score-b.score);for(const c of candidates){if(footCrossings.length>=30)break;if(footCrossings.some(p=>Math.hypot(p.x-c.x,p.z-c.z)<95))continue;const i=footCrossings.length,type=i<12?0:i<20?4:1,width=.95+random()*.8;addBridge(c.point,c.a,c.b,{type,width});trailLine(c.left,width*.5);trailLine(c.right,width*.5);const deck=[];for(let t=c.a;t<c.b;t+=2)deck.push(c.point(t));deck.push(c.point(c.b));trailLine(deck,width*.5);footCrossings.push(c);}
 // Additional winding branches start at the crossing approaches.
 let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCrossings){if(branches>=48)break;const base=(pass%2?c.left:c.right)[25+pass*7];for(let attempt=0;attempt<12;attempt++){const a=random()*Math.PI*2,len=55+random()*90,pts=[];for(let j=0;j<=Math.ceil(len/2);j++){const d=Math.min(len,j*2),bend=10*Math.sin(d*.045)*Math.sin(Math.PI*d/len);pts.push([base[0]+Math.cos(a)*d-Math.sin(a)*bend,base[1]+Math.sin(a)*d+Math.cos(a)*bend]);}if(!dryTrail(pts))continue;trailLine(pts,.4+random()*.35);branches++;break;}}console.info('Footpaths',footCrossings.length,branches);}
 buildFootpaths();
@@ -331,7 +331,7 @@ secretTemples.length=0;
 const templeQuotas=[[0,2],[6,2],[7,1],[5,2],[1,1],[3,1],[4,1]];
 for(const [biome,quota] of templeQuotas){
  const candidates=[],random=rng(481927+biome*391);
- for(let cz=-37;cz<=37;cz++)for(let cx=-37;cx<=37;cx++){
+ for(let cz=-22;cz<=21;cz++)for(let cx=-22;cx<=21;cx++){
   const x=cx*64+32,z=cz*64+32,k=cx+','+cz,q=biomeAt(x,z);
   if(q.a!==biome||q.t>.25||plannedSites.has(k)||forestDiscoveries.has(k)||Math.hypot(x,z)<220||roadDistance(x,z)<100||urbanCenters.some(c=>Math.hypot(x-c.x,z-c.z)<c.radius+100))continue;
   let clear=true;
@@ -339,16 +339,16 @@ for(const [biome,quota] of templeQuotas){
   if(clear)candidates.push({x,z,k,score:random()});
  }
  candidates.sort((a,b)=>a.score-b.score);
- let count=0;for(const c of candidates){if(secretTemples.some(t=>Math.hypot(t.x-c.x,t.z-c.z)<220))continue;
+ let count=0;for(const c of candidates){if(secretTemples.some(t=>Math.hypot(t.x-c.x,t.z-c.z)<135))continue;
  const site={x:c.x,z:c.z,type:7,variant:secretTemples.length};plannedSites.set(c.k,site);siteCache.delete(c.k);secretTemples.push(site);if(++count===quota)break;}
  if(count!==quota)throw new Error('Celestial sanctuary placement incomplete: '+biome);
 }
 // Isolated plateau, selected after all existing sites and paths are fixed.
 function placeAbyssIsland(){
  const candidates=[];const sites=[...plannedSites.values(),...forestDiscoveries.values()];
- for(let z=700;z<2100;z+=20)for(let x=-1500;x<-200;x+=20){
+ for(let z=400;z<1250;z+=20)for(let x=-1200;x<-150;x+=20){
   const q=biomeAt(x,z);if(![5,6].includes(q.a)||![5,6].includes(q.b)||q.a===q.b)continue;
-  if(sites.some(p=>Math.hypot(x-p.x,z-p.z)<190)||urbanCenters.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+170))continue;
+  if(sites.some(p=>Math.hypot(x-p.x,z-p.z)<170)||urbanCenters.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+170))continue;
   let clear=true;for(let dz=-160;dz<=160&&clear;dz+=10)for(let dx=-160;dx<=160;dx+=10){if(Math.hypot(dx,dz)>160)continue;const u=x+dx,v=z+dz;if(riverDistance(u,v)<13||roadDistance(u,v)<12||trailAt(u,v)<4||bridgeSample(u,v,3)){clear=false;break;}}
   if(clear)candidates.push({x,z,y:naturalHeight(x,z),score:Math.abs(q.t-.5)});
  }
@@ -366,7 +366,7 @@ function placeAbyssIsland(){
 placeAbyssIsland();
 function placeForge(){
  const sites=[...plannedSites.values(),...forestDiscoveries.values()];
- for(let z=1450;z<2380;z+=20)for(let x=-2350;x<-1300;x+=20){
+ for(let z=850;z<1380;z+=20)for(let x=-1380;x<-650;x+=20){
  if(biomeAt(x,z).a!==2||sites.some(p=>Math.hypot(x-p.x,z-p.z)<115)||urbanCenters.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+100))continue;
  let ok=true;for(let a=-76;a<=76&&ok;a+=4)for(let b=-76;b<=76;b+=4){if(Math.hypot(a,b)>76)continue;if(biomeAt(x+a,z+b).a!==2||riverDistance(x+a,z+b)<14||roadDistance(x+a,z+b)<8||trailAt(x+a,z+b)<3){ok=false;break;}}if(!ok)continue;
  const targets=[];for(const anchor of roadAnchors)for(let t=z-400;t<=z+400;t+=10)targets.push([branchRoad(t,anchor),t]);targets.sort((a,b)=>Math.hypot(a[0]-x,a[1]-z)-Math.hypot(b[0]-x,b[1]-z));
@@ -455,7 +455,7 @@ function groundPlant(kind){const v=[],colors=[];const c=new THREE.Color();
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;}
 const broadleafGeo=groundPlant(0),bloomGeo=groundPlant(1),groundPlantMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
 const identity=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),branchGeo=new THREE.CylinderGeometry(.52,1,1,7),capGeo=new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),mushStem=mat(0x9b8c77),mushCap=mat(0x75463b),glowMush=new THREE.MeshStandardMaterial({color:0x5b9d98,emissive:0x247e78,emissiveIntensity:.65});
-const chunks=new Map(), SIZE=64, LIMIT=2500;
+const chunks=new Map(), SIZE=64, LIMIT=1500;
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 // Terrain-only foreground clipping for the distant orthographic camera.
 // The virtual foreground plane is independent of the player's screen position.
@@ -628,7 +628,7 @@ function leafSpray(x,y,z,k,a,variant){
  instance(foliageGeo[variant%3],regionalFoliage[region],x,y,z,k*profile[3]*1.18,k*profile[4]*1.35,k*profile[3]*1.18,q);
 }
 for(let i=0;i<39;i++){const x=3+r()*58,z=3+r()*58,wx=cx*64+x,wz=cz*64+z,h=height(wx,wz);if(inSite(wx,wz)||(Math.abs(wz-3)<4&&Math.abs(wx-river(3))<8)||Math.hypot(wx,wz)<8||riverDistance(wx,wz)<6||roadDistance(wx,wz)<3||obstacles.some(o=>Math.hypot(wx-o[0],wz-o[1])<o[2]+1.4))continue;
-const zone=biomeAt(wx,wz);if(!desertAt(wx,wz)&&r()<biomeValue(zone,"trees")){const k=(.8+r()*.85)*biomeValue(zone,"size"),dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;const species=(Math.sin(wx*71+wz*37)*.5+.5)<zone.t?zone.b:zone.a;const model=treeModel(wx,wz,species),p=treeProfiles[model].slice();p[0]*=.88+.24*treeNoise(wx,wz,2);p[1]*=.88+.24*treeNoise(wx,wz,3);p[2]*=.90+.20*treeNoise(wx,wz,4);treeShape={ox:x,oy:h,oz:z,k,p,model,id:species,angle:treeNoise(wx,wz,5)*Math.PI*2};limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);{const reach=k*(model===7?1.85:1.15)*(1+.20*Math.sin(j*2.4)),rx=x+ux*reach,rz=z+uz*reach,rwx=cx*64+rx,rwz=cz*64+rz;if(roadDistance(rwx,rwz)>3.3&&riverDistance(rwx,rwz)>6&&!inSite(rwx,rwz)){const rh=height(rwx,rwz);limb(x,h+.30*k,z,rx,rh+.035*k,rz,.14*k);}else limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);}const yy=h+(model===5?2.85+j*.16:1.65+j*.42)*k;
+const zone=biomeAt(wx,wz);const treeRoll=r();const grove=(Math.sin(wx*.036+2*Math.sin(wz*.019))+Math.cos(wz*.041+1.6*Math.sin(wx*.023)))*.5;const groveDensity=grove>.55?.85:grove>.30?.28:.035;const wantsTree=!desertAt(wx,wz)&&treeRoll<biomeValue(zone,"trees");if(wantsTree&&treeNoise(wx,wz,70)>=groveDensity)continue;if(wantsTree){const k=(.8+r()*.85)*biomeValue(zone,"size"),dx=(r()-.5)*1.4,dz=(r()-.5)*1.4;const species=(Math.sin(wx*71+wz*37)*.5+.5)<zone.t?zone.b:zone.a;const model=treeModel(wx,wz,species),p=treeProfiles[model].slice();p[0]*=.88+.24*treeNoise(wx,wz,2);p[1]*=.88+.24*treeNoise(wx,wz,3);p[2]*=.90+.20*treeNoise(wx,wz,4);treeShape={ox:x,oy:h,oz:z,k,p,model,id:species,angle:treeNoise(wx,wz,5)*Math.PI*2};limb(x,h,z,x+dx,h+2.8*k,z+dz,.38*k);limb(x+dx,h+2.8*k,z+dz,x+dx*.5,h+4.7*k,z+dz*.5,.22*k);const dead=r()<.19;for(let j=0;j<5;j++){const a=j*2.4+r()*.6,ux=Math.cos(a),uz=Math.sin(a);{const reach=k*(model===7?1.85:1.15)*(1+.20*Math.sin(j*2.4)),rx=x+ux*reach,rz=z+uz*reach,rwx=cx*64+rx,rwz=cz*64+rz;if(roadDistance(rwx,rwz)>3.3&&riverDistance(rwx,rwz)>6&&!inSite(rwx,rwz)){const rh=height(rwx,rwz);limb(x,h+.30*k,z,rx,rh+.035*k,rz,.14*k);}else limb(x,h+.35,z,x+ux*k,h+.05,z+uz*k,.15*k);}const yy=h+(model===5?2.85+j*.16:1.65+j*.42)*k;
 const fork=model===4&&j<2, reach=model===1?.95:model===5?1.9:1.55;
 const ex=x+dx+ux*reach*k,ez=z+dz+uz*reach*k;
 const by=fork?h+.35*k:yy, blend=Math.min(1,(by-h)/(2.8*k));
@@ -1023,7 +1023,7 @@ for(const o of group.children){
  fogCandidates.push({o,bounds});
 }
 enhanceExteriorChunk(group,obstacles,cx,cz);return {group,obstacles,collisionCells,fogCandidates};}
-// V0.69: experimental exterior quality, no reduction of existing visibility or density.
+// V0.70: experimental exterior quality, no reduction of existing visibility or density.
 const exteriorMaterials=new WeakSet(), exteriorMaps=new WeakMap();
 const exteriorAOCanvas=document.createElement('canvas');exteriorAOCanvas.width=exteriorAOCanvas.height=128;
 const exteriorAOCtx=exteriorAOCanvas.getContext('2d'),exteriorGrad=exteriorAOCtx.createRadialGradient(64,64,8,64,64,64);
@@ -1084,10 +1084,10 @@ function createWorldMap(){
  const pointers=new Map();let destination=null,tap=null;
  const teleportButton=overlay.querySelector('[data-teleport]'),destinationLabel=overlay.querySelector('[data-destination]');
  function selectDestination(x,z){destination={x,z};if(teleportButton){teleportButton.disabled=false;destinationLabel.textContent=biomes[biomeAt(x,z).a].name+` · ${Math.round(x)}, ${Math.round(z)} m`; }draw();}
- function prepare(){if(base)return;const size=1024;base=document.createElement('canvas');base.width=base.height=size;const c=base.getContext('2d'),im=c.createImageData(size,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const x=(i+.5)*5000/size-2500,z=(j+.5)*5000/size-2500;const q=biomeAt(x,z),k=(j*size+i)*4;for(let c=0;c<3;c++)im.data[k+c]=THREE.MathUtils.lerp(biomes[q.a].map[c],biomes[q.b].map[c],q.t);if(riverDistance(x,z)<4.5){im.data[k]=22;im.data[k+1]=20;im.data[k+2]=25;}im.data[k+3]=255;}c.putImageData(im,0,0);sites=[];for(let cz=-39;cz<=38;cz++)for(let cx=-39;cx<=38;cx++){const s=architectureSite(cx,cz);if(s&&s.type!==7)sites.push(s);}}
- function draw(){if(!open)return;const b=canvas.getBoundingClientRect();w=b.width;h=b.height;if(!w||!h)return;const d=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#111b16';ctx.fillRect(0,0,w,h);scale=Math.min(w,h)/5000*zoom;const X=x=>w/2+(x-centerX)*scale,Z=z=>h/2+(z-centerZ)*scale;ctx.save();ctx.beginPath();ctx.rect(X(-2500),Z(-2500),5000*scale,5000*scale);ctx.clip();ctx.drawImage(base,X(-2500),Z(-2500),5000*scale,5000*scale);
+ function prepare(){if(base)return;const size=1024;base=document.createElement('canvas');base.width=base.height=size;const c=base.getContext('2d'),im=c.createImageData(size,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const x=(i+.5)*3000/size-1500,z=(j+.5)*3000/size-1500;const q=biomeAt(x,z),k=(j*size+i)*4;for(let c=0;c<3;c++)im.data[k+c]=THREE.MathUtils.lerp(biomes[q.a].map[c],biomes[q.b].map[c],q.t);if(riverDistance(x,z)<4.5){im.data[k]=22;im.data[k+1]=20;im.data[k+2]=25;}im.data[k+3]=255;}c.putImageData(im,0,0);sites=[];for(let cz=-23;cz<=22;cz++)for(let cx=-23;cx<=22;cx++){const s=architectureSite(cx,cz);if(s&&s.type!==7)sites.push(s);}}
+ function draw(){if(!open)return;const b=canvas.getBoundingClientRect();w=b.width;h=b.height;if(!w||!h)return;const d=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#111b16';ctx.fillRect(0,0,w,h);scale=Math.min(w,h)/3000*zoom;const X=x=>w/2+(x-centerX)*scale,Z=z=>h/2+(z-centerZ)*scale;ctx.save();ctx.beginPath();ctx.rect(X(-1500),Z(-1500),3000*scale,3000*scale);ctx.clip();ctx.drawImage(base,X(-1500),Z(-1500),3000*scale,3000*scale);
  function line(fn,from,to,color,width){ctx.beginPath();for(let t=from;t<=to;t+=8){const [x,z]=fn(t);if(t===from)ctx.moveTo(X(x),Z(z));else ctx.lineTo(X(x),Z(z));}ctx.strokeStyle=color;ctx.lineWidth=Math.max(.8,width*scale);ctx.stroke();}
- line(t=>[t,road(t)],-2500,2500,'#d1b184',5);for(const a of roadAnchors)line(t=>[branchRoad(t,a),t],-2500,2500,'#d1b184',4);
+ line(t=>[t,road(t)],-1500,1500,'#d1b184',5);for(const a of roadAnchors)line(t=>[branchRoad(t,a),t],-1500,1500,'#d1b184',4);
  if(zoom>=2){ctx.strokeStyle='#ad9875';ctx.lineWidth=Math.max(.55,2.5*scale);ctx.beginPath();for(const e of accessSegments){ctx.moveTo(X(e.x),Z(e.z));ctx.lineTo(X(e.x+e.dx),Z(e.z+e.dz));}ctx.stroke();}
  if(zoom>=2){ctx.strokeStyle='#c4a77e';ctx.lineWidth=Math.max(.45,scale);ctx.beginPath();for(const e of trailSegments){ctx.moveTo(X(e.x),Z(e.z));ctx.lineTo(X(e.x+e.dx),Z(e.z+e.dz));}ctx.stroke();}
  for(const s of sites){ctx.fillStyle=s.type===5?'#bfc2b7':'#d5bd94';const r=Math.max(.65,12*scale);ctx.fillRect(X(s.x)-r/2,Z(s.z)-r/2,r,r);}
@@ -1101,7 +1101,7 @@ function createWorldMap(){
  mini.style.pointerEvents='auto';mini.style.cursor='pointer';mini.setAttribute('role','button');mini.setAttribute('aria-label','Abrir mapa do universo');mini.tabIndex=0;mini.addEventListener('click',show);mini.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});
  overlay.querySelector('[data-close]').onclick=close;overlay.querySelector('[data-plus]').onclick=()=>changeZoom(zoom*1.5);overlay.querySelector('[data-minus]').onclick=()=>changeZoom(zoom/1.5);overlay.querySelector('[data-center]').onclick=()=>{centerX=player.position.x;centerZ=player.position.z;zoom=Math.max(zoom,4);draw();};overlay.querySelector('[data-reset]').onclick=()=>{centerX=centerZ=0;zoom=1;draw();};
  if(teleportButton)teleportButton.onclick=()=>{if(!destination)return;const result=developerTeleport(destination.x,destination.z);if(result){close();notify('Teletransporte de desenvolvedor concluído');}else{destinationLabel.textContent='Nenhum destino seguro próximo. Escolha outro local.';}};
- canvas.addEventListener('pointerdown',e=>{tap=pointers.size===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7)tap=null;if(tap)return;const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];if(other){const a=Math.hypot(p.x-other.x,p.y-other.y),b=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(a>5&&b>5){const r=canvas.getBoundingClientRect();changeZoom(zoom*b/a,(e.clientX+other.x)/2-r.left,(e.clientY+other.y)/2-r.top);}}else{centerX-=(e.clientX-p.x)/scale;centerZ-=(e.clientY-p.y)/scale;centerX=Math.max(-2500,Math.min(2500,centerX));centerZ=Math.max(-2500,Math.min(2500,centerZ));draw();}pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointerup',e=>{if(DEV_TELEPORT&&tap&&tap.id===e.pointerId&&pointers.size===1&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=7){const r=canvas.getBoundingClientRect(),x=centerX+(e.clientX-r.left-w/2)/scale,z=centerZ+(e.clientY-r.top-h/2)/scale;if(Math.abs(x)<=LIMIT&&Math.abs(z)<=LIMIT)selectDestination(x,z);}tap=null;pointers.delete(e.pointerId);});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{tap=null;pointers.delete(e.pointerId);});canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(zoom*Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top);},{passive:false});addEventListener('resize',draw);addEventListener('keydown',e=>{if(open&&e.key==='Escape')close();});return {get open(){return open;},draw};
+ canvas.addEventListener('pointerdown',e=>{tap=pointers.size===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7)tap=null;if(tap)return;const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];if(other){const a=Math.hypot(p.x-other.x,p.y-other.y),b=Math.hypot(e.clientX-other.x,e.clientY-other.y);if(a>5&&b>5){const r=canvas.getBoundingClientRect();changeZoom(zoom*b/a,(e.clientX+other.x)/2-r.left,(e.clientY+other.y)/2-r.top);}}else{centerX-=(e.clientX-p.x)/scale;centerZ-=(e.clientY-p.y)/scale;centerX=Math.max(-1500,Math.min(1500,centerX));centerZ=Math.max(-1500,Math.min(1500,centerZ));draw();}pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});canvas.addEventListener('pointerup',e=>{if(DEV_TELEPORT&&tap&&tap.id===e.pointerId&&pointers.size===1&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=7){const r=canvas.getBoundingClientRect(),x=centerX+(e.clientX-r.left-w/2)/scale,z=centerZ+(e.clientY-r.top-h/2)/scale;if(Math.abs(x)<=LIMIT&&Math.abs(z)<=LIMIT)selectDestination(x,z);}tap=null;pointers.delete(e.pointerId);});for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{tap=null;pointers.delete(e.pointerId);});canvas.addEventListener('wheel',e=>{e.preventDefault();const r=canvas.getBoundingClientRect();changeZoom(zoom*Math.exp(-e.deltaY*.002),e.clientX-r.left,e.clientY-r.top);},{passive:false});addEventListener('resize',draw);addEventListener('keydown',e=>{if(open&&e.key==='Escape')close();});return {get open(){return open;},draw};
 }
 let interior=null,switching=false,returnPosition=null,returnRotation=0;
 const worldMap=createWorldMap();
@@ -1556,6 +1556,6 @@ const exteriorBeamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:fals
 if(villain){for(const k of [-1,1]){const beam=new THREE.Mesh(exteriorBeamGeo,exteriorBeamMat);beam.position.set(villain.x+k*9,height(villain.x+k*9,villain.z+24)+8,villain.z+24);scene.add(beam);}}
 try{EclipseReflector=(await import('three/addons/objects/Reflector.js')).Reflector;if(villain){const mirror=new EclipseReflector(new THREE.RingGeometry(24,26.8,96),{textureWidth:384,textureHeight:384,color:0xffffff,clipBias:.003});mirror.rotation.x=-Math.PI/2;mirror.position.set(villain.x,height(villain.x,villain.z)+.035,villain.z);mirror.material.transparent=true;mirror.material.depthWrite=false;mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( base.rgb, 0.23 );');mirror.renderOrder=2;scene.add(mirror);}}catch(e){console.warn('Exterior planar reflection unavailable',e);}
 
-document.querySelector('#version').textContent='V0.69';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.70';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
