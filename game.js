@@ -1,4 +1,4 @@
-// Arcane World V0.67 — oito biomas procedurais
+// Arcane World V0.69 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -40,9 +40,9 @@ try {
  try{cinematicProbe=pmrem.fromEquirectangular(source);}finally{source.dispose();pmrem.dispose();}
 }catch(error){console.warn('Arcane: reflection probe unavailable',error);}
 // V0.67: linear tangent-space normals and packed roughness/metalness.
-function pbrSurface(m, strength=2, rough=.85, metal=0, owned=null){
+function pbrSurface(m, strength=2, rough=.85, metal=0, owned=null, resolution=256){
  const src=m.map;if(!src?.image)return m;
- const n=Math.min(256,src.image.width),c=document.createElement('canvas');c.width=c.height=n;
+ const n=Math.min(resolution,src.image.width),c=document.createElement('canvas');c.width=c.height=n;
  const ctx=c.getContext('2d');ctx.drawImage(src.image,0,0,n,n);const rgba=ctx.getImageData(0,0,n,n).data;
  const h=new Float32Array(n*n);for(let i=0;i<h.length;i++)h[i]=(rgba[i*4]*.2126+rgba[i*4+1]*.7152+rgba[i*4+2]*.0722)/255;
  const normal=new Uint8Array(n*n*4),orm=new Uint8Array(n*n*4);
@@ -1022,7 +1022,28 @@ for(const o of group.children){
  if(!Number.isFinite(bounds.radius)||!Number.isFinite(bounds.center.lengthSq()))continue;
  fogCandidates.push({o,bounds});
 }
-return {group,obstacles,collisionCells,fogCandidates};}
+enhanceExteriorChunk(group,obstacles,cx,cz);return {group,obstacles,collisionCells,fogCandidates};}
+// V0.69: experimental exterior quality, no reduction of existing visibility or density.
+const exteriorMaterials=new WeakSet(), exteriorMaps=new WeakMap();
+const exteriorAOCanvas=document.createElement('canvas');exteriorAOCanvas.width=exteriorAOCanvas.height=128;
+const exteriorAOCtx=exteriorAOCanvas.getContext('2d'),exteriorGrad=exteriorAOCtx.createRadialGradient(64,64,8,64,64,64);
+exteriorGrad.addColorStop(0,'rgba(0,0,0,.65)');exteriorGrad.addColorStop(.45,'rgba(0,0,0,.35)');exteriorGrad.addColorStop(1,'rgba(0,0,0,0)');exteriorAOCtx.fillStyle=exteriorGrad;exteriorAOCtx.fillRect(0,0,128,128);
+const exteriorAOTexture=new THREE.CanvasTexture(exteriorAOCanvas), exteriorAOMaterial=new THREE.MeshBasicMaterial({map:exteriorAOTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+const exteriorAOGeo=new THREE.PlaneGeometry(1,1,4,4);exteriorAOGeo.rotateX(-Math.PI/2);
+function exteriorMaterial(m){
+ if(!m?.isMeshStandardMaterial||exteriorMaterials.has(m)||m.transparent)return;exteriorMaterials.add(m);
+ const rough=m.roughness,metal=m.metalness;
+ const src=m.map;
+ if(src?.image){let t=exteriorMaps.get(src);if(!t){const c=document.createElement('canvas');c.width=c.height=1024;const ctx=c.getContext('2d');ctx.drawImage(src.image,0,0,1024,1024);const r=rng(6901);for(let i=0;i<38000;i++){ctx.fillStyle=i%2?'rgba(0,0,0,.055)':'rgba(255,255,255,.055)';ctx.fillRect(r()*1024,r()*1024,1+r()*2,1+r()*3);}t=src.clone();t.image=c;t.needsUpdate=true;exteriorMaps.set(src,t);}m.map=t;pbrSurface(m,2.2,rough,metal,null,1024);}
+ if(metal>.15||rough<.55){m.envMap=cinematicProbe?.texture||m.envMap;m.envMapIntensity=1;}
+ m.needsUpdate=true;
+}
+function enhanceExteriorChunk(group,obstacles,cx,cz){
+ group.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterial(m);});
+ const positions=[],uvs=[],idx=[];for(const [x,z,r,w,d] of obstacles){const a=(w??r)+1,b=(d??r)+1;if(!Number.isFinite(a+b)||a<=0||b<=0)continue;const base=positions.length/3;for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){const wx=x+(i/2-1)*a,wz=z+(j/2-1)*b;positions.push(wx-cx*64,height(wx,wz)+.045,wz-cz*64);uvs.push(i/4,j/4);}for(let j=0;j<4;j++)for(let i=0;i<4;i++){const k=base+j*5+i;idx.push(k,k+5,k+1,k+1,k+5,k+6);}}
+ if(idx.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);const o=new THREE.Mesh(g,exteriorAOMaterial);o.userData.ownedGeometry=true;o.renderOrder=3;group.add(o);}
+}
+
 let lastChunk='';function updateChunks(){const cx=Math.floor(player.position.x/SIZE),cz=Math.floor(player.position.z/SIZE),key=cx+','+cz;if(key===lastChunk)return;lastChunk=key;const keep=new Set();for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++){const k=x+','+z;keep.add(k);if(!chunks.has(k))chunks.set(k,makeChunk(x,z));}for(const [k,c] of chunks)if(!keep.has(k)){scene.remove(c.group);c.group.children[0].geometry.dispose();for(const o of c.group.children){if(o.userData.ownedGeometry)o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}chunks.delete(k);}}
 const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD'].includes(e.code)){e.preventDefault();keys.add(e.code);}});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();joy.set(0,0);knob.style.transform='translate(-50%, -50%)';pid=null;});
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
@@ -1235,7 +1256,7 @@ function createCinematicFilters(){
  }`});
  const size=new THREE.Vector2();let width=0,height=0;
  return function renderFiltered(camera){renderer.getDrawingBufferSize(size);if(size.x!==width||size.y!==height){width=Math.max(1,size.x);height=Math.max(1,size.y);world.setSize(width,height);glow.setSize(Math.max(1,Math.ceil(width/4)),Math.max(1,Math.ceil(height/4)));extract.uniforms.pixel.value.set(1/width,1/height);final.uniforms.pixel.value.copy(extract.uniforms.pixel.value);final.uniforms.glowPixel.value.set(1/glow.width,1/glow.height);}
- final.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);final.uniforms.eclipseGrade.value=interior?(interior.userData.kind==='eclipse'?1:.65):0;
+ final.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);final.uniforms.eclipseGrade.value=interior?(interior.userData.kind==='eclipse'?1:.65):1;
  // A low apparent sun on the horizon; azimuth follows the existing light.
  solarHazeDirection.copy(sun.position).sub(sun.target.position);solarHazeDirection.y=0;
  if(solarHazeDirection.lengthSq()<.0001)solarHazeDirection.set(0,0,1);
@@ -1527,6 +1548,14 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.68';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+
+const exteriorFill=new THREE.HemisphereLight(0xffe0a5,0x596779,.48);scene.add(exteriorFill);
+const exteriorBeamGeo=new THREE.ConeGeometry(1.8,12,24,1,true);
+const exteriorBeamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{tint:{value:new THREE.Color(0xffe0a5)}},vertexShader:`varying vec2 v;varying vec3 n,p;void main(){v=uv;n=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);p=q.xyz;gl_Position=projectionMatrix*q;}`,fragmentShader:`uniform vec3 tint;varying vec2 v;varying vec3 n,p;void main(){float a=sin(v.y*3.14159)*.025*pow(abs(dot(normalize(n),normalize(-p))),1.5);gl_FragColor=vec4(tint,a);}`});
+// Fixed architectural beams at the palace approach, not attached to the camera.
+if(villain){for(const k of [-1,1]){const beam=new THREE.Mesh(exteriorBeamGeo,exteriorBeamMat);beam.position.set(villain.x+k*9,height(villain.x+k*9,villain.z+24)+8,villain.z+24);scene.add(beam);}}
+try{EclipseReflector=(await import('three/addons/objects/Reflector.js')).Reflector;if(villain){const mirror=new EclipseReflector(new THREE.RingGeometry(24,26.8,96),{textureWidth:384,textureHeight:384,color:0xffffff,clipBias:.003});mirror.rotation.x=-Math.PI/2;mirror.position.set(villain.x,height(villain.x,villain.z)+.035,villain.z);mirror.material.transparent=true;mirror.material.depthWrite=false;mirror.material.fragmentShader=mirror.material.fragmentShader.replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );','gl_FragColor = vec4( base.rgb, 0.23 );');mirror.renderOrder=2;scene.add(mirror);}}catch(e){console.warn('Exterior planar reflection unavailable',e);}
+
+document.querySelector('#version').textContent='V0.69';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
