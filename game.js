@@ -1,4 +1,4 @@
-// Arcane World V2.13 — Ventos Ancestrais
+// Arcane World V2.14 — Estabilidade Visual e Movimentação
 
 import { createPlayer } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
@@ -17,10 +17,10 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 document.querySelector('#game-container').appendChild(renderer.domElement);
-const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.15,3600);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.35,3600);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}addEventListener("resize",resize);resize();
 const ambient=new THREE.HemisphereLight(0xdce9f5,0x69645b,1.25);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
+const sun=new THREE.DirectionalLight(0xfff4df,2.6);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00012;sun.shadow.normalBias=.045;scene.add(sun,sun.target);
 // V0.67: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
@@ -64,12 +64,12 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.13\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V2.14\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
 // V0.67: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
- const world=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true,stencilBuffer:false});
+ const world=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:true,stencilBuffer:false,samples:Math.min(4,renderer.capabilities.maxSamples||0)});
  world.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType);
  const glow=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false,stencilBuffer:false});
  const screen=new THREE.Scene(),eye=new THREE.Camera(),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2));quad.frustumCulled=false;screen.add(quad);
@@ -89,7 +89,7 @@ function createCinematicFilters(){
  // Lightweight FXAA-style directional edge smoothing, then restrained sharpening.
  float edge=smoothstep(.045,.16,(hi-lo)/max(hi,.15));vec2 dir=vec2(-(ln-ls),le-lw);dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+.08),-2.,2.)*pixel;
  vec3 aa=(sampleColor(vUv+dir*.33)+sampleColor(vUv-dir*.33))*.5;
- c=mix(c,aa,edge*.65);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*(.14)*(1.-edge));
+ c=mix(c,aa,edge*.85);c=max(vec3(0.),c+(c-(n+s+e+w)*.25)*(.055)*(1.-edge));
  float d=viewDepth(vUv);float ao=0.;if(texture2D(depthMap,vUv).r<.9999){vec2 p=pixel*3.;ao=(occlude(vUv+vec2(p.x,0.),d)+occlude(vUv-vec2(p.x,0.),d)+occlude(vUv+vec2(0.,p.y),d)+occlude(vUv-vec2(0.,p.y),d))*.25;}c*=1.-ao*(.23+eclipseGrade*.19);
  vec3 b=texture2D(glowMap,vUv).rgb*.36;for(int i=0;i<4;i++){vec2 axis=i==0?vec2(1.,0.):i==1?vec2(-1.,0.):i==2?vec2(0.,1.):vec2(0.,-1.);b+=texture2D(glowMap,vUv+axis*glowPixel*2.).rgb*.16;}c+=b*(.18+eclipseGrade*.12);
  // Natural color; solar disc aligned with the directional light.
@@ -156,8 +156,8 @@ const paving=new THREE.CanvasTexture(c);paving.colorSpace=THREE.SRGBColorSpace;p
 const groundMat=pbrSurface(new THREE.MeshStandardMaterial({map:soil,vertexColors:true,roughness:1}),4,.89,0,null,2048);
 const roadMat=pbrSurface(new THREE.MeshStandardMaterial({map:paving,roughness:.9}),3,.88,0,null,1024);
 const mountainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide});
-function strip(z0,z1,n,m,span,material,roadway=false){const pos=[],uv=[],colors=[],idx=[];for(let j=0;j<=n;j++){const z=z0+(z1-z0)*j/n;for(let i=0;i<=m;i++){const x=center(z)+(i/m*2-1)*span(z);const y=height(x,z)+(roadway?.018:0);pos.push(x,y,z);uv.push(roadway?i/m*2:x/8,z/(roadway?8:8));const v=.72+.24*rockNoise(x,z)+.16*(noise2(x*.009,z*.009)-.5);const mineral=noise2(x*.085+13,z*.085);colors.push(v*(.84+.22*mineral),v*(.88+.12*mineral),v*(.94-.18*mineral));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(idx);g.computeVertexNormals();const o=new THREE.Mesh(g,material);o.receiveShadow=true;return o;}
-function makeChunk(k){const group=new THREE.Group(),z=k*STEP;group.add(strip(z,z+STEP,100,160,()=>160,groundMat),strip(z,z+STEP,220,40,()=>4.5,cobbleMat,true));scene.add(group);return {group,obstacles:[]};}
+function strip(z0,z1,n,m,span,material,roadway=false){const pos=[],uv=[],colors=[],idx=[];for(let j=0;j<=n;j++){const z=z0+(z1-z0)*j/n;for(let i=0;i<=m;i++){const x=center(z)+(i/m*2-1)*span(z);const y=height(x,z)+(roadway?.075:0);pos.push(x,y,z);uv.push(roadway?i/m*2:x/8,z/(roadway?8:8));const v=.72+.24*rockNoise(x,z)+.16*(noise2(x*.009,z*.009)-.5);const mineral=noise2(x*.085+13,z*.085);colors.push(v*(.84+.22*mineral),v*(.88+.12*mineral),v*(.94-.18*mineral));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(idx);g.computeVertexNormals();const o=new THREE.Mesh(g,material);o.receiveShadow=true;return o;}
+function makeChunk(k){const group=new THREE.Group(),z=k*STEP;group.add(strip(z,z+STEP,100,160,()=>160,groundMat),strip(z,z+STEP,220,40,()=>4.5,roadBedMat,true));scene.add(group);return {group,obstacles:[]};}
 function updateChunks(){const k=Math.floor(player.position.z/STEP);for(let i=Math.max(-1,k-4);i<=Math.min(2,k+4);i++)if(!chunks.has(i))chunks.set(i,makeChunk(i));for(const [i,o] of chunks)if(Math.abs(i-k)>4){scene.remove(o.group);o.group.traverse(m=>m.geometry?.dispose());chunks.delete(i);}}
 // Continuous distant terrain: central strip and both ridges share the same height field.
 function hash2(x,z){const v=Math.sin(x*127.1+z*311.7)*43758.5453;return v-Math.floor(v);}
@@ -195,6 +195,7 @@ for(let i=0;i<44;i++){const z=8+rr()*184,side=rr()<.5?-1:1,x=center(z)+side*(10+
 const gp=[];for(let i=0;i<100;i++){const z=5+rr()*190,x=center(z)+(rr()<.5?-1:1)*(6+rr()*22),y=height(x,z);for(let j=0;j<5;j++){const a=rr()*6.28,h=.18+rr()*.42,dx=Math.cos(a)*.065,dz=Math.sin(a)*.065;gp.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dx*2,y+h,z+dz*2);}}const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gp,3));gg.computeVertexNormals();scene.add(new THREE.Mesh(gg,grass));
 // Shallow individual paving stones, batched; the continuous road remains underneath.
 const cobbleMat=pbrSurface(new THREE.MeshStandardMaterial({map:rockTex,color:0xb6b2a7,roughness:.88}),2.4,.88,0,null,2048);if(cinematicProbe){cobbleMat.envMap=cinematicProbe.texture;cobbleMat.envMapIntensity=.35;}
+const roadBedMat=cobbleMat.clone();roadBedMat.polygonOffset=true;roadBedMat.polygonOffsetFactor=-2;roadBedMat.polygonOffsetUnits=-3;
 const cobbleGeo=new THREE.BoxGeometry(1,1,1,4,2,4);const cp=cobbleGeo.attributes.position;for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i);const l=Math.max(.001,Math.hypot(x,y,z));cp.setXYZ(i,x*.84+x/l*.07,y*.84+y/l*.07+(y>0?.04*noise2(x*8,z*8):0),z*.84+z/l*.07);}cobbleGeo.computeVertexNormals();
 const cobbleCount=200*10*2, cobbles=new THREE.InstancedMesh(cobbleGeo,cobbleMat,cobbleCount),dummy=new THREE.Object3D();let ci=0;
 for(let j=0;j<400;j++){const z=j*.5+.25;for(let i=0;i<10;i++){const x=center(z)+(i-4.5)*.88;dummy.position.set(x+(rr()-.5)*.035,height(x,z)+.19+rr()*.012,z);dummy.scale.set(.84+rr()*.025,.17,.46+rr()*.018);dummy.rotation.set(-Math.atan2(base(z+.25)-base(z-.25),.5),Math.atan2(center(z+.25)-center(z-.25),.5)+(rr()-.5)*.025,0);dummy.updateMatrix();cobbles.setMatrixAt(ci,dummy.matrix);cobbles.setColorAt(ci++,new THREE.Color().setScalar(.78+rr()*.22));}}cobbles.receiveShadow=true;scene.add(cobbles);
@@ -214,7 +215,7 @@ for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){
  const q=mesh(new THREE.OctahedronGeometry(.17,0),trimMat,scene,x+dx*.61,y+2.87,z+dz*.61);q.scale.set(.85,1.35,.35);q.rotation.y=a;
  }
 }
-// V2.13: authored roadside heritage sites, independent deterministic seed.
+// V2.14: authored roadside heritage sites, independent deterministic seed.
 const heritage=new THREE.Group();scene.add(heritage);
 const hr=rng(211);
 const masonry=cobbleMat.clone();masonry.color.set(0xa9a298);
@@ -272,7 +273,9 @@ function updateDust(dt){
 }
 
 const clock=new THREE.Clock();let lastMap=0;renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12:0;const p=player.position;p.y=groundY(p.x,p.z);updateChunks();updateDust(dt);const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(first){camera.position.copy(p);camera.position.y+=2.12;camera.lookAt(camera.position.clone().addScaledVector(f,Math.cos(pitch)).add(new THREE.Vector3(0,-Math.sin(pitch),0)));}else{const focus=p.clone().add(new THREE.Vector3(0,1.85,0));let d=5.8;for(let q=.6;q<=5.8;q+=.25){const xx=focus.x-f.x*q,zz=focus.z-f.z*q;if(focus.y+Math.tan(pitch)*q<groundY(xx,zz)+.35){d=Math.max(.55,q-.3);break;}}camera.position.copy(focus).addScaledVector(f,-d);camera.position.y=Math.max(focus.y+Math.tan(pitch)*d,groundY(camera.position.x,camera.position.z)+.4);camera.lookAt(focus.addScaledVector(f,1.2));}sun.position.copy(p).add(new THREE.Vector3(-24,30,48));sun.target.position.copy(p);camera.updateMatrixWorld();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.13';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Ventos Ancestrais');
+const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().normalize(),lightRight=new THREE.Vector3(0,1,0).cross(lightAxis).normalize(),lightUp=lightAxis.clone().cross(lightRight),lightAnchor=new THREE.Vector3();
+function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of [lightRight,lightUp]){const v=p.dot(axis);lightAnchor.addScaledVector(axis,Math.round(v/texel)*texel-v);}sun.target.position.copy(lightAnchor);sun.position.copy(lightAnchor).add(lightOffset);}
+function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);player.rotation.y=yaw;let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;phase+=dt*11*(z<-.1?-1:1);}const blend=1-Math.exp(-dt*14),inputLen=Math.max(1,Math.hypot(x,z));for(let i=0;i<2;i++){const swing=moving?Math.sin(phase+i*Math.PI):0;legs[i].rotation.x=THREE.MathUtils.lerp(legs[i].rotation.x,swing*.55*Math.abs(z)/inputLen,blend);legs[i].rotation.z=THREE.MathUtils.lerp(legs[i].rotation.z,swing*.28*x/inputLen,blend);arms[i].rotation.x=THREE.MathUtils.lerp(arms[i].rotation.x,-legs[i].rotation.x*.7,blend);}cape.rotation.x=moving?-.12:0;const p=player.position;p.y=groundY(p.x,p.z);updateChunks();updateDust(dt);const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));if(first){camera.position.copy(p);camera.position.y+=2.12;camera.lookAt(camera.position.clone().addScaledVector(f,Math.cos(pitch)).add(new THREE.Vector3(0,-Math.sin(pitch),0)));}else{const focus=p.clone().add(new THREE.Vector3(0,1.85,0));let d=5.8;for(let q=.6;q<=5.8;q+=.25){const xx=focus.x-f.x*q,zz=focus.z-f.z*q;if(focus.y+Math.tan(pitch)*q<groundY(xx,zz)+.35){d=Math.max(.55,q-.3);break;}}camera.position.copy(focus).addScaledVector(f,-d);camera.position.y=Math.max(focus.y+Math.tan(pitch)*d,groundY(camera.position.x,camera.position.z)+.4);camera.lookAt(focus.addScaledVector(f,1.2));}stableSun(p);camera.updateMatrixWorld();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
+document.querySelector('#version').textContent='V2.14';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Estabilidade Visual e Movimentação');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
