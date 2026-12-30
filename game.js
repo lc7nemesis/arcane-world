@@ -1,4 +1,4 @@
-// Arcane World V0.58.1 — oito biomas procedurais
+// Arcane World V0.59 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.58.1: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.59: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -128,7 +128,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.58.1: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.59: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -304,7 +304,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.58.1: redistribute only secret sanctuaries after the existing world is planned.
+// V0.59: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -536,7 +536,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.58.1: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.59: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -849,7 +849,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.58.1: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.59: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -879,9 +879,9 @@ if(forge&&Math.abs(forge.x-(cx*64+32))<100&&Math.abs(forge.z-(cz*64+32))<100){
  const own=(x,z)=>Math.floor((forge.x+x)/64)===cx&&Math.floor((forge.z+z)/64)===cz;
  const b=(x,z,w,d,y,hh,m=forgeStone,solid=false,rot=identity)=>{if(!own(x,z))return;instance(blockGeo,m,X+x,h+y+hh/2,Z+z,w,hh,d,rot);if(solid)obstacles.push([forge.x+x,forge.z+z,0,w/2,d/2]);};
  const cyl=(x,z,w,y,hh,m=forgeStone,g=forgeDisk)=>{if(own(x,z))instance(g,m,X+x,h+y+hh/2,Z+z,w,hh,w);};
- if(own(0,0)){instance(forgeTri,forgeShell,X,h,Z,1,1,1);cyl(0,0,130,-.18,.30,forgeStone,forgeFloorGeo);cyl(0,0,6,0,2.8,forgeSilver,forgeBowl);cyl(0,0,5.8,2.55,.12,forgeLava);obstacles.push([forge.x,forge.z,3.1]);}
+ if(own(0,0)){instance(forgeTri,forgeShell,X,h,Z,1,1,1);cyl(0,0,130,-.18,.30,forgeStone,forgeFloorGeo);}
  for(let i=-29;i<=29;i+=2){b(i,-29,2,1,0,2,forgeStone,true);b(-29,i,1,2,0,2,forgeStone,true);b(29,i,1,2,0,2,forgeStone,true);if(Math.abs(i)>5)b(i,29,2,1,0,2,forgeStone,true);}
- for(const k of [-1,1]){b(k*5.5,29,1.2,2,0,8,celestialGold);for(let i=0;i<4;i++){const z=-15+i*9;b(k*12,z,5,2.8,0,1.25,forgeStone,true);b(k*12,z,5.4,3,.95,.3,forgeSilver);if(i%2===0){b(k*12,z,1.5,.8,1.25,.7,forgeSilver);b(k*12,z,2.4,.8,1.95,.35,forgeSilver);}}}
+ for(const k of [-1,1]){b(k*5.5,29,1.2,2,0,8,celestialGold);b(k*2.5,29.8,4.95,.55,.12,7.8,forgeStone,true);for(let j=0;j<5;j++)b(k*2.5,30.12,4.8,.15,.5+j*1.65,.18,forgeSilver);b(k*.55,30.25,.24,.3,3.5,.65,celestialGold);}
  for(let i=0;i<16;i++){const a=(i+.5)*Math.PI/8,x=52*Math.sin(a),z=52*Math.cos(a),m=i%2?forgeSilver:celestialGold,n=i%8; if(!own(x,z))continue;cyl(x,z,5,0,1.2);obstacles.push([forge.x+x,forge.z+z,2.5]);const p=(dx,dy,w,hh,d=.6,angle=0)=>instance(blockGeo,m,X+x+dx,h+1.2+dy,Z+z,w,hh,d,new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),angle));
  if(n===4){p(0,4,4.8,6,1);p(0,4,.6,6,1.2);p(0,4,4.8,.6,1.2);}else if(n===6){for(let j=0;j<12;j++){const t=-Math.PI/2+(j+.5)*Math.PI/12;p(3*Math.cos(t),4+3*Math.sin(t),.8,.85,.65,t);}p(0,4,.12,6,.12);}else{p(0,3,.65,6);if(n===0){p(0,6,4,2,1.5);}if(n===1||n===7){p(0,5,3,.5);p(0,7.5,1.1,4.5);instance(crystalGeo,m,X+x,h+11,Z+z,.8,1.3,.5);}if(n===2){instance(crystalGeo,m,X+x,h+8.2,Z+z,1.8,2,1.8);}if(n===3){p(1.2,6,2.7,2.8,1);p(-1.2,6,2.7,2.8,1);}if(n===5)instance(crystalGeo,m,X+x,h+8.7,Z+z,1.1,2.2,.6);}}
 }
@@ -909,7 +909,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.58.1: cache conservative world-space bounds once per streamed chunk.
+// V0.59: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1037,7 +1037,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.58.1: bounded, local visual weather; no gameplay effects.
+// V0.59: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1069,7 +1069,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.58.1: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.59: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1077,8 +1077,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.58.1\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.58.1: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.59\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.59: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1172,7 +1172,7 @@ const curtain=document.createElement('div');curtain.style.cssText='position:fixe
 const bookPanel=document.createElement('div');bookPanel.style.cssText='display:none;position:fixed;inset:8% 15%;z-index:2000;background:#211b13;color:#f3dfb1;border:2px solid #b9934e;padding:20px;overflow:auto;font:16px Georgia;pointer-events:auto';document.body.append(bookPanel);
 bookPanel.innerHTML='<button style="float:right;padding:8px">Fechar</button><h2>Livro da Eternidade</h2><p>Crônicas do mundo conhecido</p><h3>As Terras Ancestrais</h3><p>Oito biomas compõem as terras conhecidas, ligados por estradas, trilhas e pontes sobre abismos.</p><h3>Os Santuários</h3><p>Dez templos secretos guardam os mistérios das eras antigas. O Santuário Profanado testemunha a destruição.</p><h3>A Forja</h3><p>Monumentos de armas cercam o grande templo da criação.</p><h3>O Conhecimento</h3><p>Este livro guarda o passado e o presente, jamais o futuro. Novas crônicas serão acrescentadas à medida que o mundo evoluir.</p>';
 bookPanel.querySelector('button').onclick=()=>{bookPanel.style.display='none';switching=false;};
-function interiorFree(x,z){return Math.hypot(x,z)<19.1&&!interiorObstacles.some(([a,b,r])=>Math.hypot(x-a,z-b)<r+.4);}
+function interiorFree(x,z){return (interior?.userData.kind==='forge'?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<19.1)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
 function buildLibrary(){
  const room=new THREE.Scene();room.background=new THREE.Color(0x17131c);room.fog=new THREE.Fog(0x17131c,90,180);interiorObstacles.length=0;
  const gold=new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null});
@@ -1213,13 +1213,39 @@ function buildLibrary(){
  for(const {g,m,matrices} of batches.values()){const o=new THREE.InstancedMesh(g,m,matrices.length);matrices.forEach((v,i)=>o.setMatrixAt(i,v));o.instanceMatrix.needsUpdate=true;room.add(o);}
  room.add(new THREE.HemisphereLight(0xffe6b8,0x6c688c,2.1));const light=new THREE.DirectionalLight(0xffd99b,2.4);light.position.set(4,18,7);room.add(light);const fill=new THREE.DirectionalLight(0xb4c9ff,.9);fill.position.set(-8,9,-7);room.add(fill);return room;
 }
+function buildForge(){
+ const room=new THREE.Scene();room.userData.kind='forge';room.background=new THREE.Color(0x211516);room.fog=new THREE.Fog(0x211516,95,180);interiorObstacles.length=0;
+ const M=(color,metalness=0,roughness=.8)=>new THREE.MeshStandardMaterial({color,metalness,roughness,envMap:metalness?cinematicProbe?.texture||null:null});
+ const stone=M(0x514348),dark=M(0x29252b),trim=M(0x9a7550,.45,.42),gold=M(0xd6a448,.75,.32),steel=M(0x9ca7b4,.7,.35),wood=M(0x493126),lava=new THREE.MeshStandardMaterial({color:0xff7222,emissive:0xff3500,emissiveIntensity:2.2}),hot=new THREE.MeshStandardMaterial({color:0xffcf65,emissive:0xff7b15,emissiveIntensity:2.6});room.userData.lava=lava;
+ const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(.5,.5,1,20),cone=new THREE.ConeGeometry(.5,1,8),ball=new THREE.SphereGeometry(1,12,8),batches=new Map(),obj=new THREE.Object3D();
+ function P(g,m,x,y,z,w,h,d,ry=0,rz=0){const key=g.uuid+m.uuid;let b=batches.get(key);if(!b)batches.set(key,b={g,m,matrices:[]});obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(0,ry,rz);obj.updateMatrix();b.matrices.push(obj.matrix.clone());}
+ const B=(m,x,y,z,w,h,d,a=0,r=0)=>P(box,m,x,y,z,w,h,d,a,r),C=(m,x,y,z,w,h)=>P(cyl,m,x,y,z,w,h,w),solid=(x,z,w,d)=>interiorObstacles.push([x,z,0,w/2,d/2]);
+ // Four slabs leave an actual opening in the floor, 12 x 9 metres.
+ for(const k of [-1,1]){B(stone,k*18,-.3,0,24,.6,60);B(stone,0,-.3,k*17.25,12,.6,25.5);}
+ B(lava,0,-1.05,0,12,.18,9);for(const k of [-1,1]){B(dark,k*6,-.5,0,.65,1.8,9.8);B(dark,0,-.5,k*4.5,12,1.8,.65);B(stone,k*6,.32,0,.8,.64,9.8);B(stone,0,.32,k*4.5,12,.64,.8);B(trim,k*6,.68,0,.88,.12,9.8);B(trim,0,.68,k*4.5,12,.12,.88);}
+ solid(0,0,12.9,9.9);for(let i=0;i<45;i++){const x=5.6*Math.sin(i*17.3),z=4.1*Math.cos(i*9.7);B(hot,x,-.945,z,.3+.65*Math.sin(i)**2,.015,.08,i*.9);}
+ // Monumental stone chamber, recessed panels and ribbed ceiling.
+ for(const k of [-1,1]){B(dark,k*30,8,0,1,16,60);B(dark,0,8,k*30,60,16,1);for(let j=-24;j<=24;j+=8){for(const y of [1,7,14]){B(trim,k*29.35,y,j,.25,.18,7.6);B(trim,j,y,k*29.35,7.6,.18,.25);}B(stone,k*29.1,7.5,j,.6,13,6.8);B(stone,j,7.5,k*29.1,6.8,13,.6);}}
+ B(dark,0,16.5,0,61,1,61);for(let j=-24;j<=24;j+=8){B(stone,0,15.7,j,59,.7,.8);B(trim,0,15.3,j,59,.12,.35);}
+ for(const k of [-1,1])for(const z of [-21,-7,7,21]){const x=k*22;C(stone,x,.4,z,2.8,.8);C(stone,x,7.8,z,1.9,14);for(const y of [.9,4.8,10.2,14.7])C(trim,x,y,z,2.15,.25);C(stone,x,15,z,2.8,.65);solid(x,z,2.8,2.8);}
+ // Workbenches, anvils, ingots, hammers and racks.
+ for(const k of [-1,1])for(let i=0;i<4;i++){const x=k*14,z=-18+i*12;B(stone,x,.55,z,4.8,1.1,2.5);B(steel,x,1.15,z,5,.22,2.7);solid(x,z,5,2.7);B(dark,x,1.48,z,1.25,.45,.85);B(steel,x,1.82,z,2.1,.3,.8);P(cone,steel,x+.95,1.82,z,.65,.7,.65,0,-Math.PI/2);for(let j=0;j<4;j++)B(j%2?gold:steel,x-1.8+j*.32,1.36,z+.8,.27,.18,.45);B(wood,x+1.5,1.35,z-.65,.85,.1,.12,.3);B(steel,x+1.85,1.45,z-.65,.35,.28,.4);}
+ for(const k of [-1,1])for(const z of [-15,0,15]){const x=k*27;B(wood,x,2,z,.5,4,5);for(let j=0;j<5;j++){const zz=z-1.8+j*.9;B(steel,x-k*.4,2.3,zz,.18,2.3,.26);B(gold,x-k*.4,1.5,zz,.35,.18,.65);B(wood,x-k*.4,1.12,zz,.17,.6,.17);}solid(x,z,1.3,5);}
+ // Furnaces with glowing mouths, metal chimneys and gold insignia.
+ for(const x of [-16,0,16]){B(stone,x,2.5,-25,6,5,4);B(dark,x,1.7,-22.94,3.8,2.5,.16);B(hot,x,1.2,-22.83,3.2,1.1,.12);for(const k of [-1,1])B(trim,x+k*2.15,2.1,-22.7,.45,3.5,.55);B(trim,x,3.85,-22.7,4.8,.45,.6);C(dark,x,9,-25,2.6,8);solid(x,-25,6,4);}
+ for(const k of [-1,1]){const x=k*8;C(stone,x,.45,-18,3.5,.9);B(gold,x,4,-18,.65,6,.65);B(gold,x,6.7,-18,4,1.5,1.2);solid(x,-18,3.5,3.5);}
+ for(const k of [-1,1])for(const z of [-12,0,12]){C(dark,k*9,.6,z,.5,1.2);C(trim,k*9,1.25,z,1.2,.25);P(ball,hot,k*9,1.65,z,.38,.48,.38);solid(k*9,z,1.2,1.2);}
+ B(dark,0,4,29.1,10,8,.45);for(const k of [-1,1]){B(trim,k*5.1,4,28.8,.5,8,.5);B(gold,k*.6,3.8,28.8,.22,.7,.3);}B(trim,0,8.1,28.8,11,.45,.6);
+ for(const {g,m,matrices} of batches.values()){const o=new THREE.InstancedMesh(g,m,matrices.length);matrices.forEach((v,i)=>o.setMatrixAt(i,v));o.instanceMatrix.needsUpdate=true;room.add(o);}
+ room.add(new THREE.HemisphereLight(0xffc79b,0x62515f,1.7));const key=new THREE.DirectionalLight(0xffb477,2.1);key.position.set(5,15,8);room.add(key);const fill=new THREE.DirectionalLight(0xaab7dd,.65);fill.position.set(-8,10,-7);room.add(fill);const fire=new THREE.PointLight(0xff671e,95,23,2);fire.position.set(0,2,0);room.add(fire);return room;
+}
 function resetLibraryInput(){keys.clear();joy.set(0,0);target=null;pid=null;knob.style.transform='translate(-50%, -50%)';}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-async function changeLibrary(){if(switching)return;switching=true;resetLibraryInput();entryButton.style.display='none';curtain.textContent=interior?'Retornando às Terras Ancestrais…':'Biblioteca Sagrada';curtain.style.display='flex';await wait(30);curtain.style.opacity='1';await wait(480);
- try{if(!interior){returnPosition=player.position.clone();returnRotation=player.rotation.y;const room=buildLibrary();interior=room;room.add(player);player.position.set(0,0,15.8);player.rotation.y=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else{const room=interior;scene.add(player);player.position.copy(returnPosition);player.rotation.y=returnRotation;interior=null;const geometries=new Set(),materials=new Set();room.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());document.querySelector('#minimap').style.visibility='';}cameraController.update(.05);renderWorld(cameraController.activeCamera);}catch(e){console.error(e);notify('Falha na transição da biblioteca');}finally{await wait(250);curtain.style.opacity='0';await wait(480);curtain.style.display='none';resetLibraryInput();clock.getDelta();switching=false;}}
-function updateLibraryUI(){if(switching)return;const p=player.position;const read=interior&&Math.hypot(p.x,p.z)<3.6;const exit=interior&&p.z>15&&Math.abs(p.x)<3;const enter=!interior&&Math.abs(p.x-library.x)<3.2&&Math.abs(p.z-library.z-19)<4;entryButton.style.display=read||exit||enter?'block':'none';entryButton.textContent=read?'Ler Livro da Eternidade':exit?'Sair da biblioteca':'Entrar na biblioteca';entryButton.onclick=read?()=>{resetLibraryInput();switching=true;bookPanel.style.display='block';}:changeLibrary;}
+async function changeLibrary(kind='library'){if(switching)return;switching=true;resetLibraryInput();entryButton.style.display='none';curtain.textContent=interior?'Retornando às Terras Ancestrais…':kind==='forge'?'A Forja':'Biblioteca Sagrada';curtain.style.display='flex';await wait(30);curtain.style.opacity='1';await wait(480);
+ try{if(!interior){returnPosition=player.position.clone();returnRotation=player.rotation.y;const room=kind==='forge'?buildForge():buildLibrary();interior=room;room.add(player);player.position.set(0,0,kind==='forge'?25:15.8);player.rotation.y=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else{const room=interior;scene.add(player);player.position.copy(returnPosition);player.rotation.y=returnRotation;interior=null;const geometries=new Set(),materials=new Set();room.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);if(o.isInstancedMesh)o.dispose();});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());document.querySelector('#minimap').style.visibility='';}cameraController.update(.05);renderWorld(cameraController.activeCamera);}catch(e){console.error(e);notify('Falha na transição do interior');}finally{await wait(250);curtain.style.opacity='0';await wait(480);curtain.style.display='none';resetLibraryInput();clock.getDelta();switching=false;}}
+function updateLibraryUI(){if(switching)return;const p=player.position,isForge=interior?.userData.kind==='forge';const read=interior&&!isForge&&Math.hypot(p.x,p.z)<3.6;const exit=interior&&p.z>(isForge?24:15)&&Math.abs(p.x)<3;const enter=!interior&&Math.abs(p.x-library.x)<3.2&&Math.abs(p.z-library.z-19)<4;const enterForge=!interior&&forge&&Math.abs(p.x-forge.x)<5&&Math.abs(p.z-forge.z-32)<3;entryButton.style.display=read||exit||enter||enterForge?'block':'none';entryButton.textContent=read?'Ler Livro da Eternidade':exit?(isForge?'Sair da forja':'Sair da biblioteca'):enterForge?'Entrar na forja':'Entrar na biblioteca';entryButton.onclick=read?()=>{resetLibraryInput();switching=true;bookPanel.style.display='block';}:()=>changeLibrary(enterForge?'forge':'library');}
 
-function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open||switching)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;if(interior){player.position.y=0;cameraController.update(dt);updateLibraryUI();renderWorld(cameraController.activeCamera);return;}updateLibraryUI();player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
+function frame(){forgeLava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);islandMistTime.value=performance.now()*.001;const dt=Math.min(clock.getDelta(),.05);if(worldMap.open||switching)return;let x=joy.x+(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=joy.y+(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const dir=cameraController.movement(x,y,right,down);if(dir.lengthSq()>.001)target=null;else if(target&&!cameraController.thirdMode){dir.subVectors(target,player.position);dir.y=0;if(dir.length()<.5){target=null;dir.set(0,0,0);}}let moving=dir.lengthSq()>.001;if(moving){const oldX=player.position.x,oldZ=player.position.z;dir.normalize();const dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(player.position.x+dx,player.position.z))player.position.x+=dx;if(free(player.position.x,player.position.z+dz))player.position.z+=dz;player.rotation.y=Math.atan2(dir.x,dir.z);moving=Math.hypot(player.position.x-oldX,player.position.z-oldZ)>.0001;if(moving)phase+=dt*11;}for(let i=0;i<2;i++){legs[i].rotation.x=moving?Math.sin(phase+i*Math.PI)*.55:0;arms[i].rotation.x=-legs[i].rotation.x*.7;}cape.rotation.x=moving?-.12+Math.sin(phase)*.045:Math.sin(performance.now()*.002)*.025;if(interior){if(interior.userData.lava)interior.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);player.position.y=0;cameraController.update(dt);updateLibraryUI();renderWorld(cameraController.activeCamera);return;}updateLibraryUI();player.position.y=height(player.position.x,player.position.z);player.position.y=bridgeHeight(player.position.x,player.position.z,player.position.y);if(forge&&Math.hypot(player.position.x-forge.x,player.position.z-forge.z)<64.65)player.position.y=Math.max(player.position.y,forge.y+.12);updateChunks();cameraController.update(dt);sun.position.copy(player.position).add(environment.sunOffset(sunOffset));sun.target.position.copy(player.position);if(performance.now()-lastMap>100){minimap();lastMap=performance.now();}dust.position.copy(player.position);dust.rotation.y=performance.now()*.000025;const haze=.5+.5*Math.sin(player.position.x*.012+player.position.z*.009);const fogOffset=2*Math.hypot(23,19,23);scene.fog.near=cameraController.thirdMode?(cameraController.firstMode?43.75:39):fogOffset+(22+8*haze)*1.15*1.15;scene.fog.far=cameraController.thirdMode?64:65+18*haze+fogOffset;environment.update(dt);updateRegionalAtmosphere(dt);updateVisualWeather(dt);renderWorld(cameraController.activeCamera);}
 // Fixed 30 FPS render cadence; skip unused display refreshes before simulation/render.
 const frameInterval=1000/30;
 let nextFrameTime=null;
@@ -1232,6 +1258,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.58.1';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.59';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
