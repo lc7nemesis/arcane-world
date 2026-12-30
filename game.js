@@ -1,4 +1,4 @@
-// Arcane World V0.64 — oito biomas procedurais
+// Arcane World V0.65 — oito biomas procedurais
 import { createCamera, createCameraController } from "./modules/camera.js";
 import { createPlayer } from "./modules/player.js";
 import { createEnvironment } from "./modules/environment.js";
@@ -21,7 +21,7 @@ document.querySelector('#game-container').appendChild(renderer.domElement);
 const camera=createCamera(THREE,renderer);
 const ambient=new THREE.HemisphereLight(0xb2c9dc,0x40362e,1.25);scene.add(ambient);
 const sun=new THREE.DirectionalLight(0xffd5a0,2.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,near:1,far:100});sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun,sun.target);
-// V0.64: baked procedural HDR reflection probe, no external assets or live captures.
+// V0.65: baked procedural HDR reflection probe, no external assets or live captures.
 let cinematicProbe=null;
 try {
  const w=128,h=64,pixels=new Uint16Array(w*h*4);
@@ -39,7 +39,7 @@ try {
  const pmrem=new THREE.PMREMGenerator(renderer);
  try{cinematicProbe=pmrem.fromEquirectangular(source);}finally{source.dispose();pmrem.dispose();}
 }catch(error){console.warn('Arcane: reflection probe unavailable',error);}
-// V0.64: linear tangent-space normals and packed roughness/metalness.
+// V0.65: linear tangent-space normals and packed roughness/metalness.
 function pbrSurface(m, strength=2, rough=.85, metal=0, owned=null){
  const src=m.map;if(!src?.image)return m;
  const n=Math.min(256,src.image.width),c=document.createElement('canvas');c.width=c.height=n;
@@ -71,7 +71,8 @@ function river(z){const far=THREE.MathUtils.smoothstep(Math.abs(z),100,650);retu
 function abyssWidth(t,seed){const v=.5+.5*Math.sin(t*.0021+seed+1.1*Math.sin(t*.00083+seed));return 7+73*Math.pow(v,2.1);}
 function mainWidth(z){const blend=THREE.MathUtils.smoothstep(Math.abs(z),100,420);return 15*(1-blend)+abyssWidth(z,1.7)*blend;}
 function tributaryWidth(t,join,side){return abyssWidth(t,join*.013+side*2.3);}
-let abyssIsland=null, forge=null;
+let abyssIsland=null, forge=null, eclipseMoat=null;
+function eclipseRadius(x,z){return Math.hypot(x-eclipseMoat.x,z-eclipseMoat.z);}
 function islandRadius(x,z){const dx=x-abyssIsland.x,dz=z-abyssIsland.z,a=Math.atan2(dz,dx);return Math.hypot(dx,dz)-5*Math.sin(a*3)-3*Math.cos(a*5);}
 function riverDistance(x,z){
  let d=Math.abs(x-river(z))*9/mainWidth(z);
@@ -85,6 +86,7 @@ function riverDistance(x,z){
   }
  }
  if(abyssIsland&&Math.abs(x-abyssIsland.x)<170&&Math.abs(z-abyssIsland.z)<170)d=Math.min(d,Math.abs(islandRadius(x,z)-120)*6/18);
+ if(eclipseMoat&&Math.abs(x-eclipseMoat.x)<55&&Math.abs(z-eclipseMoat.z)<55)d=Math.min(d,Math.abs(eclipseRadius(x,z)-40)*1.5);
  return d;
 }
 function road(x){const f=THREE.MathUtils.smoothstep(Math.abs(x),100,380);return -12+9*Math.sin(x*.035)*(1-f)+f*(85*Math.sin(x*.0041)+48*Math.sin(x*.009+1.2)+22*Math.sin(x*.017));}
@@ -141,7 +143,7 @@ for(const [x,z] of [[-1200,0],[-600,0],[600,0],[1200,0],[-1800,-800],[-1800,800]
  const r=reserveLot(x,z+85,5,undefined,ancientCenters.length%4,true);if(r)ancientCenters.push({x:r.x,z:r.z,radius:40});
 }
 function architectureSite(cx,cz){return plannedSites.get(cx+','+cz)||null;}
-// V0.64: deterministic access network, indexed by chunk. Original lots remain fixed.
+// V0.65: deterministic access network, indexed by chunk. Original lots remain fixed.
 const accessIndex=new Map(), accessSegments=[];
 function accessAt(x,z){let d=Infinity,width=0,urban=0;const list=accessIndex.get(Math.floor(x/64)+','+Math.floor(z/64));if(list)for(const e of list){const t=Math.max(0,Math.min(1,((x-e.x)*e.dx+(z-e.z)*e.dz)/e.l2));const q=Math.hypot(x-e.x-t*e.dx,z-e.z-t*e.dz);if(q-e.width<d-width){d=q;width=e.width;urban=e.urban;}}return {d,width,urban};}
 function roadDistance(x,z){return Math.min(originalRoadDistance(x,z),accessAt(x,z).d);}
@@ -177,6 +179,7 @@ function naturalHeight(x,z){const d=riverDistance(x,z);const hills=1-Math.exp(-(
  const dryBase=Math.max(DRY_MIN,base);
  const bank=THREE.MathUtils.lerp(channel,dryBase,smooth(d,6.4,11));
  if(abyssIsland&&Math.abs(x-abyssIsland.x)<170&&Math.abs(z-abyssIsland.z)<170){const r=islandRadius(x,z);if(r<120)return THREE.MathUtils.lerp(-120,abyssIsland.y+25+2*Math.sin(x*.035)*Math.cos(z*.031),smooth(120-r,8,22));if(r<151)return THREE.MathUtils.lerp(-120,roadCut(x,z,bank,d),smooth(r,128,151));}
+ if(eclipseMoat){const r=eclipseRadius(x,z);if(r<49){const a=Math.abs(r-40),lip=3.7+.3*Math.sin(x*.8+z*.6);const land=THREE.MathUtils.lerp(eclipseMoat.y,Math.max(DRY_MIN,base),smooth(r,34,49));return THREE.MathUtils.lerp(eclipseMoat.y-60,land,smooth(a,.7,lip));}}
  return roadCut(x,z,bank,d);
 }
 scanCrossings(t=>[t,road(t)]);for(const a of roadAnchors)scanCrossings(t=>[branchRoad(t,a),t]);
@@ -321,7 +324,7 @@ let branches=0;for(let pass=0;pass<4&&branches<48;pass++)for(const c of footCros
 buildFootpaths();
 
 regionalSplit=true;
-// V0.64: redistribute only secret sanctuaries after the existing world is planned.
+// V0.65: redistribute only secret sanctuaries after the existing world is planned.
 // Preserve library, ruined sanctuary, forest discoveries and pedestrian network.
 for(const t of secretTemples){const k=Math.floor(t.x/64)+','+Math.floor(t.z/64);plannedSites.delete(k);siteCache.delete(k);}
 secretTemples.length=0;
@@ -372,6 +375,11 @@ function placeForge(){
  console.warn('Forge placement unavailable');
 }
 placeForge();
+if(villain){
+ eclipseMoat={x:villain.x,z:villain.z,y:siteHeight(villain)};
+ addAccess(villain.x,villain.z+27,villain.x,villain.z+55,6,.8);
+ addBridge(t=>[villain.x,villain.z+t],30,48,{type:5,width:12});
+}
 fractalReady=true;
 
 function biomeValue(q,k){return THREE.MathUtils.lerp(biomes[q.a][k],biomes[q.b][k],q.t);}
@@ -454,12 +462,12 @@ function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223
 const terrainClipDepth={value:80};
 const islandMistTime={value:0};
 grass.onBeforeCompile=function(shader){
- shader.uniforms.islandMistTime=islandMistTime;shader.uniforms.islandMistCenter={value:new THREE.Vector2(abyssIsland.x,abyssIsland.z)};
+ shader.uniforms.eclipseMistCenter={value:new THREE.Vector2(eclipseMoat?.x??99999,eclipseMoat?.z??99999)};shader.uniforms.islandMistTime=islandMistTime;shader.uniforms.islandMistCenter={value:new THREE.Vector2(abyssIsland.x,abyssIsland.z)};
  shader.uniforms.arcTerrainClipDepth=terrainClipDepth;
  shader.vertexShader='attribute vec3 roadData; varying vec3 vRoadData; attribute vec3 soilA; attribute vec3 soilB; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld; varying float vAbyssY;\n'+shader.vertexShader;
  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  vAbyssY=(modelMatrix*vec4(position,1.0)).y; vRoadData=roadData; vSoilA=soilA; vSoilB=soilB; vSoilWorld=(modelMatrix*vec4(position,1.0)).xz;`);
- shader.fragmentShader=`uniform float islandMistTime; uniform vec2 islandMistCenter; varying vec3 vRoadData; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld; varying float vAbyssY;
+ shader.fragmentShader=`uniform vec2 eclipseMistCenter; uniform float islandMistTime; uniform vec2 islandMistCenter; varying vec3 vRoadData; varying vec3 vSoilA; varying vec3 vSoilB; varying vec2 vSoilWorld; varying float vAbyssY;
  float soilHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  `+shader.fragmentShader;
  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -489,6 +497,7 @@ grass.onBeforeCompile=function(shader){
  vec3 paving=vec3(0.82+0.28*soilHash(floor(tile)))*(1.0-0.38*joint)+joint*vec3(0.015,0.055,0.012);
  diffuseColor.rgb*=mix(vec3(1.0),mix(dirtTone,paving,vRoadData.y),vRoadData.x);
  float ir=length(p-islandMistCenter); float mist=smoothstep(95.0,110.0,ir)*(1.0-smoothstep(140.0,153.0,ir))*(1.0-smoothstep(-90.0,-8.0,vAbyssY));
+ mist=max(mist,(1.0-smoothstep(2.0,5.0,abs(length(p-eclipseMistCenter)-40.0)))*(1.0-smoothstep(-35.0,-5.0,vAbyssY)));
  vec3 mistColor=mix(vec3(.38,.025,.075),vec3(.19,.035,.48),.5+.5*sin(p.x*.09+p.y*.07+islandMistTime*.3));
  diffuseColor.rgb=mix(diffuseColor.rgb,mistColor,mist*.9);
  `);
@@ -508,7 +517,7 @@ grass.customProgramCacheKey=()=> 'arcane-terrain-soils-v047';
 function vegetationPatch(x,z){const a=.5+.5*Math.sin(x*.095+2*Math.sin(z*.067))*Math.cos(z*.083+Math.sin(x*.041));const b=.5+.5*Math.sin(x*.31+z*.19)*Math.cos(z*.27-x*.13);return THREE.MathUtils.smoothstep(a*.76+b*.24,.23,.78);}
 function vegetationPoint(random,i,centers){if(i%5===0)return [random()*64,random()*64];const c=centers[i%centers.length],a=random()*Math.PI*2,d=Math.pow(random(),1.7)*c[2];return [c[0]+Math.cos(a)*d,c[1]+Math.sin(a)*d];}
 function vegetationCenters(random){return Array.from({length:34},()=>[random()*64,random()*64,1.5+random()*5]);}
-function vegetationClear(x,z){if(trailAt(x,z)<.25)return false;if(desertAt(x,z))return false;if(riverDistance(x,z)<7||roadDistance(x,z)<4)return false;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<b.length/2+2&&Math.abs(-dx*b.uz+dz*b.ux)<4)return false;}return true;}
+function vegetationClear(x,z){if(eclipseMoat&&Math.abs(x-eclipseMoat.x)<16&&z-eclipseMoat.z>27&&z-eclipseMoat.z<56)return false;if(trailAt(x,z)<.25)return false;if(desertAt(x,z))return false;if(riverDistance(x,z)<7||roadDistance(x,z)<4)return false;for(const b of bridgeIndex.get(Math.floor(x/64)+','+Math.floor(z/64))||[]){const dx=x-b.x,dz=z-b.z;if(Math.abs(dx*b.ux+dz*b.uz)<b.length/2+2&&Math.abs(-dx*b.uz+dz*b.ux)<4)return false;}return true;}
 const regionalPlants=biomes.map((_,i)=>{const m=groundPlantMat.clone();m.color.setHex([0xffffff,0xdce9ad,0xd6a66e,0x91cbb0,0xd5b978,0x929fff,0xe04450,0xb9bdc2][i]);return m;});
 const regionalFerns=biomes.map((_,i)=>{const m=fernMat.clone();m.color.copy(regionalPlants[i].color);return m;});
 // V0.33.2: shared procedural architectural palette.
@@ -554,6 +563,7 @@ const forgeShell=new THREE.MeshStandardMaterial({color:0x51474a,roughness:.9,sid
 
 const eclipseStone=templeMasonry.clone();eclipseStone.color.set(0x353039);eclipseStone.roughness=.42;
 const eclipseRed=new THREE.MeshStandardMaterial({color:0x8a2019,emissive:0x9b2010,emissiveIntensity:.7});
+const guardianGeo=new THREE.SphereGeometry(.5,12,8);
 const eclipseRing=new THREE.TorusGeometry(1,.045,10,64),eclipseDisk=new THREE.CircleGeometry(1,64);
 function makeChunk(cx,cz){const group=new THREE.Group();group.position.set(cx*SIZE,0,cz*SIZE);scene.add(group);const r=rng(Math.imul(cx,73856093)^Math.imul(cz,19349663)^9123);const floor=mesh(terrain(cx,cz),grass,group,32,0,32);floor.castShadow=false;const obstacles=[];const site=getSite(cx,cz);const discovery=forestDiscoveries.get(cx+','+cz);const inSite=(x,z)=>(forge&&Math.hypot(x-forge.x,z-forge.z)<65)||trailAt(x,z)<.65||(discovery&&Math.hypot(x-discovery.x,z-discovery.z)<15)||gatewayClear(x,z)||(site&&Math.max(Math.abs(x-site.x),Math.abs(z-site.z))<27);r();
 // V0.23.3: intersect the actual terrain triangles with the water level.
@@ -570,7 +580,7 @@ if(false){const x=10+r()*7,z=9+r()*7,wx=cx*64+x,wz=cz*64+z;if(riverDistance(wx,w
 
 const batches=new Map();
 function instance(g,m,x,y,z,sx,sy,sz,rotation){if(g===fernGeo||g===broadleafGeo||g===bloomGeo||g===litterGeo||g===capGeo||m===mushStem||m===moss||foliageGeo.includes(g)){if(desertAt(cx*64+x,cz*64+z)){if(m===moss)m=stone;else return;}}const key=g.uuid+m.uuid;let batch=batches.get(key);if(!batch){batch={g,m,matrices:[]};batches.set(key,batch);}dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.quaternion.copy(rotation||identity);dummy.updateMatrix();batch.matrices.push(dummy.matrix.clone());}
-// V0.64: eight structural archetypes, sharing the existing geometry/material batches.
+// V0.65: eight structural archetypes, sharing the existing geometry/material batches.
 const treeProfiles=[
  [1.06,1.20,1.25,1.15,.95,.12], // robust
  [1.42,.58,.72,.65,1.12,.10], // slender
@@ -900,7 +910,7 @@ for(const g of cityGates){
   else{for(const side of [-1,1]){b(x+side*1.45,z,y+4.5,1.25,6.5,1.8,masonry);b(x+side*1.45,z,y+7.85,1.7,.45,2.2);}b(x,z,y+8.35,4.6,.65,2.1,buildMetal);gem(5.5,1.25,2.1);}
  }
 }
-// V0.64: local, batched forest landmarks; no map markers or dynamic lights.
+// V0.65: local, batched forest landmarks; no map markers or dynamic lights.
 if(discovery){
  const X=32,Z=32,rr=rng(Math.imul(cx,8171)^Math.imul(cz,9137)^440),h=(x,z)=>height(discovery.x+x,discovery.z+z);
  const yaw=a=>new THREE.Quaternion().setFromAxisAngle(up,a);
@@ -939,6 +949,27 @@ if(forge&&Math.abs(forge.x-(cx*64+32))<100&&Math.abs(forge.z-(cz*64+32))<100){
  if(n===4){p(0,4,4.8,6,1);p(0,4,.6,6,1.2);p(0,4,4.8,.6,1.2);}else if(n===6){for(let j=0;j<12;j++){const t=-Math.PI/2+(j+.5)*Math.PI/12;p(3*Math.cos(t),4+3*Math.sin(t),.8,.85,.65,t);}p(0,4,.12,6,.12);}else{p(0,3,.65,6);if(n===0){p(0,6,4,2,1.5);}if(n===1||n===7){p(0,5,3,.5);p(0,7.5,1.1,4.5);instance(crystalGeo,m,X+x,h+11,Z+z,.8,1.3,.5);}if(n===2){instance(crystalGeo,m,X+x,h+8.2,Z+z,1.8,2,1.8);}if(n===3){p(1.2,6,2.7,2.8,1);p(-1.2,6,2.7,2.8,1);}if(n===5)instance(crystalGeo,m,X+x,h+8.7,Z+z,1.1,2.2,.6);}}
 }
 
+// Monumental guardians on the outer bank, streamed with their own chunk.
+if(eclipseMoat)for(const side of [-1,1]){
+ const wx=eclipseMoat.x+side*10,wz=eclipseMoat.z+49;
+ if(Math.floor(wx/64)!==cx||Math.floor(wz/64)!==cz)continue;
+ const X=wx-cx*64,Z=wz-cz*64,Y=height(wx,wz);
+ const shape=(g,m,x,y,z,a,b,c,rz=0,ry=0)=>instance(g,m,X+x,Y+y,Z+z,a,b,c,new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ry,rz)));
+ const S=(x,y,z,a,b,c,rz=0)=>shape(guardianGeo,eclipseStone,x,y,z,a,b,c,rz);
+ const B=(m,x,y,z,a,b,c)=>shape(blockGeo,m,x,y,z,a,b,c);
+ B(eclipseStone,0,.65,0,5,1.3,5);B(celestialGold,0,1.35,0,4.7,.15,4.7);B(eclipseStone,0,1.65,0,4.2,.45,4.2);
+ for(const k of [-1,1]){
+ S(k*.85,2.2,.3,1.4,.8,2);S(k*.85,3.5,0,1.35,2.7,1.4,k*.12);S(k*.72,5,0,1.55,2.8,1.6,-k*.1);
+ S(k*1.65,7.8,0,1.8,1.8,1.8);S(k*2.05,6.7,.1,1.15,2.4,1.2,k*.3);S(k*2.4,5.4,.5,1.1,1.9,1.15,-k*.15);S(k*2.45,4.7,.7,1.15,1.1,1.3);
+ for(let j=0;j<3;j++)shape(crystalGeo,eclipseStone,k*2.45+(j-1)*.3,4.05,.95,.27,.75,.35);
+ shape(branchGeo,eclipseStone,k*.65,10.6,0,.65,2.1,.65,-k*.42);
+ // Folded, pointed stone wings with ribbed silhouette.
+ for(let j=0;j<4;j++){const a=k*(1.7+j*.65);shape(crystalGeo,eclipseStone,a,8.4-j*.35,-.95,1.45,4.5-j*.4,.48,-k*(.38+j*.12));}
+ S(k*.38,9.3,.53,.5,.34,.38);shape(guardianGeo,celestialGold,k*.38,9.32,.73,.23,.12,.1);
+ }
+ S(0,5.9,0,2.5,2,1.65);S(0,7.25,0,3.1,2.8,1.9);S(0,8.55,0,1.2,1.4,1.2);S(0,9.45,0,1.65,1.8,1.5);S(0,9.02,.6,1.1,.65,.9);
+ obstacles.push([wx,wz,0,2.5,2.5]);
+}
 for(const batch of batches.values()){const o=new THREE.InstancedMesh(batch.g,batch.m,batch.matrices.length);batch.matrices.forEach((m,i)=>o.setMatrixAt(i,m));o.castShadow=batch.g!==forgeFloorGeo&&batch.g!==capGeo&&batch.m!==mushStem&&batch.g!==fernGeo&&batch.m!==groundPlantMat&&!regionalPlants.includes(batch.m)&&batch.m!==litterMat;o.receiveShadow=true;o.computeBoundingSphere();group.add(o);}
 // Sloped deck sections follow the road and share the movement profile.
 for(const b of bridgeIndex.get(cx+','+cz)||[]){
@@ -947,10 +978,10 @@ for(const b of bridgeIndex.get(cx+','+cz)||[]){
  const timber=b.type===0||b.type===2||b.type===4,reinforced=b.type===2||b.type===4;
  function part(u,v,offset,l,h,w,m,sloped=true){const o=mesh(blockGeo,m,group,x+b.ux*u-b.uz*v,Y+b.slope*u+offset,z+b.uz*u+b.ux*v);o.scale.set(l*(sloped?factor:1),h,w);o.rotation.order='YZX';o.rotation.y=angle;o.rotation.z=sloped?pitch:0;return o;}
  const top=.20/Math.cos(pitch);
- part(0,0,-top,L+.06,.40,W,timber?bark:ruinMat);
+ part(0,0,-top,L+.06,.40,W,b.type===5?eclipseStone:timber?bark:ruinMat);
  if(timber){const n=Math.ceil(L/.55);for(let i=0;i<n;i++)part(-L/2+(i+.5)*L/n,0,-.035/Math.cos(pitch),L/n+.025,.07,W,i%3===0?ruinMat:bark);
  for(const side of [-1,1]){part(0,side*(W/2-.16),-.36,L+.06,.30,.25,bark);if(!b.first&&!b.last)part(0,side*(W/2-.12),.42,.18,.84,.18,bark,false);if(reinforced)part(0,side*(W/2-.12),.78,L+.06,b.type===4?.065:.16,b.type===4?.065:.18,bark);}}
- else{for(const side of [-1,1]){part(0,side*(W/2-.12),.29,L+.06,.58,.24,stone);part(0,side*(W/2-.12),.62,L+.06,.13,.32,ruinMat);}}
+ else{for(const side of [-1,1]){part(0,side*(W/2-.12),.29,L+.06,.58,.24,b.type===5?eclipseStone:stone);part(0,side*(W/2-.12),.62,L+.06,.13,.32,b.type===5?celestialGold:ruinMat);}}
  if(b.type!==4&&b.number%(timber?3:4)===0){const base=naturalHeight(b.x,b.z),bottom=Y-.4;if(bottom>base+.1)part(0,0,(base+bottom)/2-Y,timber?.38:.9,bottom-base,W*.85,timber?bark:ruinMat,false);}
  if(!timber){const depth=.35+.65*Math.pow(Math.cos(b.number*Math.PI/4),2);part(0,0,-.4-depth/2,L+.06,depth,W*.88,ruinMat);}
 }
@@ -962,7 +993,7 @@ const ar=rng(Math.imul(cx,9241)^Math.imul(cz,8117)^77);if(!site&&ar()<.018&&orig
 const collisionCells=new Map(), cellSize=8;
 for(const o of obstacles){const [x,z,r,hw,hd]=o;const a=(hw===undefined?r:hw)+.4,b=(hw===undefined?r:hd)+.4;
  for(let i=Math.floor((x-a)/cellSize);i<=Math.floor((x+a)/cellSize);i++)for(let j=Math.floor((z-b)/cellSize);j<=Math.floor((z+b)/cellSize);j++){const k=i+','+j;let list=collisionCells.get(k);if(!list)collisionCells.set(k,list=[]);list.push(o);}}
-// V0.64: cache conservative world-space bounds once per streamed chunk.
+// V0.65: cache conservative world-space bounds once per streamed chunk.
 // Terrain has a custom abyss fog shader: never cull it using ordinary fog.
 group.updateMatrixWorld(true);
 const fogCandidates=[];
@@ -1103,7 +1134,7 @@ function updateRegionalAtmosphere(dt){
 }
 
 
-// V0.64: bounded, local visual weather; no gameplay effects.
+// V0.65: bounded, local visual weather; no gameplay effects.
 const weatherRandom=rng(350913), weatherWind={value:1};
 const originalWindCompile=tuftMat.onBeforeCompile;
 tuftMat.onBeforeCompile=function(shader,renderer){originalWindCompile.call(this,shader,renderer);shader.uniforms.weatherWind=weatherWind;shader.vertexShader='uniform float weatherWind;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('breeze*position.y*.22','breeze*position.y*.22*weatherWind').replace('position.y*.12;','position.y*.12*weatherWind;');};
@@ -1135,7 +1166,7 @@ function updateVisualWeather(dt){
  if(fallingLeaves.visible){for(let i=0;i<leafN;i++){const s=moteSeeds[i+20],x=p.x+wrapWeather(s[0]+t*weatherWind.value*.35-p.x,36),z=p.z+wrapWeather(s[1]+Math.sin(t+s[3])*.8-p.z,36);leafDummy.position.set(x,p.y+((s[2]-t*.45)%7+7)%7,z);leafDummy.rotation.set(t*.8+s[3],t*.6+i,Math.sin(t+s[3]));leafDummy.updateMatrix();fallingLeaves.setMatrixAt(i,leafDummy.matrix);}fallingLeaves.instanceMatrix.needsUpdate=true;}
 }
 
-// V0.64: diffuse solar haze in the existing cinematic pass, no shaft geometry.
+// V0.65: diffuse solar haze in the existing cinematic pass, no shaft geometry.
 const solarHazeDirection=new THREE.Vector3();
 
 // Optional diagnostics; no DOM updates while closed.
@@ -1143,8 +1174,8 @@ const debugButton=document.createElement('button');debugButton.textContent='FPS'
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
 debugButton.addEventListener('click',()=>{debugOpen=!debugOpen;debugPanel.style.display=debugOpen?'block':'none';debugStart=debugLast=performance.now();debugFrames=debugWorst=0;debugPanel.textContent='Medindo...';});
-function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.64\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
-// V0.64: one world render, quarter-resolution highlight extraction, one final pass.
+function debugTick(){if(!debugOpen)return;const now=performance.now();debugFrames++;debugWorst=Math.max(debugWorst,now-debugLast);debugLast=now;const elapsed=now-debugStart;if(elapsed<1000)return;const info=renderer.info;debugPanel.textContent=`ARCANE ENGINE V0.65\nFPS: ${(debugFrames*1000/elapsed).toFixed(1)}\nQuadro médio: ${(elapsed/debugFrames).toFixed(1)} ms\nMaior intervalo: ${debugWorst.toFixed(1)} ms\nChunks: ${chunks.size}\nLotes ocultos pela nevoa: ${fogHiddenCount}\nTriângulos (principal): ${info.render.triangles}\nChamadas (principal): ${info.render.calls}\nGeometrias: ${info.memory.geometries}\nTexturas: ${info.memory.textures}`;debugStart=now;debugFrames=debugWorst=0;}
+// V0.65: one world render, quarter-resolution highlight extraction, one final pass.
 // No vignette. HUD remains outside the post-processing pipeline.
 function createCinematicFilters(){
  if(!renderer.extensions.has('EXT_color_buffer_float'))return null;
@@ -1409,6 +1440,6 @@ function cappedFrame(now){
   if(nextFrameTime<=now+0.25)nextFrameTime=now+frameInterval;
   frame();
 }
-document.querySelector('#version').textContent='V0.64';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
+document.querySelector('#version').textContent='V0.65';frame();loading.classList.add('hidden');renderer.setAnimationLoop(cappedFrame);notify('Arcane World — Terras ancestrais');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='N\u00e3o foi poss\u00edvel iniciar: '+e.message;});
