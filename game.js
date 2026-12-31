@@ -947,10 +947,9 @@ freezeScenery(initialScenery);
   pickups.add(item,model,{x,y,z},radius);
   return model;
  }
- const sword=spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
+ spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
  const shield=spawn('shield',player.position.x-1.45,player.position.z+2.75,.45,1.85);
- spawn('sword',center(19.25)+1.55,19.25,1.1,1.95,sword);
- spawn('axe',center(17),17,.84,1.85);
+ spawn('axe',center(19.25)+1.55,19.25,1.1,1.85);
  spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 freezeScenery(tunnel);
