@@ -192,13 +192,17 @@ export function prepareKick({hips,chest,head}, strike, t, idle) {
   head.rotation.z -= side*(.06*balance+.08*drive);
 }
 
+// Share the extension envelope with the spine so the counterbalance
+// follows the shin even if the kick timing changes.
+export const kickExtension = t => pulse(t,.265,.46,.53,.733);
+
 // Use joint angles for the raised leg. The ground solver assumes an ankle
 // below the hip and would flip the knee when the foot crosses hip height.
 function finishKick({legs,knees,feet,arms,elbows,cape},i,t) {
   const side=i ? 1 : -1;
   const lift=pulse(t,.105,.305,.695,.945);
   const sweep=pulse(t,.303,.638,.65,.94);
-  const whip=pulse(t,.265,.46,.53,.733);
+  const whip=kickExtension(t);
   const fold=pulse(t,.55,.704,.728,.92);
   // The knee opens first. Turn the shin into a lateral cutting plane,
   // allowing the boot to trail the thigh until just before contact.
