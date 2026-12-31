@@ -58,3 +58,6 @@ html, body {
     #minimap { width: 85px; height: 85px; }
     #joystick { width: 90px; height: 90px; }
 }
+
+/* Reserve passive HUD regions so a touch here cannot start a camera drag. */
+#minimap, #inventory, #player-info { pointer-events: auto; }
