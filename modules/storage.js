@@ -5,7 +5,8 @@ const grasp=.36, clear=.73;
 
 export const backSword={
   draw:.84, sheathe:1.04,
-  guard:t=>ease((t-clear)/(1-clear)),
+  guard:t=>1-ease(t/.18)+ease((t-clear)/(1-clear)),
+  armedPose:t=>t>clear,
   create:createBackSword
 };
 

@@ -115,3 +115,12 @@ html, body {
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
     #equip { right: calc(max(12px, env(safe-area-inset-right)) + 101px); }
 }
+#equip:disabled { opacity: .45; }
+#test-sword {
+    padding: 0;
+    color: #ffe1ab;
+    font: bold 9px/1.1 Arial, sans-serif;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+#test-sword::first-line { font-size: 16px; }

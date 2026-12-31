@@ -822,14 +822,29 @@ function resolveStrike(){
  resolve(actions,targets,onContact);
 }
 const equipButton=document.getElementById('equip');
-equipButton.addEventListener('click',()=>{
+const testSword=document.getElementById('test-sword');
+testSword.addEventListener('click',()=>{
  if(libraryBusy || portrait.matches || document.hidden)return;
- if(!actions.equip(actions.item ? null : 'sword')){
+ const adding=!actions.item;
+ if(!(adding ? actions.acquire('sword') : actions.remove('sword'))){
   notify('Aguarde o fim do movimento');
   return;
  }
- equipButton.setAttribute('aria-pressed',String(!!actions.item));
- notify(actions.item ? 'Espada equipada' : 'Combate desarmado');
+ const label=adding?'Remover espada de teste':'Adquirir espada de teste';
+ testSword.title=label;
+ testSword.setAttribute('aria-label',label);
+ testSword.firstChild.nodeValue=adding?'−':'+';
+ equipButton.disabled=!adding;
+ equipButton.setAttribute('aria-pressed','false');
+ notify(adding?'Espada adquirida e guardada nas costas':'Espada removida');
+});
+equipButton.addEventListener('click',()=>{
+ if(libraryBusy || portrait.matches || document.hidden)return;
+ if(!actions.toggleGrip()){
+  notify('Aguarde o fim do movimento');
+  return;
+ }
+ equipButton.setAttribute('aria-pressed',String(actions.mode==='draw'));
 });
 function requestAction(name){
  if(!libraryBusy && !portrait.matches && !document.hidden)actions[name]();

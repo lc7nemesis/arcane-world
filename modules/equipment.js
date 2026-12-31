@@ -29,7 +29,7 @@ export function createLoadout(T,rig,wrist,mat,mesh,bake){
       const model=build(T,wrist,mat,mesh);
       bake(model);
       cache.set(item,{
-        item,model,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
+        item,model,style,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
       });
     }
     current=cache.get(item);

@@ -398,18 +398,20 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
       sleeve.setDrawRange(0,armed?sleeveCount:Infinity);
     }
     elbows[0].rotation.set(0,0,0);
-    rig.style=armed ? equipped.pose : null;
+    // Blend from the bare stance to the carried stance without engaging guard.
+    const swordPose=armed && (!handling || equipped.style.storage.armedPose(action.carry));
+    rig.style=swordPose ? equipped.pose : null;
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
     if(!handling && action && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
-    if(armed && (!handling || action.guard>0))rig.style.finish();
+    if(rig.style)rig.style.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
-    if(equipped)equipped.detect(action,targets,onHit);
+    if(equipped && action.wielded)equipped.detect(action,targets,onHit);
     else if(action.impact && targets.size)detect(action.strike,targets,onHit);
   }
   return {player,legs,arms,cape,joints,animate,detect,resolve};
