@@ -1,4 +1,4 @@
-import { preparePunch } from './actions.js';
+import { preparePunch, prepareKick } from './actions.js';
 
 // The model faces +Z. Joint lengths and offsets are in unscaled model space.
 export function createGait(T, rig) {
@@ -70,6 +70,7 @@ export function createGait(T, rig) {
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
     const punching = action?.mode==='attack' && action.strike<2;
+    if(action?.mode==='attack' && action.strike>=2)prepareKick(rig,action.strike,action.progress,idle);
     const step = punching ? preparePunch(rig,action.strike,action.progress,idle) : 0;
     for(let i=0;i<2;i++){
       const side = i*2-1;

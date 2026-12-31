@@ -146,6 +146,60 @@ function punchArms({arms,elbows,cape}, i, t) {
   cape.rotation.z += side*(.017*chamber-.045*pulse(t,.26,.55,.61,1));
 }
 
+// Load the support leg before solving either ankle. In motion the gait
+// already transfers weight, so taper the additional lateral displacement.
+export function prepareKick({hips,chest,head}, strike, t, idle) {
+  const side = strike === 2 ? -1 : 1;
+  const load = pulse(t,0,.15,.17,.36);
+  const balance = pulse(t,.02,.25,.72,.98);
+  const drive = pulse(t,.2,.45,.5,.78);
+  const settle = pulse(t,.71,.86,.87,1);
+  const shift = -side*(.104*balance+.012*load)*(.3+.7*idle);
+  const drop = .049*load+.043*balance-.017*drive+.042*settle;
+  const lean = .044*load-.066*balance-.131*drive+.035*settle;
+  const counter = side*(.17*drive-.085*load);
+  hips.position.x += shift;
+  hips.position.y -= drop;
+  hips.position.z = (.046*drive-.018*load)*idle;
+  hips.rotation.y += side*(.1*load-.18*drive);
+  chest.position.x += shift;
+  chest.position.y -= drop;
+  chest.position.z += hips.position.z;
+  chest.rotation.x += lean;
+  chest.rotation.y += counter;
+  chest.rotation.z += side*.053*balance;
+  head.rotation.x -= .76*lean;
+  head.rotation.y -= .8*counter;
+  head.rotation.z -= side*.043*balance;
+}
+
+// Use joint angles for the raised leg. The ground solver assumes an ankle
+// below the hip and would flip the knee when the foot crosses hip height.
+function finishKick({legs,knees,feet,arms,elbows,cape},i,t) {
+  const lift = pulse(t,.12,.335,.68,.91);
+  const extend = pulse(t,.325,.48,.505,.705);
+  const thigh = legs[i].rotation, knee = knees[i].rotation;
+  const drive = pulse(t,.27,.435,.56,.73);
+  thigh.x += (-1.28-.56*drive-thigh.x)*lift;
+  thigh.z *= 1-lift;
+  knee.x += (1.87-1.60*extend-knee.x)*lift;
+  const boot = feet[i].rotation;
+  boot.x += (-.2+.42*extend-boot.x)*lift;
+  boot.y *= 1-lift;
+  boot.z *= 1-lift;
+
+  const guard = pulse(t,0,.23,.68,1);
+  const sweep = pulse(t,.18,.47,.53,.87);
+  for(let j=0;j<2;j++){
+    const arm=arms[j].rotation, elbow=elbows[j].rotation;
+    const same = j===i;
+    arm.x += (-.46-arm.x)*guard+(same ? .99 : -.24)*sweep;
+    arm.z += (j ? 1 : -1)*(.15*guard+(same ? .33 : .12)*sweep);
+    elbow.x += (-1.53-elbow.x)*guard+(same ? .79 : -.12)*sweep;
+  }
+  cape.rotation.z += (i ? -1 : 1)*.046*pulse(t,.24,.53,.59,.94);
+}
+
 // Applied after the locomotion solver, without changing the camera or root yaw.
 export function poseAction(rig, state) {
   const {hips,chest,head,arms,elbows,legs,knees,feet,cape} = rig;
@@ -153,34 +207,7 @@ export function poseAction(rig, state) {
   let lower = 0;
   if (state.mode === 'attack') {
     if (state.strike < 2) return punchArms(rig,state.strike,t);
-    const i = state.strike%2, side = i ? 1 : -1;
-    const guard = pulse(t,0,.23,.66,1);
-    const extend = pulse(t,.22,.48,.52,.83);
-    const twist = side*(.16*guard-.56*extend);
-    hips.rotation.y += twist;
-    chest.rotation.y += twist*-.55;
-    head.rotation.y -= twist*-.45;
-    chest.rotation.x += -.19*extend;
-    const shift = -side*.104*guard;
-    hips.position.x += shift;
-    chest.position.x += shift;
-    chest.rotation.z += side*.055*guard;
-    lower = guard*.028;
-    for (let j=0;j<2;j++) {
-      const arm = arms[j].rotation, elbow = elbows[j].rotation;
-      arm.x += (-.49-arm.x)*guard;
-      elbow.x += (-1.72-elbow.x)*guard;
-      arm.z += (j ? 1 : -1)*.18*guard;
-    }
-    const lift = pulse(t,.04,.32,.69,.98);
-    const leg = legs[i].rotation, knee = knees[i].rotation;
-    leg.x += (-1.22-leg.x)*lift-.68*extend;
-    leg.z *= 1-lift;
-    knee.x += (1.54-knee.x)*lift-1.27*extend;
-    feet[i].rotation.x += (.12-feet[i].rotation.x)*lift;
-    arms[i].rotation.x += .95*extend;
-    elbows[i].rotation.x += .77*extend;
-    cape.rotation.z += .11*twist;
+    return finishKick(rig,state.strike%2,t);
   } else {
     const push = state.mode === 'push' ? smooth(t) : 0;
     const air = state.mode === 'air' ? pulse(t,0,.28,.55,1) : 0;
@@ -202,7 +229,6 @@ export function poseAction(rig, state) {
   chest.position.y -= lower;
   // Shorten the support leg by bending both joints equally about the ankle.
   for (let i=0;i<2;i++) {
-    if (state.mode==='attack' && state.strike===i+2) continue;
     const knee = knees[i].rotation;
     const flex = Math.acos(Math.max(-1,Math.cos(knee.x/2)-lower/.882))-knee.x/2;
     legs[i].rotation.x -= flex;
