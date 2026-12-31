@@ -77,14 +77,15 @@ export function layOnPaving(T,model,paving,x,y,z,yaw){
   // Limit samples to its footprint so neighbouring stones cannot lift it.
   const axe=model.name==='axe';
   const long=model.name==='colossal';
-  const pivot=long ? .73 : .48;
+  const twin=model.name==='twinblade';
+  const pivot=twin ? 0 : long ? .73 : .48;
   for(let i=0;i<=64;i++){
-    const along=(i/64-.5)*(long ? 1.86 : 1.36);
+    const along=(i/64-.5)*(twin ? 2.18 : long ? 1.86 : 1.36);
     if(axe && along>.53)continue;
     for(const cross of [-.025,0,.025]){
       const h=surface(x+along*dx+cross*dz,z+along*dz-cross*dx);
       if(!Number.isFinite(h))continue;
-      const thickness=long ? (along<-.82 ? .049 : along<-.54 ? .044 : .018) : axe
+      const thickness=twin ? (Math.abs(along)<.24 ? .048 : .021) : long ? (along<-.82 ? .049 : along<-.54 ? .044 : .018) : axe
         ? (along>.26 && along<.38 ? .074 : along<-.63 ? .041 : .03)
         : (along<-.58 ? .049 : along<-.31 ? .043 : .012);
       samples.push([along,h+thickness]);

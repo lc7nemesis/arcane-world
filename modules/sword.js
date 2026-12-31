@@ -35,11 +35,23 @@ export function createSword(T,wrist,mat,mesh,profile){
     strand(root,iron,[[0,0,.11,.026],[s*.071,0,.108,.018],[s*.128,0,.126,.013],[s*.15,0,.152,.006]],8);
     strand(root,gold,[[s*.024,0,.122,.008],[s*.089,0,.126,.006],[s*.147,0,.154,.01],[s*.153,0,.161,.001]]);
   }
+  const rings=profile?.rings ?? [[heel,.039,.01],[.235,.038,.009],[.77,.027,.006],[.91,.02,.005],[tip,.0003,.0002]];
+  forgeBlade(T,root,mesh,steel,rings);
+  // Align the cutting edges with the flexion plane of the grip.
+  for(const part of root.children){
+    part.updateMatrix();
+    part.geometry.applyMatrix4(part.matrix).rotateZ(Math.PI/2);
+    part.position.set(0,0,0);
+    part.rotation.set(0,0,0);
+  }
+  return root;
+}
+
+export function forgeBlade(T,root,mesh,steel,rings){
   // Flat bevels border a recessed fuller on both faces.
   const vertices=[],colors=[],indices=[];
   const cross=[[-1,0,1.45],[-.73,.78,1.1],[-.26,1,.85],[-.15,.63,.47],
     [.15,.63,.47],[.26,1,.85],[.73,.78,1.1],[1,0,1.45]];
-  const rings=profile?.rings ?? [[heel,.039,.01],[.235,.038,.009],[.77,.027,.006],[.91,.02,.005],[tip,.0003,.0002]];
   for(const side of [-1,1])for(let i=1;i<cross.length;i++){
     const start=vertices.length/3;
     for(const [z,w,h] of rings){
@@ -56,15 +68,7 @@ export function createSword(T,wrist,mat,mesh,profile){
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  mesh(geo,steel,root,0,0,0);
-  // Align the cutting edges with the flexion plane of the grip.
-  for(const part of root.children){
-    part.updateMatrix();
-    part.geometry.applyMatrix4(part.matrix).rotateZ(Math.PI/2);
-    part.position.set(0,0,0);
-    part.rotation.set(0,0,0);
-  }
-  return root;
+  return mesh(geo,steel,root,0,0,0);
 }
 
 // Sweep the blade between successive samples, clipping to the active interval.

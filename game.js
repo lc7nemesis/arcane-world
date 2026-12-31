@@ -861,9 +861,10 @@ function completePickup(ok){
   sun.shadow.needsUpdate=true;
   equipButton.hidden=!actions.item;
   if(actions.item){
-   equipButton.title='Sacar ou guardar '+equipment.get(actions.item).label;
+   const weapon=equipment.get(actions.item);
+   equipButton.title='Sacar ou guardar '+weapon.label;
    equipButton.setAttribute('aria-label',equipButton.title);
-   weaponIcon.setAttribute('d',actions.item==='axe'?'M3 21 19 5M9 3Q15 4 21 10L17 15Q14 9 6 9Z':swordPath);
+   weaponIcon.setAttribute('d',weapon.icon ?? swordPath);
   }
   shieldButton.hidden=!actions.leftItem;
   notify('Equipamento armazenado');

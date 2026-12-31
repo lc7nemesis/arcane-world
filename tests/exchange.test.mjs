@@ -163,3 +163,45 @@ test('colossal sword uses the offensive slot and remains stored until manually d
   assert.equal(actor.shieldHeld,true);
   assert.equal(actor.possession(DEFENSE),defense);
 });
+
+test('twinblade stays on the back for bare strikes and cycles both ends under manual control',()=>{
+  const {actor,exchange,request,add,world}=setup();
+  const twin=add('twinblade');
+  assert.equal(exchange.offer(twin).command,'ADQUIRIR');
+  assert.ok(request(twin));
+  assert.ok(request(add('shield')));
+  assert.ok(actor.attack());
+  assert.equal(actor.style.id,'unarmed');
+  actor.update(1,position,0);
+  assert.equal(actor.carry,0);
+  assert.ok(actor.toggleShield());
+  actor.update(1,position,0);
+  assert.ok(actor.toggleGrip());
+  actor.update(.5,position,0);
+  assert.equal(actor.attack(),false);
+  actor.update(.6,position,0);
+  assert.equal(actor.style.id,'twinblade');
+  assert.ok(actor.attack());
+  const order=[];
+  for(let frame=0;frame<180 && actor.mode==='attack';frame++){
+    if(actor.impact && order.at(-1)!==actor.sequence){
+      order.push(actor.sequence);
+      assert.equal(actor.strike,(order.length-1)%4);
+    }
+    if(actor.progress>.87 && order.length<5)actor.attack();
+    actor.update(1/30,position,0);
+  }
+  assert.equal(order.length,5);
+  actor.update(6,position,0);
+  assert.equal(actor.wielded,true);
+  const sword=add('colossal');
+  assert.equal(exchange.offer(sword).command,'TROCAR');
+  assert.ok(request(sword));
+  assert.equal(actor.mode,'sheathe');
+  actor.update(1.2,position,0);
+  assert.ok(exchange.update(position));
+  assert.equal(world.nearest(position).model,twin.model);
+  assert.equal(actor.item,'colossal');
+  assert.equal(actor.wielded,false);
+  assert.equal(actor.shieldHeld,true);
+});
