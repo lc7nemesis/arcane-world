@@ -9,7 +9,7 @@ export function createGait(T, rig) {
   const tau = Math.PI * 2;
   const angle = cosine => Math.acos(T.MathUtils.clamp(cosine, -1, 1));
   const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
-  let cycle = 0, time = 0, weight = 0, run = 0, forward = 0, sideways = 0;
+  let cycle = 0, time = 0, weight = 0, velocity = 0, impulse = 0, forward = 0, sideways = 0;
   let cloak = 0, cloakSpeed = 0;
 
   // Two-link inverse kinematics. Solve in the rotating pelvis frame, then
@@ -37,28 +37,36 @@ export function createGait(T, rig) {
     time += dt;
     const distance = Math.hypot(dx,dz);
     const speed = distance/dt;
-    const moving = speed > .01;
+    const moving = distance > 0;
     const blend = 1-Math.exp(-dt*16);
     weight += ((moving ? 1 : 0)-weight)*blend;
     if (!moving && weight < .001) weight = 0;
+    const previous = velocity;
+    velocity += (speed-velocity)*(1-Math.exp(-dt*24));
+    impulse = T.MathUtils.clamp(impulse*Math.exp(-dt*10)+(velocity-previous)/4,-1,1);
+    const trot = T.MathUtils.smoothstep(velocity,2.1,4.8);
+    const sprint = T.MathUtils.smoothstep(velocity,4.6,7);
+    const run = .52*trot+.48*sprint;
+    const walk = T.MathUtils.smoothstep(velocity,0,2);
+    const reaction = (!action || action.mode==='ready') ? impulse : 0;
     if (moving) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       const turn = weight < .5 ? 1 : 1-Math.exp(-dt*22);
       forward += ((dx*s+dz*c)/distance-forward)*turn;
       sideways += ((dx*c-dz*s)/distance-sideways)*turn;
-      run += (T.MathUtils.smoothstep(speed,2.5,6.8)-run)*blend;
     }
 
     // One cycle spans two steps. During support the foot travels backwards
     // exactly one model-space unit for each unit the root advances.
-    const stride = 1.52+2.08*run;
+    const stride = .48+.73*velocity/(1+.09*velocity);
     if (moving) cycle = (cycle+distance/stride)%1;
-    const stance = .54-.29*run;
+    const stance = Math.min(.58-.33*run,(.78+.11*run)/stride);
     const span = stride*stance/player.scale.x;
     const beat = tau*(cycle-stance*.5);
     const transfer = Math.cos(beat)*weight;
     const twist = Math.sin(beat)*weight;
-    rig.strideTwist = twist*forward;
+    const activity = .55+.32*walk+.35*run;
+    rig.strideTwist = twist*forward*activity;
     rig.strideBounce = Math.cos(2*beat)*weight;
     const breath = Math.sin(time*1.55)+.18*Math.sin(time*3.1);
     const idle = 1-weight;
@@ -68,10 +76,10 @@ export function createGait(T, rig) {
     hips.position.z = 0;
     hips.position.x = -transfer*(.038-.015*run);
     hips.position.y = .99-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
-    hips.rotation.y = -.095*twist*forward;
+    hips.rotation.y = -.095*rig.strideTwist;
     chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
-    chest.rotation.set(weight*forward*(.055+.088*run)+.008*idle*breath,
-      .108*twist*forward+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
+    chest.rotation.set(weight*forward*(.026+.026*walk+.094*trot+.078*sprint)+.086*reaction*forward+.008*idle*breath,
+      .108*rig.strideTwist+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
     if(guard)unarmedBody(rig,guard,idle,sway,breath,transfer);
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
@@ -89,7 +97,7 @@ export function createGait(T, rig) {
       const coast = edge*Math.max(0,1-edge/.12)**2*(1-stance)*stride/player.scale.x;
       const travel = phase<=stance ? span*(.5-phase/stance) :
         -span*.5*Math.cos(Math.PI*swing)+(swing<.5 ? -coast : coast);
-      const lift = arc*arc*(.115+.17*run)*(1-.38*Math.cos(Math.PI*swing));
+      const lift = arc*arc*(.052+.063*walk+.19*run)*(1-.38*Math.cos(Math.PI*swing));
       // Shorter vertical excursion and a wider track for guarded steps.
       // Keep the same stride clock and ground speed as exploration.
       // Only the airborne foot may leave its guard offset during a kick.
@@ -103,8 +111,8 @@ export function createGait(T, rig) {
         weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead+side*.097*track*idle,weight*roll);
 
       const pump = side*Math.sin(beat-.17)*weight;
-      const drive = pump*(.29+.21*run)*(forward+.28*lateral);
-      const flex = weight*(.25+.46*run);
+      const drive = pump*(.145+.155*walk+.26*trot+.17*sprint)*(forward+.28*lateral);
+      const flex = weight*(.10+.15*walk+.51*trot+.29*sprint);
       shoulders(i,side,drive,flex,transfer,idle*breath);
       if(guard)unarmedHands(rig,i,guard,sway,breath,pump);
     }
