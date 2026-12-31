@@ -68,7 +68,7 @@ export function createSword(T,wrist,mat,mesh){
 
 // Sweep the blade between successive samples, clipping to the active interval.
 // World transforms are sampled after the road/interior frame has been resolved.
-export function createBladeSweep(T,weapon){
+export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0){
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),d=a.clone();
   const p=a.clone(),q=a.clone(),r=a.clone(),s=a.clone(),nearest=a.clone();
   const triangle=new T.Triangle(),seen=new Set();
@@ -86,8 +86,8 @@ export function createBladeSweep(T,weapon){
     }
     if(!targets.size){last=0;return;}
     weapon.updateWorldMatrix(true,false);
-    c.set(0,0,heel).applyMatrix4(weapon.matrixWorld);
-    d.set(0,0,tip).applyMatrix4(weapon.matrixWorld);
+    c.set(0,edgeY,startZ).applyMatrix4(weapon.matrixWorld);
+    d.set(0,edgeY,endZ).applyMatrix4(weapon.matrixWorld);
     const t=action.progress;
     if(!last){a.copy(c);b.copy(d);}
     const [open,close]=action.style.active;

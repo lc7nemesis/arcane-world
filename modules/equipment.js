@@ -1,3 +1,4 @@
+import { createAxe, warAxe } from './axe.js';
 import { createShield, lightShield } from './shield.js';
 import { backSword } from './storage.js';
 import { createSword, createBladeSweep, createSwordPose } from './sword.js';
@@ -11,6 +12,7 @@ export const oneHand = {
 };
 export const ATTACK='ATAQUE', DEFENSE='DEFESA';
 export const equipment = new Map([
+  ['axe', {category:ATTACK,label:'machado',style:warAxe,model:createAxe}],
   ['sword', {category:ATTACK,label:'espada',style:oneHand, model:createSword}],
   ['shield', {category:DEFENSE,label:'escudo',style:lightShield, model:createShield}]
 ]);

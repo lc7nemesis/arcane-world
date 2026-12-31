@@ -7,7 +7,7 @@ export const backSword={
   draw:.84, sheathe:1.04,
   guard:t=>1-ease(t/.18)+ease((t-clear)/(1-clear)),
   armedPose:t=>t>clear,
-  create:createBackSword
+  create:createBackMount
 };
 
 // Build a local joint frame with -Y along the limb and +Z in its bend plane.
@@ -56,12 +56,13 @@ function makeSheath(T,mount,mat,mesh,bake){
   bake(mount);
 }
 
-function createBackSword(T,rig,wrist,model,mat,mesh,bake){
+export function createBackMount(T,rig,wrist,model,mat,mesh,bake,profile){
+
   const {arms,elbows,hips,chest,head}=rig;
   const upper=arms[0], fore=elbows[0], shoulder=upper.parent;
   const thorax=shoulder.parent;
   const mount=new T.Group();
-  mount.name='backScabbard';
+  mount.name=profile?.name ?? 'backScabbard';
   thorax.add(mount);
   const identity=new T.Quaternion();
   const grip=model.position.clone(), gripRotation=model.quaternion.clone();
@@ -73,10 +74,10 @@ function createBackSword(T,rig,wrist,model,mat,mesh,bake){
     return {upper:u,fore:u.clone().invert().multiply(f),
       wrist:new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.asin(lower.dot(edge))-model.rotation.x)};
   }
-  const reach=pose([-.59,.39,.7],[.42,.83,-.36],[.6,-.24,-.76]);
-  const hold=pose([-.49,.865,-.09],[.45,-.17,-.876],[.58,-.815,0]);
-  const lift=pose([-.54,.835,-.08],[.13,.32,-.94],[.12,-.99,.05]);
-  const wide=pose([-.9,.36,.24],[-.36,.77,.52],[-.96,.03,.28]);
+  const reach=profile ? pose(...profile.reach) : pose([-.59,.39,.7],[.42,.83,-.36],[.6,-.24,-.76]);
+  const hold=profile ? pose(...profile.hold) : pose([-.49,.865,-.09],[.45,-.17,-.876],[.58,-.815,0]);
+  const lift=profile ? pose(...profile.lift) : pose([-.54,.835,-.08],[.13,.32,-.94],[.12,-.99,.05]);
+  const wide=profile ? pose(...profile.wide) : pose([-.9,.36,.24],[-.36,.77,.52],[-.96,.03,.28]);
 
   // Forward kinematics at grasp defines the socket itself. No world-space
   // reparenting error, even on a moving actor or under the scaled road frame.
@@ -84,7 +85,8 @@ function createBackSword(T,rig,wrist,model,mat,mesh,bake){
     .applyQuaternion(hold.fore).add(fore.position).applyQuaternion(hold.upper)
     .add(upper.position).add(shoulder.position);
   mount.quaternion.copy(hold.upper).multiply(hold.fore).multiply(hold.wrist).multiply(gripRotation);
-  makeSheath(T,mount,mat,mesh,bake);
+  (profile?.support ?? makeSheath)(T,mount,mat,mesh,bake);
+  const twist=new T.Quaternion(),shaft=new T.Vector3(0,0,1);
 
   function interpolate(from,to,f){
     upper.quaternion.slerpQuaternions(from.upper,to.upper,f);
@@ -99,7 +101,7 @@ function createBackSword(T,rig,wrist,model,mat,mesh,bake){
   return {
     mount,
     prepare(t){
-      const pull=ease(t/.35)*(1-ease((t-.48)/.52));
+      const pull=(profile?.effort ?? 1)*ease(t/.35)*(1-ease((t-.48)/.52));
       hips.rotation.y-=.17*pull;
       chest.rotation.y-=.44*pull;
       chest.rotation.z+=.16*pull;
@@ -118,6 +120,12 @@ function createBackSword(T,rig,wrist,model,mat,mesh,bake){
           model.position.set(0,0,0);
           model.quaternion.identity();
         }
+      }
+      if(profile){
+        // Roll the blade flat against the back on both sides of the handoff.
+        const roll=profile.roll*(1-ease((t-grasp)/.37));
+        model.quaternion.copy(parent===wrist?gripRotation:identity)
+          .multiply(twist.setFromAxisAngle(shaft,roll));
       }
       if(!handling)return;
       const raise=ease(t/.2)*(1-ease((t-clear)/(1-clear)));

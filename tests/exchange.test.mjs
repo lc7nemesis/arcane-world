@@ -101,3 +101,29 @@ test('different models in the same category share one ownership limit',()=>{
     assert.equal(actor.wielded,false);
   }finally{equipment.delete('variant');}
 });
+
+test('axe replaces a drawn sword without releasing the shield, then swaps back',()=>{
+  const {add,request,actor,exchange,world}=setup();
+  const sword=add('sword'),shield=add('shield'),axe=add('axe');
+  assert.equal(exchange.offer(axe).command,'ADQUIRIR');
+  assert.ok(request(sword));
+  assert.ok(request(shield));
+  actor.toggleShield();
+  actor.update(1.2,position,0);
+  let incoming=axe;
+  for(const outgoing of [sword,axe]){
+    assert.ok(actor.toggleGrip());
+    actor.update(1.2,position,0);
+    assert.equal(exchange.offer(incoming).command,'TROCAR');
+    assert.ok(request(incoming));
+    assert.equal(actor.mode,'sheathe');
+    actor.update(1.2,position,0);
+    assert.ok(exchange.update(position));
+    assert.equal(actor.possession(ATTACK).model,incoming.model);
+    assert.equal(actor.wielded,false);
+    assert.equal(actor.shieldHeld,true);
+    assert.equal(actor.possession(DEFENSE).model,shield.model);
+    incoming=world.nearest(position);
+    assert.equal(incoming.model,outgoing.model);
+  }
+});

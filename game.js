@@ -1,5 +1,5 @@
 import { createExchange } from './modules/exchange.js';
-import { DEFENSE } from './modules/equipment.js';
+import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
 // Arcane World V2.24 — Floresta Planície
@@ -827,6 +827,8 @@ function resolveStrike(){
  resolve(actions,targets,onContact);
 }
 const equipButton=document.getElementById('equip');
+const weaponIcon=equipButton.querySelector('path');
+const swordPath=weaponIcon.getAttribute('d');
 const shieldButton=document.getElementById('shield');
 const pickups=createPickups();
 const pickupButton=document.getElementById('pickup');
@@ -858,6 +860,11 @@ function completePickup(ok){
  if(ok){
   sun.shadow.needsUpdate=true;
   equipButton.hidden=!actions.item;
+  if(actions.item){
+   equipButton.title='Sacar ou guardar '+equipment.get(actions.item).label;
+   equipButton.setAttribute('aria-label',equipButton.title);
+   weaponIcon.setAttribute('d',actions.item==='axe'?'M3 21 19 5M9 3Q15 4 21 10L17 15Q14 9 6 9Z':swordPath);
+  }
   shieldButton.hidden=!actions.leftItem;
   notify('Equipamento armazenado');
  }else notify('Troca cancelada. Equipamento mantido.');
@@ -943,6 +950,7 @@ freezeScenery(initialScenery);
  const sword=spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
  const shield=spawn('shield',player.position.x-1.45,player.position.z+2.75,.45,1.85);
  spawn('sword',center(19.25)+1.55,19.25,1.1,1.95,sword);
+ spawn('axe',center(17),17,.84,1.85);
  spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 freezeScenery(tunnel);

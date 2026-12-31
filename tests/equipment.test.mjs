@@ -137,3 +137,24 @@ test('handling preserves the original combat timeout and grip through jumps',()=
   assert.equal(a.style,unarmed);
   assert.equal(a.carry,0);
 });
+
+test('axe stays stored for bare strikes and cycles four heavier cuts only after drawing',()=>{
+  const actor=createActions(),p={y:0};
+  assert.ok(actor.acquire('axe'));
+  assert.ok(actor.attack());
+  assert.equal(actor.style,unarmed);
+  actor.update(1,p,0);
+  assert.equal(actor.carry,0);
+  assert.ok(actor.toggleGrip());
+  actor.update(1.2,p,0);
+  assert.equal(actor.style.id,'warAxe');
+  for(const i of [0,1,2,3,0]){
+    assert.ok(actor.attack());
+    assert.equal(actor.strike,i);
+    assert.ok(actor.style.duration[i]>oneHand.duration[i]);
+    actor.update(1,p,0);
+  }
+  actor.update(6,p,0);
+  assert.equal(actor.guard,0);
+  assert.equal(actor.wielded,true);
+});
