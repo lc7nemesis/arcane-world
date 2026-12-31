@@ -205,3 +205,43 @@ test('twinblade stays on the back for bare strikes and cycles both ends under ma
   assert.equal(actor.wielded,false);
   assert.equal(actor.shieldHeld,true);
 });
+
+for(const held of [false,true]){
+  test('scythe draw, combo and exchange preserve shield held='+held,()=>{
+    const {actor,exchange,request,add,world}=setup();
+    const scythe=add('scythe');
+    assert.equal(exchange.offer(scythe).command,'ADQUIRIR');
+    assert.ok(request(scythe));
+    assert.ok(request(add('shield')));
+    const defense=actor.possession(DEFENSE);
+    if(held){
+      assert.ok(actor.toggleShield());
+      actor.update(1,position,0);
+    }
+    assert.ok(actor.attack());
+    assert.equal(actor.style.id,'unarmed');
+    actor.update(1,position,0);
+    assert.equal(actor.carry,0);
+    assert.ok(actor.toggleGrip());
+    actor.update(1.2,position,0);
+    assert.equal(actor.style.id,'scythe');
+    for(const index of [0,1,2,3,0]){
+      assert.ok(actor.attack());
+      assert.equal(actor.strike,index);
+      actor.update(actor.style.duration[index],position,0);
+    }
+    actor.update(6,position,0);
+    assert.equal(actor.wielded,true);
+    const axe=add('axe');
+    assert.equal(exchange.offer(axe).command,'TROCAR');
+    assert.ok(request(axe));
+    assert.equal(actor.mode,'sheathe');
+    actor.update(1.3,position,0);
+    assert.ok(exchange.update(position));
+    assert.equal(world.nearest(position).model,scythe.model);
+    assert.equal(actor.item,'axe');
+    assert.equal(actor.carry,0);
+    assert.equal(actor.shieldHeld,held);
+    assert.equal(actor.possession(DEFENSE),defense);
+  });
+}

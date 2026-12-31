@@ -30,14 +30,32 @@ export function createPickups(){
   };
 }
 
+// Approximate longitudinal supports in world units. The final vertex
+// pass also includes off-axis features such as the scythe's curved point.
+const footprints={
+  sword:{pivot:.48,span:1.36,thickness:x=>x<-.58 ? .049 : x<-.31 ? .043 : .012},
+  colossal:{pivot:.73,span:1.86,thickness:x=>x<-.82 ? .049 : x<-.54 ? .044 : .018},
+  twinblade:{pivot:0,span:2.18,thickness:x=>Math.abs(x)<.24 ? .048 : .021},
+  axe:{pivot:.48,span:1.36,thickness:x=>x>.53 ? 0 : x>.26 && x<.38 ? .074 : x<-.63 ? .041 : .03},
+  scythe:{pivot:.16,span:2.31,thickness:x=>x>.9 ? .062 : x<-1.05 ? .048 : .033}
+};
+
 // Seat a rigid prop on the actual paving once at spawn. Restrict ray tests
 // to nearby stones instead of querying every instance on the road.
-export function layOnPaving(T,model,paving,x,y,z,yaw){
+export function layOnPaving(T,model,batches,x,y,z,yaw){
+  // The test stations span multiple 20 m batches. Include both sides of
+  // a seam when a long weapon straddles two batches.
+  const first=Math.max(0,Math.floor((z-2)/20));
+  const last=Math.min(batches.length-1,Math.floor((z+2)/20));
+  const paving=batches[first];
   const stone=new T.Mesh(paving.geometry,paving.material);
   const nearby=[],matrix=new T.Matrix4();
-  for(let i=0;i<paving.count;i++){
-    paving.getMatrixAt(i,matrix);
-    if(Math.hypot(matrix.elements[12]-x,matrix.elements[14]-z)<1.6)nearby.push(matrix.clone());
+  for(let b=first;b<=last;b++){
+    const batch=batches[b];
+    for(let i=0;i<batch.count;i++){
+      batch.getMatrixAt(i,matrix);
+      if(Math.hypot(matrix.elements[12]-x,matrix.elements[14]-z)<2)nearby.push(matrix.clone());
+    }
   }
   const ray=new T.Raycaster(),hits=[];
   ray.ray.direction.set(0,-1,0);
@@ -73,22 +91,15 @@ export function layOnPaving(T,model,paving,x,y,z,yaw){
   // Sample across cracks as well as along the blade. The thicker pommel
   // supports the hilt while the blade slopes down towards its point.
   const samples=[];
-  // The axe balances on the butt and the raised studs of the socket.
-  // Limit samples to its footprint so neighbouring stones cannot lift it.
-  const axe=model.name==='axe';
-  const long=model.name==='colossal';
-  const twin=model.name==='twinblade';
-  const pivot=twin ? 0 : long ? .73 : .48;
+  const {pivot,span,thickness}=footprints[model.name] ?? footprints.sword;
   for(let i=0;i<=64;i++){
-    const along=(i/64-.5)*(twin ? 2.18 : long ? 1.86 : 1.36);
-    if(axe && along>.53)continue;
+    const along=(i/64-.5)*span;
+    const depth=thickness(along);
+    if(!depth)continue;
     for(const cross of [-.025,0,.025]){
       const h=surface(x+along*dx+cross*dz,z+along*dz-cross*dx);
       if(!Number.isFinite(h))continue;
-      const thickness=twin ? (Math.abs(along)<.24 ? .048 : .021) : long ? (along<-.82 ? .049 : along<-.54 ? .044 : .018) : axe
-        ? (along>.26 && along<.38 ? .074 : along<-.63 ? .041 : .03)
-        : (along<-.58 ? .049 : along<-.31 ? .043 : .012);
-      samples.push([along,h+thickness]);
+      samples.push([along,h+depth]);
     }
   }
   // Balance the prop about the pickup centre, with support on both sides.

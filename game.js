@@ -260,10 +260,10 @@ const roadBedMat=cobbleMat.clone();roadBedMat.polygonOffset=true;roadBedMat.poly
 const cobbleGeo=new THREE.BoxGeometry(1,1,1,4,2,4);const cp=cobbleGeo.attributes.position;for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i);const l=Math.max(.001,Math.hypot(x,y,z));cp.setXYZ(i,x*.84+x/l*.07,y*.84+y/l*.07+(y>0?.04*noise2(x*8,z*8):0),z*.84+z/l*.07);}cobbleGeo.computeVertexNormals();
 // Twenty metres per batch keeps the curved road outside the view frustum cheap.
 const dummy=new THREE.Object3D();
-let startingPaving;
+const startingPaving=[];
 for(let startRow=0;startRow<400;startRow+=40){
  const cobbles=new THREE.InstancedMesh(cobbleGeo,cobbleMat,400);
- if(startRow===0)startingPaving=cobbles;
+ startingPaving.push(cobbles);
  let ci=0;
 for(let j=startRow;j<startRow+40;j++){const z=j*.5+.25;for(let i=0;i<10;i++){const x=center(z)+(i-4.5)*.88;dummy.position.set(x+(rr()-.5)*.035,height(x,z)+.19+rr()*.012,z);dummy.scale.set(.84+rr()*.025,.17,.46+rr()*.018);dummy.rotation.set(-Math.atan2(base(z+.25)-base(z-.25),.5),Math.atan2(center(z+.25)-center(z-.25),.5)+(rr()-.5)*.025,0);dummy.updateMatrix();cobbles.setMatrixAt(ci,dummy.matrix);cobbles.setColorAt(ci++,new THREE.Color().setScalar(.78+rr()*.22));}}cobbles.receiveShadow=true;scene.add(cobbles);
 }

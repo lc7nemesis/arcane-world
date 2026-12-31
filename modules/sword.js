@@ -73,7 +73,7 @@ export function forgeBlade(T,root,mesh,steel,rings){
 
 // Sweep the blade between successive samples, clipping to the active interval.
 // World transforms are sampled after the road/interior frame has been resolved.
-export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0,halfWidth=.035){
+export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0,halfWidth=.035,endY=edgeY){
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),d=a.clone();
   const p=a.clone(),q=a.clone(),r=a.clone(),s=a.clone(),nearest=a.clone();
   const triangle=new T.Triangle(),seen=new Set();
@@ -92,7 +92,7 @@ export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0,halfWidth
     if(!targets.size){last=0;return;}
     weapon.updateWorldMatrix(true,false);
     c.set(0,edgeY,startZ).applyMatrix4(weapon.matrixWorld);
-    d.set(0,edgeY,endZ).applyMatrix4(weapon.matrixWorld);
+    d.set(0,endY,endZ).applyMatrix4(weapon.matrixWorld);
     const t=action.progress;
     if(!last){a.copy(c);b.copy(d);}
     const [open,close]=action.style.active;
