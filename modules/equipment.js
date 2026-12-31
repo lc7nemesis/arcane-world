@@ -15,19 +15,23 @@ export const equipment = new Map([
 export function createLoadout(T,rig,wrist,mat,mesh,bake){
   const cache=new Map();
   let current=null;
-  return item=>{
+  return (item,existing)=>{
     if(current?.item===item)return current;
     if(current){
       current.model.visible=false;
       current.storage.mount.visible=false;
     }
-    rig.cape.visible=!item;
     current=null;
     if(!item)return null;
-    if(!cache.has(item)){
+    if(existing || !cache.has(item)){
       const {model:build,style}=equipment.get(item);
-      const model=build(T,wrist,mat,mesh);
-      bake(model);
+      const model=existing ?? build(T,wrist,mat,mesh);
+      if(existing){
+        wrist.add(model);
+        model.position.copy(model.userData.grip.position);
+        model.quaternion.copy(model.userData.grip.rotation);
+        model.scale.setScalar(1);
+      }else bake(model);
       cache.set(item,{
         item,model,style,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
       });

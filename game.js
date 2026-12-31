@@ -1,3 +1,4 @@
+import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
 // Arcane World V2.24 — Floresta Planície
 
@@ -59,7 +60,7 @@ function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z
 function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,512,512);for(let i=0;i<18000;i++){const x=r()*512,y=r()*512,v=Math.floor(35+r()*200);t.fillStyle=`rgba(${v},${v},${v},${.05+r()*.23})`;t.fillRect(x,y,kind==='bark'?1+r()*5:2+r()*10,kind==='bark'?12+r()*80:1+r()*8);}if(kind==='bark'){for(let i=0;i<110;i++){let x=r()*512;t.strokeStyle='rgba(35,24,16,.32)';t.lineWidth=1+r()*3;t.beginPath();t.moveTo(x,0);for(let y=0;y<=512;y+=16)t.lineTo(x+Math.sin(y*.045+i)*5,y);t.stroke();}}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;}
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});const skin=mat(0xd4ac85),boots=mat(0x343044);
-const {player,legs,animate,resolve}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
+const {player,legs,animate,resolve,worldItem,receive}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 const interior=null,daylightState={uniforms:{daylight:{value:1}}},solarHazeDirection=new THREE.Vector3();
 const chunks=new Map();let fogHiddenCount=0;
 const {notify}=createHUD(chunks,player);
@@ -257,8 +258,10 @@ const roadBedMat=cobbleMat.clone();roadBedMat.polygonOffset=true;roadBedMat.poly
 const cobbleGeo=new THREE.BoxGeometry(1,1,1,4,2,4);const cp=cobbleGeo.attributes.position;for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i);const l=Math.max(.001,Math.hypot(x,y,z));cp.setXYZ(i,x*.84+x/l*.07,y*.84+y/l*.07+(y>0?.04*noise2(x*8,z*8):0),z*.84+z/l*.07);}cobbleGeo.computeVertexNormals();
 // Twenty metres per batch keeps the curved road outside the view frustum cheap.
 const dummy=new THREE.Object3D();
+let startingPaving;
 for(let startRow=0;startRow<400;startRow+=40){
  const cobbles=new THREE.InstancedMesh(cobbleGeo,cobbleMat,400);
+ if(startRow===0)startingPaving=cobbles;
  let ci=0;
 for(let j=startRow;j<startRow+40;j++){const z=j*.5+.25;for(let i=0;i<10;i++){const x=center(z)+(i-4.5)*.88;dummy.position.set(x+(rr()-.5)*.035,height(x,z)+.19+rr()*.012,z);dummy.scale.set(.84+rr()*.025,.17,.46+rr()*.018);dummy.rotation.set(-Math.atan2(base(z+.25)-base(z-.25),.5),Math.atan2(center(z+.25)-center(z-.25),.5)+(rr()-.5)*.025,0);dummy.updateMatrix();cobbles.setMatrixAt(ci,dummy.matrix);cobbles.setColorAt(ci++,new THREE.Color().setScalar(.78+rr()*.22));}}cobbles.receiveShadow=true;scene.add(cobbles);
 }
@@ -822,21 +825,30 @@ function resolveStrike(){
  resolve(actions,targets,onContact);
 }
 const equipButton=document.getElementById('equip');
-const testSword=document.getElementById('test-sword');
-testSword.addEventListener('click',()=>{
- if(libraryBusy || portrait.matches || document.hidden)return;
- const adding=!actions.item;
- if(!(adding ? actions.acquire('sword') : actions.remove('sword'))){
-  notify('Aguarde o fim do movimento');
+const pickups=createPickups();
+const pickupButton=document.getElementById('pickup');
+let nearbyPickup=null;
+function updatePickup(){
+ const candidate=libraryRoom || activeRegion!==0 ? null : pickups.nearest(player.position);
+ if(candidate===nearbyPickup)return;
+ nearbyPickup=candidate;
+ pickupButton.hidden=!nearbyPickup;
+}
+pickupButton.addEventListener('click',()=>{
+ if(!nearbyPickup || libraryRoom || activeRegion!==0 || libraryBusy || portrait.matches || document.hidden)return;
+ const taken=pickups.take(nearbyPickup,player.position,(item,model)=>{
+  if(!actions.acquire(item))return false;
+  receive(item,model);
+  return true;
+ });
+ updatePickup();
+ if(!taken){
+  if(nearbyPickup)notify('Aguarde o fim do movimento');
   return;
  }
- const label=adding?'Remover espada de teste':'Adquirir espada de teste';
- testSword.title=label;
- testSword.setAttribute('aria-label',label);
- testSword.firstChild.nodeValue=adding?'−':'+';
- equipButton.disabled=!adding;
- equipButton.setAttribute('aria-pressed','false');
- notify(adding?'Espada adquirida e guardada nas costas':'Espada removida');
+ sun.shadow.needsUpdate=true;
+ equipButton.hidden=false;
+ notify('Espada adquirida e guardada nas costas');
 });
 equipButton.addEventListener('click',()=>{
  if(libraryBusy || portrait.matches || document.hidden)return;
@@ -869,6 +881,7 @@ function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  actions.update(dt,p,floor);
  animate(dt,p.x-oldX,p.z-oldZ,yaw,actions);
+ updatePickup();
 }
 function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const moving=movePlayer(dt,libraryFree);resolveStrike();placeCamera(dt,moving);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
 
@@ -878,6 +891,13 @@ function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of 
 // The outdoor sun and scenery are static between pose, visibility and region changes.
 // Grass moves in the shader but only receives shadows. Dust never casts them.
 freezeScenery(initialScenery);
+// Add after freezing the static region so the weapon can move to an actor.
+{
+ const x=player.position.x+1.55,z=player.position.z+3.25,y=groundY(x,z);
+ const sword=worldItem('sword',initialScenery);
+ layOnPaving(THREE,sword,startingPaving,x,y,z,-1.05);
+ pickups.add('sword',sword,{x,y,z},1.95);
+}
 freezeScenery(tunnel);
 freezeScenery(gateGround);
 sun.shadow.autoUpdate=false;

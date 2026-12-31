@@ -30,8 +30,6 @@ html, body {
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; text-shadow: 0 1px 2px #000; }
 #minimap { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 132px; height: 132px; background: var(--panel); border: 2px solid var(--gold); border-radius: 8px; overflow: hidden; }
 #minimap-canvas { display: block; width: 100%; height: 100%; }
-#inventory { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
-.slot { width: 38px; height: 38px; border: 1px solid var(--gold); border-radius: 5px; background: var(--panel); }
 #abilities { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: repeat(2, 48px); gap: 8px; pointer-events: auto; }
 .ability { width: 48px; height: 48px; border: 1px solid var(--gold); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #50507e, #171d35); color: #fff; font-size: 17px; font-weight: bold; touch-action: none; cursor: pointer; }
 .ability:active { transform: scale(.94); filter: brightness(1.4); }
@@ -46,21 +44,18 @@ html, body {
     #player-info { width: 155px; padding: 8px; }
     #player-info h2 { font-size: 12px; }
     #minimap { width: 90px; height: 90px; }
-    #inventory { bottom: calc(145px + env(safe-area-inset-bottom)); }
-    .slot { width: 32px; height: 32px; }
     #joystick { width: 100px; height: 100px; }
     #abilities { grid-template-columns: repeat(2, 44px); }
     .ability { width: 44px; height: 44px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-    #inventory { bottom: max(12px, env(safe-area-inset-bottom)); }
     #player-info { padding: 7px; }
     #minimap { width: 85px; height: 85px; }
     #joystick { width: 90px; height: 90px; }
 }
 
 /* Reserve passive HUD regions so a touch here cannot start a camera drag. */
-#minimap, #inventory, #player-info { pointer-events: auto; }
+#minimap, #player-info { pointer-events: auto; }
 
 #actions {
     position: absolute;
@@ -96,7 +91,7 @@ html, body {
     #actions button { width: 52px; height: 52px; font-size: 9px; }
 }
 
-/* Temporary equipment switch beside the minimap. */
+/* Manual grip control beside the minimap. */
 #equip {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
@@ -115,12 +110,18 @@ html, body {
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
     #equip { right: calc(max(12px, env(safe-area-inset-right)) + 101px); }
 }
-#equip:disabled { opacity: .45; }
-#test-sword {
-    padding: 0;
-    color: #ffe1ab;
-    font: bold 9px/1.1 Arial, sans-serif;
+#pickup {
+    position: absolute;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    background: #29251cef;
+    color: #ffe2a2;
+    font: bold 14px Arial, sans-serif;
+    pointer-events: auto;
     touch-action: manipulation;
-    cursor: pointer;
 }
-#test-sword::first-line { font-size: 16px; }

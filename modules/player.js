@@ -1,4 +1,4 @@
-import { createLoadout } from './equipment.js';
+import { createLoadout, equipment } from './equipment.js';
 import { sculpt } from './sculpt.js';
 import { createSpine } from './spine.js';
 import { createHitDetector, poseAction } from './actions.js';
@@ -259,7 +259,8 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(style==='long')for(const s of [-1,1])ell(head,hair,s*.095,-.083,-.057,.045,.145,.067);
   }
   // Layered collar and shoulder-anchored traveling cloak.
-  const cape=mantle(THREE,player,mesh,surface);
+  // Keep the attachment for future garments without allocating a cloak at spawn.
+  const cape=appearance.cape ? mantle(THREE,player,mesh,surface) : joint(player,0,1.59,-.129);
   form(player,hood,[[1.505,.279,.169,0],[1.579,.242,.184,-.015],
     [1.623,.174,.147,-.02],[1.657,.127,.129,-.022]]);
   band(player,trim,1.526,.279,.178,.015);
@@ -383,6 +384,11 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const chest=new THREE.Object3D();
   player.scale.setScalar(1.15);
   const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape};
+  function worldItem(item,parent){
+    const model=equipment.get(item).model(THREE,parent,mat,mesh);
+    bakeJoint(THREE,model,finishes);
+    return model;
+  }
   const select=createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
   let equipped=null;
   const articulate=createSpine(THREE,rig);
@@ -414,5 +420,9 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(equipped && action.wielded)equipped.detect(action,targets,onHit);
     else if(action.impact && targets.size)detect(action.strike,targets,onHit);
   }
-  return {player,legs,arms,cape,joints,animate,detect,resolve};
+  function receive(item,model){
+    equipped=select(item,model);
+    equipped.storage.place(0,false);
+  }
+  return {player,legs,arms,cape,joints,animate,detect,resolve,worldItem,receive};
 }

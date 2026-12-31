@@ -8,6 +8,7 @@ export function createSword(T,wrist,mat,mesh){
   wrist.add(root);
   root.position.set(.004,-.073,.005);
   root.rotation.x=.34;
+  root.userData.grip={position:root.position.clone(),rotation:root.quaternion.clone()};
   const steel=mat(0xb3c9d8), gold=mat(0xe6b868), iron=mat(0x46566b);
   steel.metalness=gold.metalness=iron.metalness=.6;
   const leather=mat(0x492a22), wrap=mat(0x945433);

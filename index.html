@@ -27,19 +27,13 @@
                 <span id="mana-text">100 / 100</span>
             </div>
         </div>
-        <button id="equip" type="button" aria-label="Sacar ou guardar espada" aria-pressed="false" title="Sacar ou guardar espada" disabled>
+        <button id="equip" type="button" aria-label="Sacar ou guardar espada" aria-pressed="false" title="Sacar ou guardar espada" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 10-10 4-1-1 4-10 10m-6-5 8 8m-5-3-5 5m-1-2 3 3"/></svg>
         </button>
         <div id="minimap">
             <canvas id="minimap-canvas"></canvas>
         </div>
-        <div id="inventory">
-            <button type="button" class="slot" id="test-sword" aria-label="Adquirir espada de teste" title="Adquirir espada de teste">+<br>Espada</button>
-            <div class="slot" id="artifact-2"></div>
-            <div class="slot" id="artifact-3"></div>
-            <div class="slot" id="artifact-4"></div>
-            <div class="slot" id="artifact-5"></div>
-        </div>
+        <button id="pickup" type="button" hidden>Adquirir espada</button>
         <div id="actions">
             <button type="button" id="jump" aria-keyshortcuts="Space">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10 12 3l7 7M12 4v13M5 21h14"/></svg>
