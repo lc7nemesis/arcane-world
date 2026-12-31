@@ -127,3 +127,39 @@ test('axe replaces a drawn sword without releasing the shield, then swaps back',
     assert.equal(incoming.model,outgoing.model);
   }
 });
+
+test('colossal sword uses the offensive slot and remains stored until manually drawn',()=>{
+  const {actor,add,request,exchange,world}=setup();
+  const blade=add('colossal');
+  assert.equal(exchange.offer(blade).command,'ADQUIRIR');
+  assert.ok(request(blade));
+  assert.ok(request(add('shield')));
+  const defense=actor.possession(DEFENSE);
+  assert.equal(actor.possession(ATTACK).model,blade.model);
+  assert.equal(actor.acquire('axe'),false);
+  assert.ok(actor.attack());
+  assert.equal(actor.style.id,'unarmed');
+  actor.update(1,position,0);
+  assert.equal(actor.carry,0);
+  assert.ok(actor.toggleShield());
+  actor.update(1,position,0);
+  assert.ok(actor.toggleGrip());
+  actor.update(1.2,position,0);
+  assert.equal(actor.style.id,'colossal');
+  for(const i of [0,1,2,3,0]){
+    assert.ok(actor.attack());
+    assert.equal(actor.strike,i);
+    actor.update(1,position,0);
+  }
+  const axe=add('axe');
+  assert.equal(exchange.offer(axe).command,'TROCAR');
+  assert.ok(request(axe));
+  assert.equal(actor.mode,'sheathe');
+  actor.update(1.3,position,0);
+  assert.ok(exchange.update(position));
+  assert.equal(world.nearest(position).model,blade.model);
+  assert.equal(actor.item,'axe');
+  assert.equal(actor.carry,0);
+  assert.equal(actor.shieldHeld,true);
+  assert.equal(actor.possession(DEFENSE),defense);
+});

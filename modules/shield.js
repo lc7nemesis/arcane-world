@@ -179,8 +179,9 @@ export function createShieldRig(T,rig,model,mat,mesh,bake){
       const brace=attack && action.wielded && action.strike%2 ? Math.sin(Math.PI*Math.min(1,action.progress/.42))**2 : 0;
       const ready=attack || action.mode==='draw' || action.mode==='sheathe' ? action.guard : g;
       const gx=.42-.18*ready+cross*force+.14*lift+.085*air+.08*brace;
-      const gy=hips.position.y+.078+.43*ready+.025*sway*ready+.035*step+.10*air;
-      const gz=.295+.17*ready-.15*force+.042*step-.07*brace;
+      const tuck=attack && action.wielded ? action.style.shieldTuck?.(action.strike,action.progress) ?? 0 : 0;
+      const gy=hips.position.y-.32*tuck+.078+.43*ready+.025*sway*ready+.035*step+.10*air;
+      const gz=.295-.13*tuck+.17*ready-.15*force+.042*step-.07*brace;
       target.lerp(axis.set(gx,gy,gz),draw);
       const reach=ease(t/.36);
       solve(reach,draw*(.27+.73*ready-.58*force),dt);

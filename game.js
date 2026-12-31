@@ -1,5 +1,5 @@
 import { createExchange } from './modules/exchange.js';
-import { DEFENSE, equipment } from './modules/equipment.js';
+import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
 // Arcane World V2.24 — Floresta Planície
@@ -949,7 +949,13 @@ freezeScenery(initialScenery);
  }
  spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
  const shield=spawn('shield',player.position.x-1.45,player.position.z+2.75,.45,1.85);
- spawn('axe',center(19.25)+1.55,19.25,1.1,1.85);
+ // New offensive test models occupy successive stations on the right.
+ let station=0;
+ for(const [item,definition] of equipment){
+  if(item==='sword'||definition.category!==ATTACK)continue;
+  const z=19.25+4*station++;
+  spawn(item,center(z)+1.55,z,1.1,1.85);
+ }
  spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 freezeScenery(tunnel);

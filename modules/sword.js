@@ -2,9 +2,9 @@ import { sculpt } from './sculpt.js';
 
 // Grip origin inside the closed fingers. Local +Z follows the sharpened edge.
 const heel=.132, tip=1.005;
-export function createSword(T,wrist,mat,mesh){
+export function createSword(T,wrist,mat,mesh,profile){
   const root=new T.Group();
-  root.name='sword';
+  root.name=profile?.id ?? 'sword';
   wrist.add(root);
   root.position.set(.004,-.073,.005);
   root.rotation.x=.34;
@@ -30,7 +30,8 @@ export function createSword(T,wrist,mat,mesh){
   lathe(gold,[[-.152,.042],[-.143,.045],[-.135,.043]]);
   lathe(gold,[[-.112,.027],[-.098,.028]]);
   lathe(gold,[[.085,.024],[.096,.036],[.124,.039],[heel,.033]]);
-  for(const s of [-1,1]){
+  if(profile)profile.guard(root,iron,gold,lathe,strand);
+  else for(const s of [-1,1]){
     strand(root,iron,[[0,0,.11,.026],[s*.071,0,.108,.018],[s*.128,0,.126,.013],[s*.15,0,.152,.006]],8);
     strand(root,gold,[[s*.024,0,.122,.008],[s*.089,0,.126,.006],[s*.147,0,.154,.01],[s*.153,0,.161,.001]]);
   }
@@ -38,7 +39,7 @@ export function createSword(T,wrist,mat,mesh){
   const vertices=[],colors=[],indices=[];
   const cross=[[-1,0,1.45],[-.73,.78,1.1],[-.26,1,.85],[-.15,.63,.47],
     [.15,.63,.47],[.26,1,.85],[.73,.78,1.1],[1,0,1.45]];
-  const rings=[[heel,.039,.01],[.235,.038,.009],[.77,.027,.006],[.91,.02,.005],[tip,.0003,.0002]];
+  const rings=profile?.rings ?? [[heel,.039,.01],[.235,.038,.009],[.77,.027,.006],[.91,.02,.005],[tip,.0003,.0002]];
   for(const side of [-1,1])for(let i=1;i<cross.length;i++){
     const start=vertices.length/3;
     for(const [z,w,h] of rings){
@@ -68,7 +69,7 @@ export function createSword(T,wrist,mat,mesh){
 
 // Sweep the blade between successive samples, clipping to the active interval.
 // World transforms are sampled after the road/interior frame has been resolved.
-export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0){
+export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0,halfWidth=.035){
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),d=a.clone();
   const p=a.clone(),q=a.clone(),r=a.clone(),s=a.clone(),nearest=a.clone();
   const triangle=new T.Triangle(),seen=new Set();
@@ -98,7 +99,7 @@ export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0){
       for(const target of targets){
         if(seen.has(target))continue;
         const {center,radius}=target.bounds;
-        const width=radius+.035;
+        const width=radius+halfWidth;
         if(touches(p,q,s,center,width)||touches(p,s,r,center,width)){
           seen.add(target);
           onHit(target,action.strike);
