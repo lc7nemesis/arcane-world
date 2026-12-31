@@ -1,3 +1,5 @@
+import { createExchange } from './modules/exchange.js';
+import { DEFENSE } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
 // Arcane World V2.24 — Floresta Planície
@@ -828,31 +830,50 @@ const equipButton=document.getElementById('equip');
 const shieldButton=document.getElementById('shield');
 const pickups=createPickups();
 const pickupButton=document.getElementById('pickup');
-let nearbyPickup=null;
-function updatePickup(){
- const candidate=libraryRoom || activeRegion!==0 ? null : pickups.nearest(player.position);
- if(candidate===nearbyPickup)return;
- nearbyPickup=candidate;
- pickupButton.hidden=!nearbyPickup;
- if(candidate)pickupButton.textContent=candidate.item==='shield'?'Adquirir escudo':'Adquirir espada';
+// A matching model can reuse the exact support transform of the vacated spot.
+function returnToGround(previous,entry){
+ const {model}=previous;
+ initialScenery.add(model);
+ if(previous.item===entry.item){
+  model.position.copy(entry.model.position);
+  model.quaternion.copy(entry.model.quaternion);
+  model.scale.copy(entry.model.scale);
+ }else{
+  const {x,y,z}=entry.position;
+  layOnPaving(THREE,model,startingPaving,x,y,z,-1.05);
+ }
+}
+const exchange=createExchange(pickups,actions,receive,returnToGround);
+const pickupPosition=()=>libraryRoom || activeRegion!==0 ? null : player.position;
+let offer=null;
+function refreshPickup(){
+ const position=pickupPosition();
+ const candidate=!exchange.waiting && position ? pickups.nearest(position) : null;
+ if(candidate===(offer?.entry ?? null))return;
+ offer=exchange.offer(candidate);
+ pickupButton.hidden=!offer;
+ if(offer)pickupButton.textContent=offer.command+' '+offer.label;
+}
+function completePickup(ok){
+ if(ok){
+  sun.shadow.needsUpdate=true;
+  equipButton.hidden=!actions.item;
+  shieldButton.hidden=!actions.leftItem;
+  notify('Equipamento armazenado');
+ }else notify('Troca cancelada. Equipamento mantido.');
+ refreshPickup();
 }
 pickupButton.addEventListener('click',()=>{
- if(!nearbyPickup || libraryRoom || activeRegion!==0 || libraryBusy || portrait.matches || document.hidden)return;
- const shield=nearbyPickup.item==='shield';
- const taken=pickups.take(nearbyPickup,player.position,(item,model)=>{
-  if(!actions.acquire(item))return false;
-  receive(item,model);
-  return true;
- });
- updatePickup();
- if(!taken){
-  if(nearbyPickup)notify('Aguarde o fim do movimento');
+ if(!offer || libraryBusy || portrait.matches || document.hidden)return;
+ const button=offer.category===DEFENSE ? shieldButton : equipButton;
+ if(!exchange.request(offer,pickupPosition())){
+  refreshPickup();
+  notify('Aproxime-se e aguarde o fim do movimento');
   return;
  }
- sun.shadow.needsUpdate=true;
- if(shield)shieldButton.hidden=false;
- else equipButton.hidden=false;
- notify(shield?'Escudo adquirido e preso à cintura':'Espada adquirida e guardada nas costas');
+ button.setAttribute('aria-pressed','false');
+ if(exchange.waiting)refreshPickup();
+ else completePickup(true);
 });
 shieldButton.addEventListener('click',()=>{
  if(libraryBusy || portrait.matches || document.hidden)return;
@@ -893,7 +914,9 @@ function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  actions.update(dt,p,floor);
  animate(dt,p.x-oldX,p.z-oldZ,yaw,actions);
- updatePickup();
+ const result=exchange.update(pickupPosition());
+ if(result===null)refreshPickup();
+ else completePickup(result);
 }
 function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const moving=movePlayer(dt,libraryFree);resolveStrike();placeCamera(dt,moving);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
 
@@ -905,15 +928,22 @@ function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of 
 freezeScenery(initialScenery);
 // Add after freezing the static region so the weapon can move to an actor.
 {
- const x=player.position.x+1.55,z=player.position.z+3.25,y=groundY(x,z);
- const sword=worldItem('sword',initialScenery);
- layOnPaving(THREE,sword,startingPaving,x,y,z,-1.05);
- pickups.add('sword',sword,{x,y,z},1.95);
- const spot={x:player.position.x-1.45,z:player.position.z+2.75};
- spot.y=groundY(spot.x,spot.z);
- const shield=worldItem('shield',initialScenery);
- layOnPaving(THREE,shield,startingPaving,spot.x,spot.y,spot.z,.45);
- pickups.add('shield',shield,spot,1.85);
+ function spawn(item,x,z,yaw,radius,source){
+  const y=groundY(x,z);
+  const model=source ? source.clone() : worldItem(item,initialScenery);
+  if(source){
+   // Share baked geometry and materials, but keep independent scene nodes.
+   if(source.userData.grip)model.userData.grip=source.userData.grip;
+   initialScenery.add(model);
+  }
+  layOnPaving(THREE,model,startingPaving,x,y,z,yaw);
+  pickups.add(item,model,{x,y,z},radius);
+  return model;
+ }
+ const sword=spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
+ const shield=spawn('shield',player.position.x-1.45,player.position.z+2.75,.45,1.85);
+ spawn('sword',center(19.25)+1.55,19.25,1.1,1.95,sword);
+ spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 freezeScenery(tunnel);
 freezeScenery(gateGround);

@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ATTACK,DEFENSE,equipment} from '../modules/equipment.js';
+import {createActions} from '../modules/actions.js';
+import {createPickups} from '../modules/pickups.js';
+import {createExchange} from '../modules/exchange.js';
+
+const position={x:0,y:0,z:0};
+function setup(){
+  const world=createPickups();
+  const actor=createActions();
+  const transfers=[];
+  const exchange=createExchange(world,actor,
+    (item,model)=>transfers.push(['receive',model]),
+    previous=>transfers.push(['place',previous.model]));
+  const add=item=>world.add(item,{},position,1);
+  const request=entry=>exchange.request(exchange.offer(entry),position);
+  return {world,actor,exchange,transfers,add,request};
+}
+
+for(const [item,category,other,otherCategory] of [
+  ['sword',ATTACK,'shield',DEFENSE], ['shield',DEFENSE,'sword',ATTACK]
+]){
+  test(category+' swaps physical instances after stowing only the selected category',()=>{
+    const {world,actor,exchange,transfers,add,request}=setup();
+    const first=add(item);
+    assert.equal(exchange.offer(first).command,'ADQUIRIR');
+    assert.ok(request(first));
+    assert.ok(request(add(other)));
+    const untouched=actor.possession(otherCategory);
+    actor.toggleGrip();actor.update(1.2,{y:0},0);
+    actor.toggleShield();actor.update(1.2,{y:0},0);
+    const second=add(item);
+    assert.equal(exchange.offer(second).command,'TROCAR');
+    assert.ok(request(second));
+    assert.equal(request(second),false);
+    assert.equal(exchange.update(position),null);
+    assert.equal(world.nearest(position),second);
+    assert.equal(actor.possession(category).model,first.model);
+    actor.update(1.2,{y:0},0);
+    assert.equal(exchange.update(position),true);
+    assert.equal(actor.holding(category),false);
+    assert.equal(actor.holding(otherCategory),true);
+    assert.equal(actor.possession(otherCategory),untouched);
+    assert.equal(actor.possession(category).model,second.model);
+    assert.equal(world.nearest(position).model,first.model);
+    assert.deepEqual(transfers.slice(-2),[['place',first.model],['receive',second.model]]);
+    assert.equal(request(second),false);
+    for(let i=0;i<10;i++){
+      const current=world.nearest(position);
+      const previous=actor.possession(category);
+      assert.ok(request(current));
+      assert.equal(exchange.waiting,false);
+      assert.equal(actor.possession(category).model,current.model);
+      assert.equal(world.nearest(position).model,previous.model);
+    }
+  });
+}
+
+test('another actor can win a pickup during stowing without duplicating either object',()=>{
+  const {world,actor,exchange,add,request}=setup();
+  const a=add('sword');
+  request(a);
+  actor.toggleGrip();actor.update(1,{y:0},0);
+  const b=add('sword');
+  request(b);
+  const npc=createActions();
+  const second=createExchange(world,npc,()=>{},()=>{});
+  assert.ok(second.request(second.offer(b),position));
+  actor.update(1.2,{y:0},0);
+  assert.equal(exchange.update(position),false);
+  assert.equal(actor.possession(ATTACK).model,a.model);
+  assert.equal(npc.possession(ATTACK).model,b.model);
+  assert.equal(world.nearest(position),null);
+});
+
+test('leaving reach cancels the pending swap even if the actor returns',()=>{
+  const {world,actor,exchange,add,request}=setup();
+  const a=add('shield');
+  request(a);actor.toggleShield();actor.update(1,{y:0},0);
+  const b=add('shield');
+  request(b);
+  assert.equal(exchange.update({x:0,y:0,z:2}),false);
+  actor.update(1.2,{y:0},0);
+  assert.equal(exchange.update(position),null);
+  assert.equal(world.nearest(position),b);
+  assert.equal(actor.possession(DEFENSE).model,a.model);
+});
+
+test('different models in the same category share one ownership limit',()=>{
+  equipment.set('variant',{...equipment.get('sword'),label:'variante'});
+  try{
+    const {actor,exchange,world,add,request}=setup();
+    request(add('sword'));
+    const other=add('variant');
+    assert.equal(actor.acquire('variant'),false);
+    assert.equal(exchange.offer(other).command,'TROCAR');
+    assert.ok(request(other));
+    assert.equal(actor.item,'variant');
+    assert.equal(world.nearest(position).item,'sword');
+    assert.equal(actor.wielded,false);
+  }finally{equipment.delete('variant');}
+});

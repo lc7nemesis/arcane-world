@@ -1,5 +1,5 @@
 import { createGuard } from './guard.js';
-import { equipment, unarmed } from './equipment.js';
+import { ATTACK, DEFENSE, equipment, unarmed } from './equipment.js';
 
 // Physical right is local -X for a character looking along +Z.
 const gravity = 21;
@@ -11,53 +11,55 @@ export function createActions() {
   let next = 0, queued = false, elapsed = 0, velocity = 0;
   const guard = createGuard();
   // Ownership, handling progress and completed grip have separate lifetimes.
-  let owned=null, wielded=false;
-  let left=null, shieldHeld=false;
+  const possessions=new Map();
+  let wielded=false, shieldHeld=false;
   const state = {
-    get leftItem(){return left;},
+    possession(category){return possessions.get(category) ?? null;},
+    holding(category){return category===DEFENSE ? shieldHeld : wielded;},
+    stow(category){
+      if(!state.holding(category))return false;
+      return category===DEFENSE ? state.toggleShield() : state.toggleGrip();
+    },
+    get leftItem(){return possessions.get(DEFENSE)?.item ?? null;},
     get shieldHeld(){return shieldHeld;},
     shieldCarry:0,
     toggleShield(){
-      if(!left || state.mode!=='ready')return false;
+      if(!state.leftItem || state.mode!=='ready')return false;
       state.mode='shield';
       state.progress=0;
       return true;
     },
     carry:0, guard:0, sequence:0,
-    get item(){return owned;},
+    get item(){return possessions.get(ATTACK)?.item ?? null;},
     get wielded(){return wielded;},
-    get handlingWeight(){return owned ? equipment.get(owned).style.storage.guard(state.carry) : 1;},
-    get style(){return wielded ? equipment.get(owned).style : unarmed;},
-    acquire(item){
-      if(state.mode!=='ready' || !equipment.has(item))return false;
-      if(equipment.get(item).slot==='left'){
-        if(left)return false;
-        left=item;
-        return true;
-      }
-      if(owned)return false;
-      owned=item;
+    get handlingWeight(){return state.item ? equipment.get(state.item).style.storage.guard(state.carry) : 1;},
+    get style(){return wielded ? equipment.get(state.item).style : unarmed;},
+    // A swap must still refer to the exact object seen when requested.
+    acquire(item,model=null,expected=null){
+      const category=equipment.get(item)?.category;
+      if(state.mode!=='ready' || !category || state.possession(category)!==expected)return false;
+      if(state.holding(category) || (model && model===expected?.model))return false;
+      possessions.set(category,{item,model});
       return true;
     },
     remove(item){
-      if(state.mode!=='ready')return false;
-      if(left && item===left){
-        left=null;
+      const category=equipment.get(item)?.category;
+      if(state.mode!=='ready' || !category || state.possession(category)?.item!==item)return false;
+      possessions.delete(category);
+      if(category===DEFENSE){
         if(shieldHeld && !wielded)next=0;
         shieldHeld=false;
         state.shieldCarry=0;
-        return true;
+      }else{
+        if(wielded)next=0;
+        wielded=false;
+        state.carry=0;
+        state.impact=false;
       }
-      if(!owned || item!==owned)return false;
-      if(wielded)next=0;
-      owned=null;
-      wielded=false;
-      state.carry=0;
-      state.impact=false;
       return true;
     },
     toggleGrip(){
-      if(state.mode!=='ready' || !owned)return false;
+      if(state.mode!=='ready' || !state.item)return false;
       state.mode=wielded?'sheathe':'draw';
       state.progress=0;
       return true;
@@ -82,7 +84,7 @@ export function createActions() {
       state.guard = guard.update(dt,state.mode);
       state.impact = false;
       if(state.mode==='shield'){
-        const style=equipment.get(left).style;
+        const style=equipment.get(state.leftItem).style;
         state.progress=Math.min(1,state.progress+dt/(shieldHeld?style.store:style.draw));
         state.shieldCarry=shieldHeld?1-state.progress:state.progress;
         position.y=floor;
@@ -95,7 +97,7 @@ export function createActions() {
         return;
       }
       if(state.mode==='draw'||state.mode==='sheathe'){
-        const storage=equipment.get(owned).style.storage;
+        const storage=equipment.get(state.item).style.storage;
         const drawing=state.mode==='draw';
         state.progress=Math.min(1,state.progress+dt/storage[state.mode]);
         state.carry=drawing ? state.progress : 1-state.progress;
@@ -152,7 +154,7 @@ export function createActions() {
   function startStrike(carry) {
     guard.engage(carry);
     state.mode = 'attack';
-    const sequence=shieldHeld && !wielded ? equipment.get(left).style.sequence : null;
+    const sequence=shieldHeld && !wielded ? equipment.get(state.leftItem).style.sequence : null;
     state.strike = sequence ? sequence[next] : next;
     state.sequence++;
     next = (next+1)%(sequence?.length ?? state.style.duration.length);

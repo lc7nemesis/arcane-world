@@ -1,5 +1,5 @@
 import { createShieldRig } from './shield.js';
-import { createLoadout, equipment } from './equipment.js';
+import { DEFENSE, createLoadout, equipment } from './equipment.js';
 import { sculpt } from './sculpt.js';
 import { createSpine } from './spine.js';
 import { createHitDetector, poseAction } from './actions.js';
@@ -392,8 +392,9 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   }
   const select=createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
   let equipped=null,shield=null;
-  function fitShield(existing){
-    const model=existing ?? worldItem('shield',hips);
+  function fitShield(item,existing){
+    shield?.detach();
+    const model=existing ?? worldItem(item,hips);
     shield=createShieldRig(THREE,rig,model,mat,mesh,node=>bakeJoint(THREE,node,finishes));
   }
   const articulate=createSpine(THREE,rig);
@@ -402,7 +403,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     equipped=select(action?.item);
-    if(action?.leftItem && !shield)fitShield();
+    if(action?.leftItem && !shield)fitShield(action.leftItem);
     if(shield){
       if(action?.leftItem)shield.show();
       else shield.hide();
@@ -433,7 +434,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     else if(action.impact && targets.size)detect(action.strike,targets,onHit);
   }
   function receive(item,model){
-    if(equipment.get(item).slot==='left')return fitShield(model);
+    if(equipment.get(item).category===DEFENSE)return fitShield(item,model);
     equipped=select(item,model);
     equipped.storage.place(0,false);
   }

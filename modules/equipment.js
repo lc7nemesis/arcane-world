@@ -9,38 +9,38 @@ export const oneHand = {
   id:'oneHand', storage:backSword, duration:[.64,.62,.73,.69], active:[.33,.64],
   pose:createSwordPose, detector:createBladeSweep
 };
+export const ATTACK='ATAQUE', DEFENSE='DEFESA';
 export const equipment = new Map([
-  ['sword', {slot:'right',style:oneHand, model:createSword}],
-  ['shield', {slot:'left',style:lightShield, model:createShield}]
+  ['sword', {category:ATTACK,label:'espada',style:oneHand, model:createSword}],
+  ['shield', {category:DEFENSE,label:'escudo',style:lightShield, model:createShield}]
 ]);
 
 export function createLoadout(T,rig,wrist,mat,mesh,bake){
-  const cache=new Map();
   let current=null;
   return (item,existing)=>{
-    if(current?.item===item)return current;
+    if(current?.item===item && !existing)return current;
     if(current){
-      current.model.visible=false;
-      current.storage.mount.visible=false;
+      // An exchanged model already belongs to the world. Only retire its
+      // character-specific rig, never its geometry or shared materials.
+      if(!existing)current.model.removeFromParent();
+      const mount=current.storage.mount;
+      mount.removeFromParent();
+      for(const part of mount.children)if(part.isMesh)part.geometry.dispose();
+      current=null;
     }
-    current=null;
     if(!item)return null;
-    if(existing || !cache.has(item)){
-      const {model:build,style}=equipment.get(item);
-      const model=existing ?? build(T,wrist,mat,mesh);
-      if(existing){
-        wrist.add(model);
-        model.position.copy(model.userData.grip.position);
-        model.quaternion.copy(model.userData.grip.rotation);
-        model.scale.setScalar(1);
-      }else bake(model);
-      cache.set(item,{
-        item,model,style,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
-      });
-    }
-    current=cache.get(item);
-    current.model.visible=true;
-    current.storage.mount.visible=true;
+    const {model:build,style}=equipment.get(item);
+    const model=existing ?? build(T,wrist,mat,mesh);
+    if(existing){
+      wrist.add(model);
+      model.position.copy(model.userData.grip.position);
+      model.quaternion.copy(model.userData.grip.rotation);
+      model.scale.setScalar(1);
+    }else bake(model);
+    current={
+      item,model,style,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),
+      pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
+    };
     return current;
   };
 }

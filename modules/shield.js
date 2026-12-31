@@ -151,6 +151,10 @@ export function createShieldRig(T,rig,model,mat,mesh,bake){
   attach(dock,false);
   return {
     surface,
+    detach(){
+      hanger.removeFromParent();
+      for(const part of hanger.children)if(part.isMesh)part.geometry.dispose();
+    },
     hide(){hanger.visible=false;model.visible=false;},
     show(){hanger.visible=true;model.visible=true;},
     animate(dt,action){
