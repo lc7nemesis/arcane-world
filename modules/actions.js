@@ -1,7 +1,7 @@
 import { createGuard } from './guard.js';
+import { equipment, unarmed } from './equipment.js';
 
 // Physical right is local -X for a character looking along +Z.
-const duration = [.43, .43, .59, .59];
 const gravity = 21;
 const impulse = 7.4;
 const anticipation = .1;
@@ -11,7 +11,17 @@ export function createActions() {
   let next = 0, queued = false, elapsed = 0, velocity = 0;
   const guard = createGuard();
   const state = {
-    guard: 0,
+    guard: 0, item:null, style:unarmed, sequence:0,
+    equip(item){
+      if(state.mode!=='ready' || (item!==null && !equipment.has(item)))return false;
+      if(state.item!==item){
+        state.item=item;
+        state.style=item===null ? unarmed : equipment.get(item).style;
+        next=0;
+        state.impact=false;
+      }
+      return true;
+    },
     mode: 'ready', strike: -1, progress: 0, impact: false,
     jump() {
       if (state.mode !== 'ready') return false;
@@ -24,7 +34,7 @@ export function createActions() {
         startStrike(0);
         return true;
       }
-      if (state.mode !== 'attack' || queued || duration[state.strike]-elapsed > .22) return false;
+      if (state.mode !== 'attack' || queued || state.style.duration[state.strike]-elapsed > .22) return false;
       queued = true;
       return true;
     },
@@ -33,10 +43,12 @@ export function createActions() {
       state.impact = false;
       elapsed += dt;
       if (state.mode === 'attack') {
-        const length = duration[state.strike];
+        const length = state.style.duration[state.strike];
         const previous = state.progress;
         state.progress = Math.min(1, elapsed/length);
-        state.impact = previous < .48 && state.progress >= .48;
+        const window=state.style.active;
+        state.impact = window ? previous<window[1] && state.progress>=window[0]
+          : previous < .48 && state.progress >= .48;
         if (elapsed >= length) {
           if (queued) startStrike(elapsed-length);
           else state.mode = 'ready';
@@ -73,9 +85,10 @@ export function createActions() {
     guard.engage(carry);
     state.mode = 'attack';
     state.strike = next;
-    next = (next+1)%4;
+    state.sequence++;
+    next = (next+1)%state.style.duration.length;
     elapsed = carry;
-    state.progress = carry/duration[state.strike];
+    state.progress = carry/state.style.duration[state.strike];
     queued = false;
   }
   return state;

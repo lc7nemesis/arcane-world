@@ -80,11 +80,13 @@ export function createGait(T, rig) {
     chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
     chest.rotation.set(weight*forward*(.026+.026*walk+.094*trot+.078*sprint)+.086*reaction*forward+.008*idle*breath,
       .108*rig.strideTwist+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
-    if(guard)unarmedBody(rig,guard,idle,sway,breath,transfer);
+    if(rig.style)rig.style.prepare(action,guard,idle,sway,breath,transfer,run,time);
+    else if(guard)unarmedBody(rig,guard,idle,sway,breath,transfer);
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
-    const punching = action?.mode==='attack' && action.strike<2;
-    if(action?.mode==='attack' && action.strike>=2)prepareKick(rig,action.strike,action.progress,idle);
+    const bareStrike = !rig.style && action?.mode==='attack';
+    const punching = bareStrike && action.strike<2;
+    if(bareStrike && action.strike>=2)prepareKick(rig,action.strike,action.progress,idle);
     const step = punching ? preparePunch(rig,action.strike,action.progress,idle) : 0;
     for(let i=0;i<2;i++){
       const side = i*2-1;
@@ -101,7 +103,7 @@ export function createGait(T, rig) {
       // Shorter vertical excursion and a wider track for guarded steps.
       // Keep the same stride clock and ground speed as exploration.
       // Only the airborne foot may leave its guard offset during a kick.
-      const kicking = action?.mode==='attack' && action.strike===i+2;
+      const kicking = bareStrike && action.strike===i+2;
       const track = action?.mode==='attack' && !kicking ? action.guard || 0 : guard;
       const roll = (.18+.32*run)*arc*arc*Math.cos(Math.PI*swing)*forward;
       // Stagger the feet in a lateral crossing step.
@@ -114,7 +116,7 @@ export function createGait(T, rig) {
       const drive = pump*(.145+.155*walk+.26*trot+.17*sprint)*(forward+.28*lateral);
       const flex = weight*(.10+.15*walk+.51*trot+.29*sprint);
       shoulders(i,side,drive,flex,transfer,idle*breath);
-      if(guard)unarmedHands(rig,i,guard,sway,breath,pump);
+      if(guard && !rig.style)unarmedHands(rig,i,guard,sway,breath,pump);
     }
     // Damped response to changes of pace, without a separate cloth simulation.
     const target = weight*(.19+.068*run+.022*Math.cos(2*beat))+.006*idle*breath;

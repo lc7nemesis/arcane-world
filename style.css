@@ -95,3 +95,23 @@ html, body {
     #actions { right: calc(max(18px, env(safe-area-inset-right)) + 113px); bottom: 64px; }
     #actions button { width: 52px; height: 52px; font-size: 9px; }
 }
+
+/* Temporary equipment switch beside the minimap. */
+#equip {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    right: calc(max(12px, env(safe-area-inset-right)) + 144px);
+    width: 44px;
+    height: 44px;
+    pointer-events: auto;
+    touch-action: manipulation;
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    background: var(--panel);
+    color: #ffe1ab;
+}
+#equip[aria-pressed="true"] { background: #97682c; color: white; box-shadow: inset 0 0 0 3px #42250c; }
+#equip svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
+    #equip { right: calc(max(12px, env(safe-area-inset-right)) + 101px); }
+}

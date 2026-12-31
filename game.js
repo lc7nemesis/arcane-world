@@ -59,7 +59,7 @@ function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z
 function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,512,512);for(let i=0;i<18000;i++){const x=r()*512,y=r()*512,v=Math.floor(35+r()*200);t.fillStyle=`rgba(${v},${v},${v},${.05+r()*.23})`;t.fillRect(x,y,kind==='bark'?1+r()*5:2+r()*10,kind==='bark'?12+r()*80:1+r()*8);}if(kind==='bark'){for(let i=0;i<110;i++){let x=r()*512;t.strokeStyle='rgba(35,24,16,.32)';t.lineWidth=1+r()*3;t.beginPath();t.moveTo(x,0);for(let y=0;y<=512;y+=16)t.lineTo(x+Math.sin(y*.045+i)*5,y);t.stroke();}}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;}
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});const skin=mat(0xd4ac85),boots=mat(0x343044);
-const {player,legs,animate,detect}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
+const {player,legs,animate,resolve}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 const interior=null,daylightState={uniforms:{daylight:{value:1}}},solarHazeDirection=new THREE.Vector3();
 const chunks=new Map();let fogHiddenCount=0;
 const {notify}=createHUD(chunks,player);
@@ -817,11 +817,20 @@ function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind===
 function libraryFree(x,z){const forge=libraryRoom?.userData.kind==='forge';return (forge?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<18.2)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
 const actions=createActions();
 const targets=new Set();
+const onContact=(target,strike)=>target.onHit(strike);
 function resolveStrike(){
- if(actions.impact && targets.size){
-  detect(actions.strike,targets,(target,strike)=>target.onHit(strike));
- }
+ resolve(actions,targets,onContact);
 }
+const equipButton=document.getElementById('equip');
+equipButton.addEventListener('click',()=>{
+ if(libraryBusy || portrait.matches || document.hidden)return;
+ if(!actions.equip(actions.item ? null : 'sword')){
+  notify('Aguarde o fim do movimento');
+  return;
+ }
+ equipButton.setAttribute('aria-pressed',String(!!actions.item));
+ notify(actions.item ? 'Espada equipada' : 'Combate desarmado');
+});
 function requestAction(name){
  if(!libraryBusy && !portrait.matches && !document.hidden)actions[name]();
 }

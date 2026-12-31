@@ -1,3 +1,4 @@
+import { createLoadout } from './equipment.js';
 import { sculpt } from './sculpt.js';
 import { createSpine } from './spine.js';
 import { createHitDetector, poseAction } from './actions.js';
@@ -126,6 +127,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   }
 
   const feet=[];
+  let wrist;
   const waist=joint(player,0,0,0);
   // Fitted doublet, padded hips, crossed baldric and a riveted utility belt.
   const build=THREE.MathUtils.clamp(appearance.build ?? 1,.94,1.05);
@@ -339,23 +341,36 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     form(fore,steel,[[-.218,.018,.009,.061],[-.183,.04,.014,.067],
       [-.103,.047,.015,.076],[-.084,.028,.012,.08]],10);
     jewel(fore,0,-.14,.087,.039);
-    form(fore,dark,[[-.361,.034,.044,.007,s*.006],[-.34,.049,.061,.005],
+    const hand=s<0 ? (wrist=joint(fore,0,-.256,0)) : fore;
+    form(hand,dark,[[-.361,.034,.044,.007,s*.006],[-.34,.049,.061,.005],
       [-.305,.052,.063,.005],[-.276,.045,.053,0],[-.249,.044,.047,0]],12);
     for(let i=0;i<4;i++){
       const z=.046-i*.028, y=-.357+[.002,-.005,0,.011][i];
-      strand(fore,leather,[[s*.031,-.31,z,.013],[s*.031,y+.015,z,.017],
+      strand(hand,leather,[[s*.031,-.31,z,.013],[s*.031,y+.015,z,.017],
         [s*.012,y,z,.017],[-s*.023,y+.002,z,.015],[-s*.039,y+.023,z,.012],
         [-s*.032,y+.038,z,.006]],7);
     }
-    strand(fore,edge,[[-s*.019,-.278,.039,.016],[-s*.043,-.303,.048,.023],
+    strand(hand,edge,[[-s*.019,-.278,.039,.016],[-s*.043,-.303,.048,.023],
       [-s*.055,-.327,.027,.021],[-s*.052,-.335,.005,.016],[-s*.044,-.333,-.006,.004]],8);
+    if(hand===wrist)for(const part of hand.children)part.position.sub(wrist.position);
   }
   const finishes={
     matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76}),
     metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.61})
   };
   const joints=[head,...legs,...knees,...feet,...arms,...elbows];
+  // Keep the closed fist in the existing forearm batch while unarmed.
+  // The last index range can be rendered on the wrist when it needs to flex.
+  bakeJoint(THREE,wrist,finishes);
+  const fist=wrist.children[0];
+  const fixed=fist.clone();
+  fixed.geometry=fist.geometry.clone();
+  fixed.position.copy(wrist.position);
+  elbows[0].add(fixed);
+  wrist.visible=false;
   for(const node of [player,waist,...joints])bakeJoint(THREE,node,finishes);
+  const sleeve=elbows[0].children.find(o=>o.material===finishes.matte).geometry;
+  const sleeveCount=sleeve.index.count-fist.geometry.index.count;
 
   const hips=new THREE.Bone();
   hips.position.y=.99;
@@ -368,15 +383,31 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const chest=new THREE.Object3D();
   player.scale.setScalar(1.15);
   const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape};
+  const select=createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
+  let equipped=null;
   const articulate=createSpine(THREE,rig);
   const gait=createGait(THREE,rig);
   const detect=createHitDetector(THREE,elbows,feet);
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
+    equipped=select(action?.item);
+    const armed=!!equipped;
+    if(wrist.visible!==armed){
+      wrist.visible=armed;
+      sleeve.setDrawRange(0,armed?sleeveCount:Infinity);
+    }
+    elbows[0].rotation.y=0;
+    rig.style=equipped?.pose;
+    wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
-    if(action && action.mode!=='ready')poseAction(rig,action);
+    if(action && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
+    if(armed)rig.style.finish();
   }
   animate(1/30,0,0,0);
-  return {player,legs,arms,cape,joints,animate,detect};
+  function resolve(action,targets,onHit){
+    if(equipped)equipped.detect(action,targets,onHit);
+    else if(action.impact && targets.size)detect(action.strike,targets,onHit);
+  }
+  return {player,legs,arms,cape,joints,animate,detect,resolve};
 }
