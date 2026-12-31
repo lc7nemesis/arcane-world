@@ -1,3 +1,4 @@
+import { sculpt } from './sculpt.js';
 import { createSpine } from './spine.js';
 import { createHitDetector, poseAction } from './actions.js';
 import { createGait } from './gait.js';
@@ -21,7 +22,8 @@ function bakeJoint(T, joint, finishes) {
       positions.push(...position.array);
       normals.push(...normal.array);
       const {r,g,b} = part.material.color;
-      for (let i=0; i<position.count; i++) colors.push(r,g,b);
+      if(geo.attributes.color) colors.push(...geo.attributes.color.array);
+      else for (let i=0; i<position.count; i++) colors.push(r,g,b);
       for (const i of geo.index.array) indices.push(offset+i);
       joint.remove(part);
       geo.dispose();
@@ -75,7 +77,7 @@ function mantle(T, player, mesh, surface) {
   ctx.rotate(Math.PI/4);
   ctx.fillRect(-13,-13,26,26);
   map.needsUpdate=true;
-  const geo=new T.PlaneGeometry(1,1,32,20);
+  const geo=new T.PlaneGeometry(1,1,28,14);
   const pos=geo.attributes.position;
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)*2, t=.5-pos.getY(i);
@@ -90,11 +92,18 @@ function mantle(T, player, mesh, surface) {
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   const player=new THREE.Group(); scene.add(player);
   const legs=[],arms=[],knees=[],elbows=[];
-  const cloth=mat(0x237779), leather=mat(0x542e24), trim=mat(0xe4b367), hood=mat(0x19334b);
+  const cloth=mat(appearance.tunicColor ?? 0x237779), leather=mat(appearance.leatherColor ?? 0x542e24), trim=mat(0xe4b367), hood=mat(0x19334b);
   cloth.map=surface(77,'#edebe0','cloth');
-  const ell=(p,m,x,y,z,a,b,c)=>{const o=mesh(new THREE.SphereGeometry(1,12,8),m,p,x,y,z);o.scale.set(a,b,c);return o;};
-  // Smooth elliptical cross sections, from bottom to top.
-  function form(p,m,rings){const v=[],idx=[],uv=[],n=24;for(const [y,rx,rz,z] of rings){for(let i=0;i<n;i++){const a=i*2*Math.PI/n;v.push(rx*Math.cos(a),y,z+rz*Math.sin(a));uv.push(i/n,(y-rings[0][0])/(rings[rings.length-1][0]-rings[0][0]));}}for(let j=0;j<rings.length-1;j++)for(let i=0;i<n;i++){const a=j*n+i,b=j*n+(i+1)%n,c=a+n,d=b+n;idx.push(a,c,b,b,c,d);}for(let i=1;i<n-1;i++){idx.push(0,i,i+1);const a=(rings.length-1)*n;idx.push(a,a+i+1,a+i);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return mesh(g,m,p,0,0,0);}
+  const weave=cloth.map.image.getContext('2d');
+  weave.fillStyle='#efe9dc77';
+  weave.fillRect(0,0,512,512);
+  weave.fillStyle='#45291316';
+  for(let i=0;i<512;i+=5)weave.fillRect(0,i,512,1);
+  weave.fillStyle='#ffffff33';
+  for(let i=0;i<512;i+=4)weave.fillRect(i,0,1,512);
+  cloth.roughness=.88;
+  const ell=(p,m,x,y,z,a,b,c)=>{const o=mesh(new THREE.SphereGeometry(1,a<.025?8:12,a<.025?5:7),m,p,x,y,z);o.scale.set(a,b,c);return o;};
+  const {form,strand}=sculpt(THREE,mesh);
   const steel=mat(0x35475c), edge=mat(0x99613b), gem=mat(0x35e5de), dark=mat(0x262638);
   trim.metalness=steel.metalness=.55;
   const joint=(parent,x,y,z)=>{
@@ -109,7 +118,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     return o;
   };
   function band(p,m,y,w,d,h,z=0){
-    form(p,m,[[y-h/2,w,d,z],[y+h/2,w,d,z]]);
+    form(p,m,[[y-h/2,w,d,z],[y+h/2,w,d,z]],16);
   }
   function jewel(p,x,y,z,r){
     box(p,trim,x,y,z,r,r,.018,Math.PI/4);
@@ -119,10 +128,23 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const feet=[];
   const waist=joint(player,0,0,0);
   // Fitted doublet, padded hips, crossed baldric and a riveted utility belt.
-  form(player,dark,[[.88,.17,.12,0],[.97,.231,.155,0],[1.12,.192,.135,0]]);
-  form(player,cloth,[[.93,.25,.171,0],[1.11,.204,.14,0],[1.23,.197,.136,0],
-    [1.38,.244,.161,0],[1.49,.276,.172,0],[1.55,.272,.14,0],[1.61,.16,.112,0]]);
-  band(waist,trim,.942,.253,.173,.016);
+  const build=THREE.MathUtils.clamp(appearance.build ?? 1,.94,1.05);
+  form(player,dark,[[.868,.147,.108,-.008],[.905,.201,.139,-.015],
+    [.972,.237,.162,-.014],[1.027,.229,.15,-.007],[1.12,.192,.135,0]]);
+  form(player,cloth,[[.923,.249,.177,0],[.943,.251,.174,0],[1.013,.235,.162,-.005],
+    [1.101,.201,.14,0],[1.164,.199,.14,0],[1.191,.211,.153,0],
+    [1.213,.197,.138,0],[1.25,.2,.144,0],[1.278,.212,.149,0],
+    [1.303,.211,.145,0],[1.35,.232,.153,0],[1.398,.247,.167,.004],
+    [1.453,.267,.178,.006],[1.493,.276,.174,.003],[1.54,.271,.151,0],
+    [1.585,.208,.132,0],[1.615,.151,.107,0]],24,(p,u,v,a)=>{
+      const drape=THREE.MathUtils.smoothstep(p.y,.975,1.06);
+      const fold=.008*Math.sin(7*a+11*p.y)+.004*Math.cos(12*a-9*p.y);
+      const chest=Math.exp(-(((p.y-1.45)/.086)**2));
+      p.x*=1+(build-1)*chest;
+      p.z+=v*(drape*fold*(1-chest)+chest*(.009-.014*Math.exp(-80*u*u)));
+      p.y+=drape*.013*Math.sin(2*a+5*p.y);
+    });
+  form(waist,trim,[[.933,.256,.181,0],[.951,.255,.18,0]],24);
   band(waist,hood,1.055,.229,.162,.065);
   band(waist,leather,1.128,.221,.158,.093);
   for(const y of [1.09,1.165])band(waist,edge,y,.224,.16,.012);
@@ -131,14 +153,20 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   jewel(waist,0,1.128,.193,.037);
   for(const s of [-1,1]){
     for(let j=0;j<2;j++)ell(waist,trim,s*(.093+j*.043),1.13,.146-j*.018,.009,.009,.008);
-    box(waist,leather,s*.187,1.058,.105,.117,.143,.082);
-    box(waist,edge,s*.187,1.093,.152,.121,.067,.017);
-    ell(waist,trim,s*.187,1.08,.166,.012,.012,.006);
-    box(player,trim,s*.069,1.385,.166,.009,.203,.012,s*.22);
+    form(waist,leather,[[.988,.041,.027,.108],[.997,.057,.041,.108],
+      [1.078,.061,.045,.107],[1.127,.052,.036,.106]],12).position.x=s*.187;
+    form(waist,edge,[[1.049,.029,.008,.154],[1.071,.056,.012,.151],
+      [1.111,.059,.014,.145],[1.128,.051,.01,.138]],10).position.x=s*.187;
+    ell(waist,trim,s*.187,1.073,.165,.012,.012,.006);
+    strand(player,trim,[[s*.089,1.286,.137,.003],[s*.071,1.366,.16,.004],
+      [s*.056,1.45,.186,.004],[s*.052,1.511,.172,.003]]);
   }
-  box(player,leather,0,1.365,.176,.068,.55,.026,-.76);
-  box(player,edge,-.02,1.381,.191,.008,.535,.006,-.76);
-  jewel(player,.104,1.474,.198,.056);
+  // Follow the changing depth of the chest, including under spinal flexion.
+  const strap=[[1.164,-.18,.085],[1.22,-.132,.124],[1.3,-.066,.151],
+    [1.38,.013,.178],[1.455,.09,.185],[1.51,.145,.153],[1.555,.192,.11]];
+  form(player,leather,strap.map(([y,x,z])=>[y,.049,.016,z,x]),10);
+  for(const side of [-1,1])strand(player,edge,strap.map(([y,x,z])=>[x+side*.035,y,z+.011,.0035]));
+  jewel(player,.104,1.474,.197,.056);
   // Face looks toward +Z, matching the original player orientation.
   const tones=[0xc18e6d,0xe0b394,0x986548,0x69432e,0xdebba2];
   skin=skin.clone(); skin.color.set(tones[appearance.skinTone] ?? tones[0]);
@@ -147,55 +175,93 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const lip=mat(0x98634f), crease=mat(0x69463b);
   const head=new THREE.Group();head.position.y=1.84;player.add(head);
   ell(player,skin,0,1.68,0,.085,.13,.085);
-  form(head,skin,[[-.155,.045,.055,.035],[-.125,.085,.082,.027],[-.065,.111,.105,.012],[.025,.125,.115,0],[.105,.119,.109,-.008],[.165,.088,.085,-.012],[.19,.035,.038,-.014]]);
-  for(const side of [-1,1]){
-    ell(head,skin,side*.117,-.008,-.008,.019,.038,.016);
-    ell(head,crease,side*.128,-.008,.004,.004,.019,.004);
-    ell(head,crease,side*.049,.027,.103,.027,.009,.008);
-    ell(head,white,side*.049,.027,.108,.023,.009,.006);
-    ell(head,iris,side*.049,.027,.114,.007,.007,.002);
-    ell(head,pupil,side*.049,.027,.116,.003,.004,.001);
-    const eyebrow=ell(head,brow,side*.049,.046,.107,.029,.005,.004);eyebrow.rotation.z=side*.15;
-    ell(head,skin,side*.012,-.035,.112,.010,.008,.012);
+  const jaw=THREE.MathUtils.clamp(appearance.jawWidth ?? 1,.88,1.1);
+  const beard=appearance.beardStyle ?? 'short';
+  const shadow=skin.clone();
+  shadow.color.multiplyScalar(.62);
+  const face=form(head,skin,[
+    [-.155,.038*jaw,.046,.049],[-.143,.063*jaw,.066,.043],
+    [-.121,.085*jaw,.083,.031],[-.098,.099*jaw,.095,.019],
+    [-.078,.104,.102,.014],[-.054,.108,.108,.01],[-.025,.116,.111,.006],
+    [-.004,.123,.114,.003],[.017,.124,.111,.001],[.031,.123,.11,0],
+    [.048,.124,.117,0],[.071,.123,.118,-.002],[.11,.117,.111,-.007],
+    [.151,.095,.094,-.011],[.18,.058,.064,-.014],[.191,.012,.017,-.015]
+  ],40,(p,u,v)=>{
+    if(v<=0)return;
+    const bump=(x,y,w,h)=>Math.exp(-(((Math.abs(p.x)-x)/w)**2+((p.y-y)/h)**2));
+    p.z+=v*(.015*bump(.065,-.008,.039,.026)-.009*bump(.05,.026,.028,.016)
+      +.011*bump(.045,.048,.042,.014)+.01*bump(0,-.12,.035,.024));
+  });
+  // Colour the jaw itself so the beard follows the cheek and chin silhouette.
+  const geo=face.geometry, pos=geo.attributes.position, colors=[];
+  const tint=new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const x=Math.abs(pos.getX(i)),y=pos.getY(i),z=pos.getZ(i);
+    const line=-.094+.113*(x/.119)**2.25;
+    const amount=beard==='none'?0:THREE.MathUtils.smoothstep(line-y,-.015,.029)
+      *THREE.MathUtils.smoothstep(z,-.04,.012);
+    tint.copy(skin.color).lerp(hair.color,amount).multiplyScalar(1-.11*Math.cos(140*x)*amount);
+    colors.push(tint.r,tint.g,tint.b);
   }
-  ell(head,skin,0,-.006,.113,.012,.035,.014);
-  ell(head,skin,0,-.028,.127,.015,.012,.013);
-  ell(head,lip,0,-.078,.121,.027,.005,.005);
-  ell(head,crease,0,-.078,.125,.025,.0015,.0015);
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  form(head,skin,[[-.044,.009,.008,.117],[-.035,.016,.017,.124],
+    [-.025,.014,.018,.126],[-.009,.012,.016,.116],[.019,.011,.011,.11],
+    [.047,.017,.007,.11]],12);
+  for(const s of [-1,1]){
+    const line=(m,points,r=6)=>strand(head,m,points.map(([x,...rest])=>[s*x,...rest]),r);
+    const ear=form(head,skin,[[-.049,.008,.011,.001,.119*s],[-.035,.015,.018,0,.12*s],
+      [.006,.021,.021,-.008,.122*s],[.027,.014,.014,-.011,.124*s],[.032,.006,.008,-.012,.124*s]],10);
+    ear.rotation.z=-s*.05;
+    ell(head,shadow,s*.137,-.004,.001,.006,.023,.011);
+    line(skin,[[.13,-.034,.008,.002],[.142,-.006,.009,.004],[.14,.017,.002,.004],[.128,.026,-.008,.002]]);
+    const eye=ell(head,white,s*.048,.024,.101,.023,.009,.007);
+    eye.rotation.y=s*.27;
+    ell(head,iris,s*.047,.024,.108,.008,.008,.002);
+    ell(head,pupil,s*.047,.024,.11,.004,.005,.0015);
+    ell(head,white,s*.045,.027,.112,.0017,.0017,.001);
+    line(crease,[[.024,.022,.109,.001],[.043,.033,.111,.0028],[.06,.032,.105,.0025],[.074,.027,.093,.001]]);
+    line(skin,[[.025,.021,.11,.001],[.046,.015,.11,.003],[.062,.017,.105,.003],[.074,.027,.094,.001]]);
+    line(brow,[[.019,.042,.122,.002],[.034,.045,.124,.006],[.06,.052,.113,.006],[.082,.049,.094,.002],[.093,.044,.08,.0004]]);
+    ell(head,skin,s*.014,-.035,.119,.011,.008,.011);
+    ell(head,crease,s*.012,-.04,.127,.005,.002,.003);
+    line(lip,[[0,-.077,.118,.004],[.012,-.076,.118,.005],[.033,-.078,.112,.001]]);
+    line(crease,[[0,-.077,.123,.0013],[.018,-.077,.12,.0013],[.034,-.078,.111,.0004]]);
+    if(beard!=='none'){
+      line(hair,[[.001,-.057,.12,.004],[.014,-.059,.12,.009],[.035,-.066,.112,.008],[.057,-.079,.099,.0005]]);
+    }
+  }
+  if(beard==='long')form(head,hair,[[-.221,.018,.022,.065],[-.17,.054,.056,.052],[-.134,.08,.078,.038],[-.114,.09,.085,.03]]);
   const style=appearance.hairStyle ?? 'swept';
   if(style!=='bald'){
-    // Partial ellipsoid cap, open around the face.
-    const cap=mesh(new THREE.SphereGeometry(1,24,14,0,Math.PI*2,0,Math.PI*.5),hair,head,0,.025,-.013);cap.scale.set(.14,.201,.148);
-    // Raise the hairline at the forehead and extend it down the nape.
-    const hairline=cap.geometry.attributes.position;
-    for(let i=0;i<hairline.count;i++){
-      const y=hairline.getY(i),z=hairline.getZ(i);
-      hairline.setY(i,y+(1-y)*(.43*z-.075));
+    form(head,hair,[[-.104,.106,.113,-.006],[-.086,.126,.135,-.008],
+      [-.028,.139,.15,-.012],[.039,.138,.148,-.011],[.099,.131,.14,-.014],
+      [.153,.113,.117,-.012],[.197,.074,.088,-.008],[.215,.018,.024,0]],28,(p,u,v,a)=>{
+      const f=(.215-p.y)/.319;
+      p.y+=f*(.108+.101*v-.004*v*v+.005*Math.cos(7*a));
+      const ridge=.005*Math.sin(a*11+f*3);
+      p.x+=ridge*u;
+      p.z+=ridge*v;
+      if(style==='swept'){
+        p.x+=.022*(1-f)**2;
+        p.y+=.012*v*(1-f)+ridge;
+      }
+    });
+    const sheen=hair.clone();
+    sheen.color.multiplyScalar(1.55);
+    if(style==='swept')for(let i=0;i<9;i++){
+      const x=(i-4)*.023, h=1-(x/.13)**2;
+      strand(head,i%3===1?sheen:hair,[[x-.044,.052+.027*h+.012*Math.sin(i*1.7),.137*h,.001],
+        [x-.023,.097+.021*h,.126*h,.015+.003*Math.cos(i*1.7)],[x+.012,.158+.038*h,.071*h,.022],
+        [x+.03,.161+.036*h,-.011,.016],[x+.018,.119,-.105*h,.002]],8);
     }
-    cap.geometry.computeVertexNormals();
-    ell(head,hair,0,.034,-.081,.118,.144,.072);
-    for(const side of [-1,1])ell(head,hair,side*.112,.049,-.02,.022,.066,.076);
-    if(style==='swept')for(let i=0;i<11;i++){const lock=ell(head,hair,-.09+i*.017,.151+Math.sin(i*.3)*.025,.064,.03,.041,.073);lock.rotation.z=-.48;lock.rotation.x=.65;}
-    if(style==='long')for(const side of [-1,1])ell(head,hair,side*.095,-.083,-.057,.045,.145,.067);
-  }
-  const beard=appearance.beardStyle ?? 'short';
-  if(beard!=='none'){
-    const chin=beard==='long'?-.221:-.163;
-    form(head,hair,[[chin,.042,.045,.057],[-.132,.082,.077,.04],
-      [-.11,.096,.084,.034],[-.091,.104,.085,.029]]);
-    for(const side of [-1,1]){
-      const cheek=ell(head,hair,side*.088,-.084,.055,.022,.06,.046);
-      cheek.rotation.z=side*-.47;
-      const moustache=ell(head,hair,side*.021,-.062,.117,.026,.009,.008);
-      moustache.rotation.z=-side*.21;
-    }
+    if(style==='long')for(const s of [-1,1])ell(head,hair,s*.095,-.083,-.057,.045,.145,.067);
   }
   // Layered collar and shoulder-anchored traveling cloak.
   const cape=mantle(THREE,player,mesh,surface);
   form(player,hood,[[1.505,.279,.169,0],[1.579,.242,.184,-.015],
     [1.623,.174,.147,-.02],[1.657,.127,.129,-.022]]);
   band(player,trim,1.526,.279,.178,.015);
-  band(player,cloth,1.626,.18,.152,.034,-.016);
+  form(player,cloth,[[1.609,.204,.166,-.02],[1.633,.175,.15,-.02],[1.648,.151,.14,-.02]]);
   jewel(player,0,1.549,.183,.083);
   ell(player,hood,0,1.534,-.16,.202,.108,.094);
 
@@ -204,24 +270,43 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     const shin=joint(thigh,0,-.476,.014);
     legs.push(thigh);
     knees.push(shin);
-    form(thigh,dark,[[-.483,.078,.083,.014],[-.385,.095,.102,.018],
-      [-.21,.114,.113,0],[-.063,.119,.129,0],[.025,.105,.11,0]]);
-    band(thigh,leather,-.256,.117,.122,.051);
-    box(thigh,trim,s*.082,-.256,.084,.039,.033,.016);
+    form(thigh,dark,[[-.501,.065,.073,.012],[-.459,.082,.087,.014],
+      [-.415,.087,.092,.016,-s*.005],[-.36,.093,.106,.017,-s*.004],
+      [-.302,.107,.111,.009,s*.004],[-.264,.109,.112,.005,s*.005],
+      [-.209,.116,.119,.005,s*.006],[-.139,.12,.132,0,s*.005],
+      [-.062,.122,.137,-.007],[.026,.105,.118,-.01]],16,(p,u,v)=>{
+        p.z+=.005*u*s*Math.sin(p.y*27)*v;
+      });
+    form(thigh,leather,[[-.282,.115,.121,.007,s*.005],
+      [-.231,.119,.125,.005,s*.005]]);
+    box(thigh,trim,s*.082,-.256,.103,.039,.033,.016);
     ell(shin,dark,0,0,0,.088,.089,.087);
-    ell(shin,steel,0,-.013,.06,.087,.101,.061);
+    form(shin,steel,[[-.112,.029,.023,.065],[-.085,.066,.044,.063],
+      [-.03,.087,.061,.061],[.019,.086,.054,.064],[.062,.061,.035,.061],
+      [.079,.027,.017,.055]],12);
     box(shin,trim,0,-.011,.12,.045,.045,.009,Math.PI/4);
-    form(shin,leather,[[-.445,.063,.076,-.015],[-.358,.067,.071,-.014],
-      [-.236,.084,.099,-.026],[-.144,.091,.103,-.021],[-.052,.078,.084,0]]);
-    band(shin,edge,-.136,.098,.112,.058,-.016);
-    band(shin,trim,-.115,.099,.113,.011,-.016);
+    form(shin,leather,[[-.44,.067,.072,-.014],[-.381,.071,.078,-.015],
+      [-.342,.067,.069,-.015],[-.312,.072,.082,-.021],[-.287,.071,.081,-.022],
+      [-.236,.084,.098,-.031,-s*.004],[-.196,.093,.108,-.028,-s*.006],
+      [-.144,.092,.102,-.021],[-.093,.081,.086,-.011],[-.041,.076,.079,0]]);
+    band(shin,edge,-.136,.101,.116,.058,-.022);
+    band(shin,trim,-.115,.103,.118,.011,-.022);
     band(shin,dark,-.361,.078,.092,.039,-.015);
     const foot=joint(shin,0,-.406,-.014);
     feet.push(foot);
-    form(foot,boots,[[-.512,.082,.146,.038],[-.472,.087,.156,.038],
-      [-.427,.081,.148,.035],[-.382,.069,.085,-.008]]);
-    band(foot,dark,-.496,.087,.156,.035,.038);
-    band(foot,edge,-.471,.088,.157,.014,.038);
+    // Wider medial toe, narrow heel, raised instep and a curved toe spring.
+    function last(p,u,v){
+      p.x=p.x*(.91+.13*v)-s*.014*Math.max(v,0)**2;
+      p.y+=.014*Math.max(v,0)**5;
+    }
+    form(foot,boots,[[-.49,.091,.153,.04],[-.459,.093,.155,.041],
+      [-.44,.091,.149,.04],[-.429,.086,.132,.028],[-.414,.08,.102,.004],
+      [-.382,.074,.085,-.011],[-.35,.068,.072,-.013]],16,last);
+    form(foot,dark,[[-.513,.089,.15,.038],[-.506,.097,.159,.039],
+      [-.479,.097,.158,.039]],16,last);
+    form(foot,edge,[[-.482,.098,.16,.039],[-.472,.097,.159,.039]],16,last);
+    strand(foot,edge,[[-.072,-.458,.109,.002],[-.05,-.435,.111,.003],
+      [0,-.424,.114,.003],[.05,-.435,.111,.003],[.072,-.458,.109,.002]]);
 
     for(const part of foot.children)part.position.sub(foot.position);
 
@@ -230,31 +315,44 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     arms.push(upper);
     elbows.push(fore);
     upper.rotation.z=s*.102;
-    form(upper,hood,[[-.33,.066,.067,0],[-.21,.085,.088,0],
-      [-.077,.093,.09,0],[.012,.075,.076,0]]);
-    ell(upper,steel,0,-.018,0,.124,.126,.142);
-    band(upper,trim,-.064,.123,.142,.023);
-    band(upper,steel,-.105,.113,.13,.055);
-    band(upper,trim,-.134,.114,.131,.011);
+    form(upper,hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
+      [-.266,.073,.08,.004],[-.221,.083,.09,.008],
+      [-.178,.092,.101,.009,s*.003],[-.127,.092,.097,.001],
+      [-.089,.101,.102,-.004],[-.029,.11,.105,0],[.043,.079,.08,0]]);
+    form(upper,steel,[[-.138,.103,.118,0],[-.097,.114,.132,0],
+      [-.053,.126,.142,0],[-.009,.128,.143,0],[.036,.12,.13,0],
+      [.076,.098,.101,0,-s*.012],[.101,.063,.072,0,-s*.024],
+      [.111,.024,.036,0,-s*.032]],16,(p,u,v)=>{p.y-=s*u*.019;});
+    for(const y of [-.065,-.131]){
+      const w=y<-.1?.112:.13;
+      form(upper,trim,[[y-.008,w,.015+w,0],[y+.008,w+.002,.017+w,0]],
+        16,(p,u)=>{p.y-=s*u*.019;});
+    }
     jewel(upper,0,-.009,.14,.052);
-    band(upper,cloth,-.238,.087,.089,.064);
+    band(upper,cloth,-.238,.091,.098,.064,.006);
     ell(fore,dark,0,0,0,.071,.073,.073);
-    form(fore,leather,[[-.269,.053,.054,0],[-.184,.063,.067,0],
-      [-.087,.081,.082,0],[-.039,.072,.073,0]]);
+    form(fore,leather,[[-.272,.051,.055,0],[-.248,.056,.057,0],
+      [-.21,.058,.064,.001],[-.154,.071,.076,.002],[-.106,.079,.083,.001],
+      [-.068,.082,.083,-.002],[-.034,.071,.074,-.002],[-.012,.062,.061,0]]);
     band(fore,trim,-.065,.082,.084,.022);
     band(fore,trim,-.229,.061,.062,.016);
-    box(fore,steel,0,-.144,.066,.078,.132,.022);
-    jewel(fore,0,-.14,.083,.039);
-    ell(fore,dark,0,-.295,.005,.047,.079,.057);
+    form(fore,steel,[[-.218,.018,.009,.061],[-.183,.04,.014,.067],
+      [-.103,.047,.015,.076],[-.084,.028,.012,.08]],10);
+    jewel(fore,0,-.14,.087,.039);
+    form(fore,dark,[[-.361,.034,.044,.007,s*.006],[-.34,.049,.061,.005],
+      [-.305,.052,.063,.005],[-.276,.045,.053,0],[-.249,.044,.047,0]],12);
     for(let i=0;i<4;i++){
-      const length=[.034,.043,.044,.037][i];
-      ell(fore,leather,-s*.006,-.34,.034-i*.021,.027,length,.013);
+      const z=.046-i*.028, y=-.357+[.002,-.005,0,.011][i];
+      strand(fore,leather,[[s*.031,-.31,z,.013],[s*.031,y+.015,z,.017],
+        [s*.012,y,z,.017],[-s*.023,y+.002,z,.015],[-s*.039,y+.023,z,.012],
+        [-s*.032,y+.038,z,.006]],7);
     }
-    ell(fore,edge,-s*.029,-.299,.049,.021,.044,.021).rotation.x=-.48;
+    strand(fore,edge,[[-s*.019,-.278,.039,.016],[-s*.043,-.303,.048,.023],
+      [-s*.055,-.327,.027,.021],[-s*.052,-.335,.005,.016],[-s*.044,-.333,-.006,.004]],8);
   }
   const finishes={
-    matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}),
-    metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.55})
+    matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76}),
+    metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.61})
   };
   const joints=[head,...legs,...knees,...feet,...arms,...elbows];
   for(const node of [player,waist,...joints])bakeJoint(THREE,node,finishes);
