@@ -106,6 +106,7 @@ export function createGait(T, rig) {
   };
 
   function shoulders(i,side,drive,flex,transfer,breath) {
+    arms[i].rotation.y = 0; // Clear the hook hinge twist before the next gait sample.
     arms[i].rotation.x = drive+flex*.45+.012*breath;
     arms[i].rotation.z = side*(.102+.052*weight)-.024*transfer;
     elbows[i].rotation.x = -.175-flex+.19*drive-.015*breath;

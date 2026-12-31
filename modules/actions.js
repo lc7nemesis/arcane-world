@@ -98,12 +98,15 @@ const smooth = x => {
 };
 const pulse = (t,a,b,c,d) => smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
 
-// Contact is sampled at 48% of the original combo beat. Bias acceleration
-// toward contact, then let the limb settle over a longer recovery.
-function snap(t,start,end) {
-  if(t>=.48)return 1-smooth((t-.48)/(end-.48));
-  const u=Math.max(0,(t-start)/(.48-start));
-  return smooth(u*(.4+.6*u));
+// Rotate the plane of the elbow/knee hinge around the upper limb, then
+// swing that plane around the parent's vertical. No change to bone lengths.
+const vertical = {x:0,y:1,z:0};
+function arc(joint, weight, elevation, bearing, twist) {
+  const r=joint.rotation;
+  r.x += (-elevation-r.x)*weight;
+  r.z *= 1-weight;
+  joint.rotateY(twist*weight);
+  joint.rotateOnWorldAxis(vertical,bearing*weight);
 }
 
 // Move the pelvis before solving both legs. The opposite foot takes a small
@@ -112,18 +115,18 @@ export function preparePunch({hips,chest,head}, strike, t, idle) {
   const side = strike === 0 ? -1 : 1;
   const load = pulse(t,0,.215,.23,.445);
   const drive = pulse(t,.18,.445,.49,.98);
-  const turn = pulse(t,.225,.47,.49,.94);
-  const extension = snap(t,.255,.865);
+  const turn = pulse(t,.293,.622,.633,.94);
+  const follow = pulse(t,.29,.56,.58,.94);
   const shift = side*(.053*load-.065*drive)*idle;
   const drop = .058*load+.037*drive+.019*pulse(t,0,.18,.76,1);
   const advance = (.103*drive-.031*load)*idle;
-  const lean = .065*load+.095*turn+.19*extension;
-  const twist = side*(.23*load-.62*turn);
+  const lean = .07*load+.12*turn+.078*follow;
+  const twist = side*(.35*load-.81*turn);
 
   hips.position.x += shift;
   hips.position.y -= drop;
   hips.position.z = advance;
-  hips.rotation.y += side*(.17*load-.37*drive)*idle;
+  hips.rotation.y += side*(.235*load-.48*drive)*(.42+.58*idle);
   chest.position.x += shift;
   chest.position.y -= drop;
   chest.position.z += advance;
@@ -138,22 +141,22 @@ export function preparePunch({hips,chest,head}, strike, t, idle) {
 
 function punchArms({arms,elbows,cape}, i, t) {
   const side = i ? 1 : -1;
-  const guard = pulse(t,0,.23,.68,1);
-  const chamber = pulse(t,0,.21,.235,.43);
-  const reach = snap(t,.255,.865);
-  for (let j=0;j<2;j++) {
-    const arm = arms[j].rotation, elbow = elbows[j].rotation;
-    arm.x += (-.54-arm.x)*guard;
-    elbow.x += (-1.87-elbow.x)*guard;
-    arm.z += (j ? 1 : -1)*.235*guard;
-  }
-  arms[i].rotation.x += .37*chamber-1.28*reach;
-  // Counter the larger chest turn so the fist still travels down the centerline.
-  arms[i].rotation.z -= side*.135*reach;
-  arms[1-i].rotation.x += .3*reach;
-  elbows[i].rotation.x += 1.71*reach;
-  elbows[1-i].rotation.x -= .19*reach;
-  cape.rotation.z += side*(.024*chamber-.063*pulse(t,.26,.55,.61,1));
+  const lift = pulse(t,.025,.28,.635,.985);
+  const sweep = pulse(t,.328,.66,.67,.96);
+  const recoil = pulse(t,.55,.715,.735,.985);
+  // A bent elbow leads out wide. The fist crosses the target at .48,
+  // follows through, then folds close before the shoulder opens again.
+  arc(arms[i],lift,1.17+.55*sweep-.58*recoil,
+      side*(1.43-1.51*sweep),-side*(.84+.59*sweep-.87*recoil));
+  const elbow=elbows[i].rotation;
+  elbow.x += (-1.55+.39*pulse(t,.26,.46,.51,.67)-.38*recoil-elbow.x)*lift;
+
+  const guard = pulse(t,0,.24,.66,1);
+  const other = arms[1-i].rotation, opposite = elbows[1-i].rotation;
+  other.x += (-.58+.29*sweep-other.x)*guard;
+  other.z -= side*(.18+.15*sweep)*guard;
+  opposite.x += (-1.91-.15*sweep-opposite.x)*guard;
+  cape.rotation.z += side*(.032*lift-.105*pulse(t,.28,.61,.64,1));
 }
 
 // Load the support leg before solving either ankle. In motion the gait
@@ -162,50 +165,54 @@ export function prepareKick({hips,chest,head}, strike, t, idle) {
   const side = strike === 2 ? -1 : 1;
   const load = pulse(t,0,.17,.195,.37);
   const balance = pulse(t,.02,.245,.71,.995);
-  const drive = pulse(t,.22,.46,.49,.8);
+  const drive = pulse(t,.265,.61,.63,.9);
   const settle = pulse(t,.7,.855,.865,1);
   const shift = -side*(.113*balance+.015*load)*(.3+.7*idle);
   const drop = .066*load+.054*balance-.027*drive+.057*settle;
   const lean = .065*load-.09*balance-.197*drive+.05*settle;
-  const counter = side*(.245*drive-.12*load);
+  const counter = side*(.31*drive-.195*load);
   hips.position.x += shift;
   hips.position.y -= drop;
   hips.position.z = (.064*drive-.025*load)*idle;
-  hips.rotation.y += side*(.145*load-.257*drive);
+  hips.rotation.y += side*(.23*load-.61*drive);
   chest.position.x += shift;
   chest.position.y -= drop;
   chest.position.z += hips.position.z;
   chest.rotation.x += lean;
   chest.rotation.y += counter;
-  chest.rotation.z += side*.073*balance;
+  chest.rotation.z += side*(.09*balance+.105*drive);
   head.rotation.x -= .76*lean;
   head.rotation.y -= .8*counter;
-  head.rotation.z -= side*.043*balance;
+  head.rotation.z -= side*(.06*balance+.08*drive);
 }
 
 // Use joint angles for the raised leg. The ground solver assumes an ankle
 // below the hip and would flip the knee when the foot crosses hip height.
 function finishKick({legs,knees,feet,arms,elbows,cape},i,t) {
-  const lift = pulse(t,.11,.32,.7,.94);
-  const extend = snap(t,.318,.71);
-  const thigh = legs[i].rotation, knee = knees[i].rotation;
-  const drive = pulse(t,.285,.45,.54,.725);
-  thigh.x += (-1.705-.59*drive-thigh.x)*lift;
-  thigh.z *= 1-lift;
-  knee.x += (2.09-1.84*extend-knee.x)*lift;
-  const boot = feet[i].rotation;
-  boot.x += (-.16+.62*extend-boot.x)*lift;
+  const side=i ? 1 : -1;
+  const lift=pulse(t,.105,.305,.695,.945);
+  const sweep=pulse(t,.303,.638,.65,.94);
+  const whip=pulse(t,.265,.46,.53,.733);
+  const fold=pulse(t,.55,.704,.728,.92);
+  // The knee opens first. Turn the shin into a lateral cutting plane,
+  // allowing the boot to trail the thigh until just before contact.
+  arc(legs[i],lift,1.46+.72*whip+.15*sweep,
+      side*(1.24-1.39*sweep),-side*(.55+.72*sweep-.6*fold));
+  const knee=knees[i].rotation;
+  knee.x += (1.65-1.31*whip+.23*fold-knee.x)*lift;
+  const boot=feet[i].rotation;
+  boot.x += (-.08+.41*whip-boot.x)*lift;
   boot.y *= 1-lift;
   boot.z *= 1-lift;
 
   const guard = pulse(t,0,.23,.68,1);
-  const sweep = pulse(t,.205,.47,.51,.89);
+  const counter = pulse(t,.18,.505,.54,.87);
   for(let j=0;j<2;j++){
     const arm=arms[j].rotation, elbow=elbows[j].rotation;
     const same = j===i;
-    arm.x += (-.54-arm.x)*guard+(same ? 1.39 : -.35)*sweep;
-    arm.z += (j ? 1 : -1)*(.21*guard+(same ? .46 : .175)*sweep);
-    elbow.x += (-1.53-elbow.x)*guard+(same ? 1.07 : -.18)*sweep;
+    arm.x += (-.54-arm.x)*guard+(same ? 1.49 : -.28)*counter;
+    arm.z += (j ? 1 : -1)*(.21*guard+(same ? .62 : .26)*counter);
+    elbow.x += (-1.53-elbow.x)*guard+(same ? 1.07 : -.18)*counter;
   }
   cape.rotation.z += (i ? -1 : 1)*.065*pulse(t,.24,.53,.59,.94);
 }
