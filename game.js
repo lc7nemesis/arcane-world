@@ -57,7 +57,7 @@ function mesh(g,m,parent,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z
 function surface(seed,base,kind){const c=document.createElement('canvas');c.width=c.height=512;const t=c.getContext('2d'),r=rng(seed);t.fillStyle=base;t.fillRect(0,0,512,512);for(let i=0;i<18000;i++){const x=r()*512,y=r()*512,v=Math.floor(35+r()*200);t.fillStyle=`rgba(${v},${v},${v},${.05+r()*.23})`;t.fillRect(x,y,kind==='bark'?1+r()*5:2+r()*10,kind==='bark'?12+r()*80:1+r()*8);}if(kind==='bark'){for(let i=0;i<110;i++){let x=r()*512;t.strokeStyle='rgba(35,24,16,.32)';t.lineWidth=1+r()*3;t.beginPath();t.moveTo(x,0);for(let y=0;y<=512;y+=16)t.lineTo(x+Math.sin(y*.045+i)*5,y);t.stroke();}}const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return tex;}
 function rng(seed){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.9});const skin=mat(0xd4ac85),boots=mat(0x343044);
-const {player,joints,cape,animate}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
+const {player,legs,animate}=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 const interior=null,daylightState={uniforms:{daylight:{value:1}}},solarHazeDirection=new THREE.Vector3();
 const chunks=new Map();let fogHiddenCount=0;
 const {notify}=createHUD(chunks,player);
@@ -343,7 +343,7 @@ function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
 
 const keys=new Set();addEventListener('keydown',e=>keys.add(e.code));addEventListener('keyup',e=>keys.delete(e.code));
-let first=false,yaw=0,pitch=.24,drag=null,lx=0,ly=0,phase=0;
+let first=false,yaw=0,pitch=.24,drag=null,lx=0,ly=0;
 // Keep movement in the character's reference frame, even on the curved road.
 const viewDirection=new THREE.Vector3(), focus=new THREE.Vector3();
 const nearby=[], mountainPoint=new THREE.Vector3();
@@ -792,7 +792,7 @@ function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind===
  }
 }
 function libraryFree(x,z){const forge=libraryRoom?.userData.kind==='forge';return (forge?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<18.2)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
-function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const p=player.position,x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)),d=new THREE.Vector3(f.x*z-f.z*x,0,f.z*z+f.x*x);player.rotation.y=yaw;if(d.lengthSq()>.001){d.normalize().multiplyScalar(7*dt);if(libraryFree(p.x+d.x,p.z))p.x+=d.x;if(libraryFree(p.x,p.z+d.z))p.z+=d.z;phase+=dt*11;}animate(dt,phase,x,z,d.lengthSq()>.001);placeCamera(dt,x*x+z*z>.001);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
+function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const p=player.position,x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const f=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)),d=new THREE.Vector3(f.x*z-f.z*x,0,f.z*z+f.x*x);player.rotation.y=yaw;const oldX=p.x,oldZ=p.z;if(d.lengthSq()>.001){d.normalize().multiplyScalar(7*dt);if(libraryFree(p.x+d.x,p.z))p.x+=d.x;if(libraryFree(p.x,p.z+d.z))p.z+=d.z;}animate(dt,p.x-oldX,p.z-oldZ,yaw);placeCamera(dt,x*x+z*z>.001);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
 
 const clock=new THREE.Clock();let lastMap=0;renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
 const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().normalize(),lightRight=new THREE.Vector3(0,1,0).cross(lightAxis).normalize(),lightUp=lightAxis.clone().cross(lightRight),lightAnchor=new THREE.Vector3();
@@ -804,7 +804,9 @@ freezeScenery(tunnel);
 freezeScenery(gateGround);
 sun.shadow.autoUpdate=false;
 sun.shadow.needsUpdate=true;
-const poseNodes=[playerFrame,player,...joints,cape];
+// Leg world transforms track the stride and pelvis. Ignore sub-texel
+// breathing and cloak motion so idle frames can reuse the sunlight map.
+const poseNodes=[playerFrame,player,...legs];
 const previousPose=poseNodes.map(()=>new THREE.Matrix4());
 const previousLight=new THREE.Vector3();
 let previousVisibility=-1;
@@ -827,7 +829,7 @@ function updateShadowCache(){
   }
  }
 }
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);player.rotation.y=yaw;let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;phase+=dt*11*(z<-.1?-1:1);}animate(dt,phase,x,z,moving);const p=player.position;p.y=groundY(p.x,p.z);updateChunks();if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-425)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
+function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),z=-joy.y+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));const dir=new THREE.Vector3(Math.sin(yaw)*z-Math.cos(yaw)*x,0,Math.cos(yaw)*z+Math.sin(yaw)*x);player.rotation.y=yaw;const oldX=player.position.x,oldZ=player.position.z;let moving=dir.lengthSq()>.001;if(moving){dir.normalize();const p=player.position,dx=dir.x*7*dt,dz=dir.z*7*dt;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;}const p=player.position;animate(dt,p.x-oldX,p.z-oldZ,yaw);p.y=groundY(p.x,p.z);updateChunks();if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-425)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}

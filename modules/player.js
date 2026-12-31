@@ -1,3 +1,5 @@
+import { createGait } from './gait.js';
+
 // Bake rigid details into one indexed, vertex-colored mesh per finish and joint.
 function bakeJoint(T, joint, finishes) {
   const groups = new Map();
@@ -112,22 +114,24 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     box(p,gem,x,y,z+.011,r*.64,r*.64,.014,Math.PI/4);
   }
 
+  const feet=[];
+  const waist=joint(player,0,0,0);
   // Fitted doublet, padded hips, crossed baldric and a riveted utility belt.
   form(player,dark,[[.88,.17,.12,0],[.97,.231,.155,0],[1.12,.192,.135,0]]);
   form(player,cloth,[[.93,.25,.171,0],[1.11,.204,.14,0],[1.23,.197,.136,0],
     [1.38,.244,.161,0],[1.49,.276,.172,0],[1.55,.272,.14,0],[1.61,.16,.112,0]]);
-  band(player,trim,.942,.253,.173,.016);
-  band(player,hood,1.055,.229,.162,.065);
-  band(player,leather,1.128,.221,.158,.093);
-  for(const y of [1.09,1.165])band(player,edge,y,.224,.16,.012);
-  box(player,trim,0,1.128,.163,.124,.081,.025);
-  box(player,leather,0,1.128,.18,.094,.052,.014);
-  jewel(player,0,1.128,.193,.037);
+  band(waist,trim,.942,.253,.173,.016);
+  band(waist,hood,1.055,.229,.162,.065);
+  band(waist,leather,1.128,.221,.158,.093);
+  for(const y of [1.09,1.165])band(waist,edge,y,.224,.16,.012);
+  box(waist,trim,0,1.128,.163,.124,.081,.025);
+  box(waist,leather,0,1.128,.18,.094,.052,.014);
+  jewel(waist,0,1.128,.193,.037);
   for(const s of [-1,1]){
-    for(let j=0;j<2;j++)ell(player,trim,s*(.093+j*.043),1.13,.146-j*.018,.009,.009,.008);
-    box(player,leather,s*.187,1.058,.105,.117,.143,.082);
-    box(player,edge,s*.187,1.093,.152,.121,.067,.017);
-    ell(player,trim,s*.187,1.08,.166,.012,.012,.006);
+    for(let j=0;j<2;j++)ell(waist,trim,s*(.093+j*.043),1.13,.146-j*.018,.009,.009,.008);
+    box(waist,leather,s*.187,1.058,.105,.117,.143,.082);
+    box(waist,edge,s*.187,1.093,.152,.121,.067,.017);
+    ell(waist,trim,s*.187,1.08,.166,.012,.012,.006);
     box(player,trim,s*.069,1.385,.166,.009,.203,.012,s*.22);
   }
   box(player,leather,0,1.365,.176,.068,.55,.026,-.76);
@@ -210,10 +214,14 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     band(shin,edge,-.136,.098,.112,.058,-.016);
     band(shin,trim,-.115,.099,.113,.011,-.016);
     band(shin,dark,-.361,.078,.092,.039,-.015);
-    form(shin,boots,[[-.512,.082,.146,.038],[-.472,.087,.156,.038],
+    const foot=joint(shin,0,-.406,-.014);
+    feet.push(foot);
+    form(foot,boots,[[-.512,.082,.146,.038],[-.472,.087,.156,.038],
       [-.427,.081,.148,.035],[-.382,.069,.085,-.008]]);
-    band(shin,dark,-.496,.087,.156,.035,.038);
-    band(shin,edge,-.471,.088,.157,.014,.038);
+    band(foot,dark,-.496,.087,.156,.035,.038);
+    band(foot,edge,-.471,.088,.157,.014,.038);
+
+    for(const part of foot.children)part.position.sub(foot.position);
 
     const upper=joint(player,s*.286,1.526,0);
     const fore=joint(upper,0,-.32,0);
@@ -246,27 +254,20 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     matte:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}),
     metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.55})
   };
-  const joints=[head,...legs,...knees,...arms,...elbows];
-  for(const node of [player,...joints])bakeJoint(THREE,node,finishes);
-  player.scale.setScalar(1.15);
+  const joints=[head,...legs,...knees,...feet,...arms,...elbows];
+  for(const node of [player,waist,...joints])bakeJoint(THREE,node,finishes);
 
-  function animate(dt,phase,x,z,moving){
-    const blend=1-Math.exp(-dt*16);
-    const length=Math.max(1,Math.hypot(x,z));
-    const ease=(value,target)=>Math.abs(value-target)<.0001?target:value+(target-value)*blend;
-    for(let i=0;i<2;i++){
-      const cycle=phase+i*Math.PI;
-      const swing=moving?Math.sin(cycle):0;
-      const lift=moving?Math.max(0,-Math.cos(cycle)):0;
-      legs[i].rotation.x=ease(legs[i].rotation.x,.55*swing*Math.abs(z)/length-.22*lift);
-      legs[i].rotation.z=ease(legs[i].rotation.z,.28*swing*x/length);
-      knees[i].rotation.x=ease(knees[i].rotation.x,.57*lift);
-      arms[i].rotation.x=ease(arms[i].rotation.x,-.39*swing);
-      elbows[i].rotation.x=ease(elbows[i].rotation.x,-.175-.24*Math.max(0,swing));
-    }
-    cape.rotation.x=ease(cape.rotation.x,moving?.20+.046*Math.cos(2*phase):0);
-    head.rotation.y=ease(head.rotation.y,moving?-.035*Math.sin(phase):0);
+  // Reparent the original rigid pieces around anatomical pivots in bind pose.
+  const hips=joint(player,0,.99,0);
+  const chest=joint(player,0,1.13,0);
+  for(const part of [...player.children]){
+    if(part===hips || part===chest)continue;
+    const parent=(part===waist || legs.includes(part))?hips:chest;
+    part.position.sub(parent.position);
+    parent.add(part);
   }
-  animate(1,0,0,0,false);
+  player.scale.setScalar(1.15);
+  const animate=createGait(THREE,{player,hips,chest,head,legs,knees,feet,arms,elbows,cape});
+  animate(1/30,0,0,0);
   return {player,legs,arms,cape,joints,animate};
 }

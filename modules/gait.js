@@ -1,0 +1,104 @@
+// The model faces +Z. Joint lengths and offsets are in unscaled model space.
+export function createGait(T, rig) {
+  const {player, hips, chest, head, legs, knees, feet, arms, elbows, cape} = rig;
+  const thigh = Math.hypot(.476, .014), calf = Math.hypot(.406, .014);
+  const thighRest = Math.atan2(.014, .476), calfRest = Math.atan2(.014, .406);
+  const tau = Math.PI * 2;
+  const angle = cosine => Math.acos(T.MathUtils.clamp(cosine, -1, 1));
+  const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
+  let cycle = 0, time = 0, weight = 0, run = 0, forward = 0, sideways = 0;
+  let cloak = 0, cloakSpeed = 0;
+
+  // Two-link inverse kinematics. Solve in the rotating pelvis frame, then
+  // cancel the shin rotation at the ankle so the sole rests flat in stance.
+  function reach(i, x, y, z, roll) {
+    const c = Math.cos(hips.rotation.y), s = Math.sin(hips.rotation.y);
+    const dx = x - hips.position.x;
+    const lateral = c*dx - s*z - legs[i].position.x;
+    const depth = s*dx + c*z;
+    const down = hips.position.y - y;
+    const vertical = Math.hypot(lateral, down);
+    const length = Math.hypot(vertical, depth);
+    const bend = angle((length*length-thigh*thigh-calf*calf)/(2*thigh*calf));
+    const swing = Math.atan2(depth, vertical) +
+      Math.atan2(calf*Math.sin(bend), thigh+calf*Math.cos(bend));
+    legs[i].rotation.set(thighRest-swing, 0, Math.atan2(lateral,down), 'ZXY');
+    knees[i].rotation.x = bend-thighRest-calfRest;
+    feet[i].quaternion.copy(hips.quaternion).multiply(legs[i].quaternion)
+      .multiply(knees[i].quaternion).invert().multiply(ankle.setFromAxisAngle(axis,roll));
+  }
+
+  return function animate(dt, dx, dz, yaw) {
+    if (dt <= 0) return;
+    time += dt;
+    const distance = Math.hypot(dx,dz);
+    const speed = distance/dt;
+    const moving = speed > .01;
+    const blend = 1-Math.exp(-dt*16);
+    weight += ((moving ? 1 : 0)-weight)*blend;
+    if (!moving && weight < .001) weight = 0;
+    if (moving) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const turn = weight < .5 ? 1 : 1-Math.exp(-dt*22);
+      forward += ((dx*s+dz*c)/distance-forward)*turn;
+      sideways += ((dx*c-dz*s)/distance-sideways)*turn;
+      run += (T.MathUtils.smoothstep(speed,2.5,6.8)-run)*blend;
+    }
+
+    // One cycle spans two steps. During support the foot travels backwards
+    // exactly one model-space unit for each unit the root advances.
+    const stride = 1.52+2.08*run;
+    if (moving) cycle = (cycle+distance/stride)%1;
+    const stance = .54-.29*run;
+    const span = stride*stance/player.scale.x;
+    const beat = tau*(cycle-stance*.5);
+    const transfer = Math.cos(beat)*weight;
+    const twist = Math.sin(beat)*weight;
+    const breath = Math.sin(time*1.55)+.18*Math.sin(time*3.1);
+    const idle = 1-weight;
+    const lateral = Math.abs(sideways);
+    hips.position.x = -transfer*(.038-.015*run);
+    hips.position.y = .99-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
+    hips.rotation.y = -.095*twist*forward;
+    chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
+    chest.rotation.set(weight*forward*(.055+.088*run)+.008*idle*breath,
+      .108*twist*forward+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
+    head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
+
+    for(let i=0;i<2;i++){
+      const side = i*2-1;
+      const phase = (cycle+i*.5)%1;
+      const swing = Math.max(0,(phase-stance)/(1-stance));
+      const arc = Math.sin(Math.PI*swing);
+      // Match the velocity of the ground through toe-off and heel strike.
+      // A short easing window avoids stretching the leg in mid-swing.
+      const edge = Math.min(swing,1-swing);
+      const coast = edge*Math.max(0,1-edge/.12)**2*(1-stance)*stride/player.scale.x;
+      const travel = phase<=stance ? span*(.5-phase/stance) :
+        -span*.5*Math.cos(Math.PI*swing)+(swing<.5 ? -coast : coast);
+      const lift = arc*arc*(.115+.17*run)*(1-.38*Math.cos(Math.PI*swing));
+      const roll = (.18+.32*run)*arc*arc*Math.cos(Math.PI*swing)*forward;
+      // Stagger the feet in a lateral crossing step.
+      reach(i,side*.117+travel*sideways*weight, .108+weight*lift,
+        weight*(travel*forward+side*lateral*lateral*lateral*.133),weight*roll);
+
+      const pump = side*Math.sin(beat-.17)*weight;
+      const drive = pump*(.29+.21*run)*(forward+.28*lateral);
+      const flex = weight*(.25+.46*run);
+      shoulders(i,side,drive,flex,transfer,idle*breath);
+    }
+    // Damped response to changes of pace, without a separate cloth simulation.
+    const target = weight*(.19+.068*run+.022*Math.cos(2*beat))+.006*idle*breath;
+    cloakSpeed += (target-cloak)*94*dt;
+    cloakSpeed *= Math.exp(-12*dt);
+    cloak += cloakSpeed*dt;
+    cape.rotation.x = cloak;
+    cape.rotation.z = -.042*twist;
+  };
+
+  function shoulders(i,side,drive,flex,transfer,breath) {
+    arms[i].rotation.x = drive+flex*.45+.012*breath;
+    arms[i].rotation.z = side*(.102+.052*weight)-.024*transfer;
+    elbows[i].rotation.x = -.175-flex+.19*drive-.015*breath;
+  }
+}
