@@ -17,7 +17,7 @@ export function createGuard() {
       const releaseTime = Math.max(0, dt - remaining);
       remaining = Math.max(0, remaining - dt);
       if (remaining > 0) blend = Math.min(1, blend + dt/.12);
-      else if (mode === 'ready' || mode === 'draw' || mode === 'sheathe') blend = Math.max(0, blend - releaseTime/.42);
+      else if (mode === 'ready' || mode === 'shield' || mode === 'draw' || mode === 'sheathe') blend = Math.max(0, blend - releaseTime/.42);
       return smooth(blend);
     }
   };
@@ -27,7 +27,7 @@ export function createGuard() {
 export function guardInfluence(action) {
   const strength = action?.guard || 0;
   if(action?.mode==='draw'||action?.mode==='sheathe')return strength*action.handlingWeight;
-  if (!strength || action.mode === 'ready') return strength;
+  if (!strength || action.mode === 'ready' || action.mode === 'shield') return strength;
   const t = action.progress;
   if (action.mode === 'attack') {
     return strength * (1-smooth((t-.09)/.16)+smooth((t-.7)/.22));

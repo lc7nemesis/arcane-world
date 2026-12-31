@@ -1,3 +1,4 @@
+import { createShield, lightShield } from './shield.js';
 import { backSword } from './storage.js';
 import { createSword, createBladeSweep, createSwordPose } from './sword.js';
 
@@ -9,7 +10,8 @@ export const oneHand = {
   pose:createSwordPose, detector:createBladeSweep
 };
 export const equipment = new Map([
-  ['sword', {style:oneHand, model:createSword}]
+  ['sword', {slot:'right',style:oneHand, model:createSword}],
+  ['shield', {slot:'left',style:lightShield, model:createShield}]
 ]);
 
 export function createLoadout(T,rig,wrist,mat,mesh,bake){

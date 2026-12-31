@@ -107,6 +107,16 @@ export function createGait(T, rig) {
       chest.rotation.x += settled*(.064+.018*rock);
       chest.rotation.z -= .032*settled*sway;
     }
+    if(action?.leftItem){
+      const carry=T.MathUtils.smoothstep(action.shieldCarry,.38,1);
+      const brace=guard*carry;
+      const reach=action.mode==='shield' ? Math.sin(Math.PI*action.progress) : 0;
+      hips.position.x+=idle*(.019*brace+.026*reach);
+      hips.rotation.y-=.085*brace;
+      chest.rotation.y-=.21*brace+.14*reach;
+      chest.rotation.x+=.052*brace+.08*reach;
+      chest.rotation.z-=.14*reach+.033*brace*sway;
+    }
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
     const attacking = action?.mode==='attack';

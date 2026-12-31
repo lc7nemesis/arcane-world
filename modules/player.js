@@ -1,3 +1,4 @@
+import { createShieldRig } from './shield.js';
 import { createLoadout, equipment } from './equipment.js';
 import { sculpt } from './sculpt.js';
 import { createSpine } from './spine.js';
@@ -390,13 +391,23 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     return model;
   }
   const select=createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
-  let equipped=null;
+  let equipped=null,shield=null;
+  function fitShield(existing){
+    const model=existing ?? worldItem('shield',hips);
+    shield=createShieldRig(THREE,rig,model,mat,mesh,node=>bakeJoint(THREE,node,finishes));
+  }
   const articulate=createSpine(THREE,rig);
   const gait=createGait(THREE,rig);
   const detect=createHitDetector(THREE,elbows,feet);
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     equipped=select(action?.item);
+    if(action?.leftItem && !shield)fitShield();
+    if(shield){
+      if(action?.leftItem)shield.show();
+      else shield.hide();
+      elbows[1].rotation.set(0,0,0);
+    }
     const handling=action?.mode==='draw'||action?.mode==='sheathe';
     const armed=!!equipped && (handling || action.carry===1);
     if(wrist.visible!==armed){
@@ -410,10 +421,11 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
-    if(!handling && action && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    if(!handling && action && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
+    if(action?.leftItem)shield.animate(dt,action);
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
@@ -421,8 +433,10 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     else if(action.impact && targets.size)detect(action.strike,targets,onHit);
   }
   function receive(item,model){
+    if(equipment.get(item).slot==='left')return fitShield(model);
     equipped=select(item,model);
     equipped.storage.place(0,false);
   }
-  return {player,legs,arms,cape,joints,animate,detect,resolve,worldItem,receive};
+  const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
+  return {player,legs,arms,cape,joints,animate,detect,resolve,worldItem,receive,defenseSurface};
 }

@@ -825,6 +825,7 @@ function resolveStrike(){
  resolve(actions,targets,onContact);
 }
 const equipButton=document.getElementById('equip');
+const shieldButton=document.getElementById('shield');
 const pickups=createPickups();
 const pickupButton=document.getElementById('pickup');
 let nearbyPickup=null;
@@ -833,9 +834,11 @@ function updatePickup(){
  if(candidate===nearbyPickup)return;
  nearbyPickup=candidate;
  pickupButton.hidden=!nearbyPickup;
+ if(candidate)pickupButton.textContent=candidate.item==='shield'?'Adquirir escudo':'Adquirir espada';
 }
 pickupButton.addEventListener('click',()=>{
  if(!nearbyPickup || libraryRoom || activeRegion!==0 || libraryBusy || portrait.matches || document.hidden)return;
+ const shield=nearbyPickup.item==='shield';
  const taken=pickups.take(nearbyPickup,player.position,(item,model)=>{
   if(!actions.acquire(item))return false;
   receive(item,model);
@@ -847,8 +850,17 @@ pickupButton.addEventListener('click',()=>{
   return;
  }
  sun.shadow.needsUpdate=true;
- equipButton.hidden=false;
- notify('Espada adquirida e guardada nas costas');
+ if(shield)shieldButton.hidden=false;
+ else equipButton.hidden=false;
+ notify(shield?'Escudo adquirido e preso à cintura':'Espada adquirida e guardada nas costas');
+});
+shieldButton.addEventListener('click',()=>{
+ if(libraryBusy || portrait.matches || document.hidden)return;
+ if(!actions.toggleShield()){
+  notify('Aguarde o fim do movimento');
+  return;
+ }
+ shieldButton.setAttribute('aria-pressed',String(!actions.shieldHeld));
 });
 equipButton.addEventListener('click',()=>{
  if(libraryBusy || portrait.matches || document.hidden)return;
@@ -897,6 +909,11 @@ freezeScenery(initialScenery);
  const sword=worldItem('sword',initialScenery);
  layOnPaving(THREE,sword,startingPaving,x,y,z,-1.05);
  pickups.add('sword',sword,{x,y,z},1.95);
+ const spot={x:player.position.x-1.45,z:player.position.z+2.75};
+ spot.y=groundY(spot.x,spot.z);
+ const shield=worldItem('shield',initialScenery);
+ layOnPaving(THREE,shield,startingPaving,spot.x,spot.y,spot.z,.45);
+ pickups.add('shield',shield,spot,1.85);
 }
 freezeScenery(tunnel);
 freezeScenery(gateGround);

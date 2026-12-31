@@ -53,6 +53,23 @@ export function layOnPaving(T,model,paving,x,y,z,yaw){
     return top;
   }
   const dx=Math.sin(yaw),dz=Math.cos(yaw);
+  if(model.name==='shield'){
+    model.rotation.set(-.53,yaw,Math.PI/2,'YXZ');
+    model.scale.setScalar(1.15);
+    model.position.set(x,0,z);
+    model.updateMatrix();
+    const point=new T.Vector3();
+    let contact=-Infinity;
+    for(const part of model.children){
+      const positions=part.geometry.attributes.position;
+      for(let i=0;i<positions.count;i++){
+        point.fromBufferAttribute(positions,i).applyMatrix4(model.matrix);
+        contact=Math.max(contact,surface(point.x,point.z)-point.y);
+      }
+    }
+    model.position.y=Number.isFinite(contact)?contact+.001:y+.025;
+    return;
+  }
   // Sample across cracks as well as along the blade. The thicker pommel
   // supports the hilt while the blade slopes down towards its point.
   const samples=[];

@@ -92,7 +92,7 @@ html, body {
 }
 
 /* Manual grip control beside the minimap. */
-#equip {
+:is(#equip,#shield) {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
     right: calc(max(12px, env(safe-area-inset-right)) + 144px);
@@ -105,10 +105,10 @@ html, body {
     background: var(--panel);
     color: #ffe1ab;
 }
-#equip[aria-pressed="true"] { background: #97682c; color: white; box-shadow: inset 0 0 0 3px #42250c; }
-#equip svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+:is(#equip,#shield)[aria-pressed="true"] { background: #97682c; color: white; box-shadow: inset 0 0 0 3px #42250c; }
+:is(#equip,#shield) svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
-    #equip { right: calc(max(12px, env(safe-area-inset-right)) + 101px); }
+    :is(#equip,#shield) { right: calc(max(12px, env(safe-area-inset-right)) + 101px); }
 }
 #pickup {
     position: absolute;
@@ -125,3 +125,5 @@ html, body {
     pointer-events: auto;
     touch-action: manipulation;
 }
+
+#shield { top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
