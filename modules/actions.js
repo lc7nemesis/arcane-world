@@ -11,10 +11,12 @@ export function createActions() {
   let next = 0, queued = false, elapsed = 0, velocity = 0;
   const guard = createGuard();
   const state = {
-    guard: 0, item:null, style:unarmed, sequence:0,
+    carry:0, guard: 0, item:null, style:unarmed, sequence:0,
     equip(item){
       if(state.mode!=='ready' || (item!==null && !equipment.has(item)))return false;
       if(state.item!==item){
+        guard.reset();
+        state.carry=state.guard=0;
         state.item=item;
         state.style=item===null ? unarmed : equipment.get(item).style;
         next=0;
@@ -30,6 +32,11 @@ export function createActions() {
       return true;
     },
     attack() {
+      if(state.mode==='sheathe' || (state.mode==='ready' && state.style.storage && !state.carry)){
+        state.mode='draw';
+        state.progress=state.carry;
+        return true;
+      }
       if (state.mode === 'ready') {
         startStrike(0);
         return true;
@@ -41,6 +48,28 @@ export function createActions() {
     update(dt, position, floor) {
       state.guard = guard.update(dt,state.mode);
       state.impact = false;
+      const storage=state.style.storage;
+      if(storage && state.mode==='ready' && state.carry===1 && guard.expired){
+        state.mode='sheathe';
+      }
+      if(state.mode==='draw'||state.mode==='sheathe'){
+        const drawing=state.mode==='draw';
+        const duration=drawing ? storage.draw : storage.sheathe;
+        const progress=state.carry+(drawing?dt:-dt)/duration;
+        state.carry=Math.max(0,Math.min(1,progress));
+        state.progress=drawing ? state.carry : 1-state.carry;
+        state.guard=storage.guard(state.carry);
+        position.y=floor;
+        if(drawing && progress>=1-1e-9){
+          state.carry=1;
+          startStrike(Math.max(0,(progress-1)*duration),true);
+        }else if(!drawing && progress<=1e-9){
+          state.carry=0;
+          state.mode='ready';
+          guard.reset();
+        }
+        return;
+      }
       elapsed += dt;
       if (state.mode === 'attack') {
         const length = state.style.duration[state.strike];
@@ -81,8 +110,8 @@ export function createActions() {
       }
     }
   };
-  function startStrike(carry) {
-    guard.engage(carry);
+  function startStrike(carry,raised=false) {
+    guard.engage(carry,raised);
     state.mode = 'attack';
     state.strike = next;
     state.sequence++;

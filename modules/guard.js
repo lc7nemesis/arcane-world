@@ -10,7 +10,10 @@ export function createGuard() {
   let remaining = 0;
   let blend = 0;
   return {
-    engage(carry = 0) {
+    get expired(){return remaining===0;},
+    reset(){remaining=blend=0;},
+    engage(carry = 0, raised=false) {
+      if(raised)blend=1;
       remaining = timeout - carry;
     },
     update(dt, mode) {
@@ -26,6 +29,7 @@ export function createGuard() {
 // Leave the authored swing and impact entirely in control during a strike.
 export function guardInfluence(action) {
   const strength = action?.guard || 0;
+  if(action?.mode==='draw'||action?.mode==='sheathe')return strength;
   if (!strength || action.mode === 'ready') return strength;
   const t = action.progress;
   if (action.mode === 'attack') {

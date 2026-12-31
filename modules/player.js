@@ -391,18 +391,21 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     equipped=select(action?.item);
-    const armed=!!equipped;
+    const handling=action?.mode==='draw'||action?.mode==='sheathe';
+    const armed=!!equipped && (handling || action.carry===1);
     if(wrist.visible!==armed){
       wrist.visible=armed;
       sleeve.setDrawRange(0,armed?sleeveCount:Infinity);
     }
-    elbows[0].rotation.y=0;
-    rig.style=equipped?.pose;
+    elbows[0].rotation.set(0,0,0);
+    rig.style=armed ? equipped.pose : null;
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
-    if(action && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    if(handling)equipped.storage.prepare(action.carry);
+    if(!handling && action && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
-    if(armed)rig.style.finish();
+    if(armed && (!handling || action.guard>0))rig.style.finish();
+    if(equipped)equipped.storage.place(action.carry,handling);
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
