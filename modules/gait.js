@@ -1,3 +1,4 @@
+import { guardInfluence, unarmedBody, unarmedHands } from './guard.js';
 import { preparePunch, prepareKick } from './actions.js';
 
 // The model faces +Z. Joint lengths and offsets are in unscaled model space.
@@ -59,6 +60,8 @@ export function createGait(T, rig) {
     const twist = Math.sin(beat)*weight;
     const breath = Math.sin(time*1.55)+.18*Math.sin(time*3.1);
     const idle = 1-weight;
+    const guard = guardInfluence(action);
+    const sway = guard ? Math.sin(3.45*time+.27*Math.sin(time*1.37)) : 0;
     const lateral = Math.abs(sideways);
     hips.position.z = 0;
     hips.position.x = -transfer*(.038-.015*run);
@@ -67,6 +70,7 @@ export function createGait(T, rig) {
     chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
     chest.rotation.set(weight*forward*(.055+.088*run)+.008*idle*breath,
       .108*twist*forward+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
+    if(guard)unarmedBody(rig,guard,idle,sway,breath,transfer);
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
     const punching = action?.mode==='attack' && action.strike<2;
@@ -84,17 +88,23 @@ export function createGait(T, rig) {
       const travel = phase<=stance ? span*(.5-phase/stance) :
         -span*.5*Math.cos(Math.PI*swing)+(swing<.5 ? -coast : coast);
       const lift = arc*arc*(.115+.17*run)*(1-.38*Math.cos(Math.PI*swing));
+      // Shorter vertical excursion and a wider track for guarded steps.
+      // Keep the same stride clock and ground speed as exploration.
+      // Only the airborne foot may leave its guard offset during a kick.
+      const kicking = action?.mode==='attack' && action.strike===i+2;
+      const track = action?.mode==='attack' && !kicking ? action.guard || 0 : guard;
       const roll = (.18+.32*run)*arc*arc*Math.cos(Math.PI*swing)*forward;
       // Stagger the feet in a lateral crossing step.
       const lead = punching && i!==action.strike ? idle : 0;
       const raise = .034*4*step*(1-step)*lead;
-      reach(i,side*.117+travel*sideways*weight, .108+weight*lift+raise,
-        weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead,weight*roll);
+      reach(i,side*(.117+.037*track)+travel*sideways*weight, .108+weight*lift*(1-.32*guard)+raise,
+        weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead+side*.097*track*idle,weight*roll);
 
       const pump = side*Math.sin(beat-.17)*weight;
       const drive = pump*(.29+.21*run)*(forward+.28*lateral);
       const flex = weight*(.25+.46*run);
       shoulders(i,side,drive,flex,transfer,idle*breath);
+      if(guard)unarmedHands(rig,i,guard,sway,breath,pump);
     }
     // Damped response to changes of pace, without a separate cloth simulation.
     const target = weight*(.19+.068*run+.022*Math.cos(2*beat))+.006*idle*breath;

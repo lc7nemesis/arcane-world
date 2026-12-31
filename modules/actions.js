@@ -1,3 +1,5 @@
+import { createGuard } from './guard.js';
+
 // Physical right is local -X for a character looking along +Z.
 const duration = [.43, .43, .59, .59];
 const gravity = 21;
@@ -7,7 +9,9 @@ const recovery = .19;
 
 export function createActions() {
   let next = 0, queued = false, elapsed = 0, velocity = 0;
+  const guard = createGuard();
   const state = {
+    guard: 0,
     mode: 'ready', strike: -1, progress: 0, impact: false,
     jump() {
       if (state.mode !== 'ready') return false;
@@ -25,6 +29,7 @@ export function createActions() {
       return true;
     },
     update(dt, position, floor) {
+      state.guard = guard.update(dt,state.mode);
       state.impact = false;
       elapsed += dt;
       if (state.mode === 'attack') {
@@ -65,6 +70,7 @@ export function createActions() {
     }
   };
   function startStrike(carry) {
+    guard.engage(carry);
     state.mode = 'attack';
     state.strike = next;
     next = (next+1)%4;
