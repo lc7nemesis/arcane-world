@@ -1,3 +1,4 @@
+import { createHitDetector, poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
 // Bake rigid details into one indexed, vertex-colored mesh per finish and joint.
@@ -267,7 +268,14 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     parent.add(part);
   }
   player.scale.setScalar(1.15);
-  const animate=createGait(THREE,{player,hips,chest,head,legs,knees,feet,arms,elbows,cape});
+  const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape};
+  const gait=createGait(THREE,rig);
+  const detect=createHitDetector(THREE,elbows,feet);
+  function animate(dt,dx,dz,yaw,action){
+    if(dt<=0)return;
+    gait(dt,dx,dz,yaw);
+    if(action && action.mode!=='ready')poseAction(rig,action);
+  }
   animate(1/30,0,0,0);
-  return {player,legs,arms,cape,joints,animate};
+  return {player,legs,arms,cape,joints,animate,detect};
 }

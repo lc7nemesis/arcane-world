@@ -61,3 +61,37 @@ html, body {
 
 /* Reserve passive HUD regions so a touch here cannot start a camera drag. */
 #minimap, #inventory, #player-info { pointer-events: auto; }
+
+#actions {
+    position: absolute;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 114px);
+    display: flex;
+    align-items: end;
+    gap: 9px;
+}
+#actions button {
+    pointer-events: auto;
+    touch-action: none;
+    width: 62px;
+    height: 62px;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 3px;
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    color: #fff1cc;
+    background: radial-gradient(circle at 35% 25%, #386776, #102438);
+    box-shadow: inset 0 0 0 3px #0004, 0 2px 6px #0005;
+    font: bold 10px Arial, sans-serif;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+#actions #attack { background: radial-gradient(circle at 35% 25%, #a34c30, #361925); }
+#actions svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#actions button:active { transform: scale(.94); filter: brightness(1.4); }
+@media (max-height: 320px) {
+    #actions { right: calc(max(18px, env(safe-area-inset-right)) + 113px); bottom: 64px; }
+    #actions button { width: 52px; height: 52px; font-size: 9px; }
+}
