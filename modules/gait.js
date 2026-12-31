@@ -9,12 +9,15 @@ export function createGait(T, rig) {
   const tau = Math.PI * 2;
   const angle = cosine => Math.acos(T.MathUtils.clamp(cosine, -1, 1));
   const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
+  const pole = new T.Vector3(), turnKnee = new T.Quaternion(), up = new T.Vector3(0,1,0);
+  // Rest shoulder centres are at +/- .286. Keep the gait track at speed.
+  const spread = .286*1.33 - .154;
   let cycle = 0, time = 0, weight = 0, velocity = 0, impulse = 0, forward = 0, sideways = 0;
   let cloak = 0, cloakSpeed = 0;
 
   // Two-link inverse kinematics. Solve in the rotating pelvis frame, then
   // cancel the shin rotation at the ankle so the sole rests flat in stance.
-  function reach(i, x, y, z, roll) {
+  function reach(i, x, y, z, roll, turnout) {
     const c = Math.cos(hips.rotation.y), s = Math.sin(hips.rotation.y);
     const dx = x - hips.position.x;
     z -= hips.position.z;
@@ -27,9 +30,16 @@ export function createGait(T, rig) {
     const swing = Math.atan2(depth, vertical) +
       Math.atan2(calf*Math.sin(bend), thigh+calf*Math.cos(bend));
     legs[i].rotation.set(thighRest-swing, 0, Math.atan2(lateral,down), 'ZXY');
+    if(turnout){
+      // Rotate the knee plane around the hip-ankle line without moving the ankle.
+      pole.set(-lateral,down,-depth).normalize();
+      legs[i].quaternion.premultiply(turnKnee.setFromAxisAngle(pole,turnout-hips.rotation.y*Math.abs(turnout)));
+    }
     knees[i].rotation.x = bend-thighRest-calfRest;
+    ankle.setFromAxisAngle(axis,roll);
+    if(turnout)ankle.premultiply(turnKnee.setFromAxisAngle(up,turnout));
     feet[i].quaternion.copy(hips.quaternion).multiply(legs[i].quaternion)
-      .multiply(knees[i].quaternion).invert().multiply(ankle.setFromAxisAngle(axis,roll));
+      .multiply(knees[i].quaternion).invert().multiply(ankle);
   }
 
   return function animate(dt, dx, dz, yaw, action) {
@@ -82,12 +92,32 @@ export function createGait(T, rig) {
       .108*rig.strideTwist+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
     if(rig.style)rig.style.prepare(action,guard,idle,sway,breath,transfer,run,time);
     else if(guard)unarmedBody(rig,guard,idle,sway,breath,transfer);
+    // Layer the settled stance over both styles before the two leg solves.
+    // The guard envelope hands control back to the authored strike at release.
+    const settled = guard*idle;
+    if(settled){
+      const rock = Math.sin(time*3.45+.86);
+      const shift = .034*settled*sway;
+      const lower = settled*(.077+.01*rock);
+      hips.position.x += shift;
+      hips.position.y -= lower;
+      hips.position.z += .02*settled*rock;
+      chest.position.x += shift;
+      chest.position.y -= lower;
+      chest.rotation.x += settled*(.064+.018*rock);
+      chest.rotation.z -= .032*settled*sway;
+    }
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
-    const bareStrike = !rig.style && action?.mode==='attack';
+    const attacking = action?.mode==='attack';
+    const bareStrike = !rig.style && attacking;
     const punching = bareStrike && action.strike<2;
     if(bareStrike && action.strike>=2)prepareKick(rig,action.strike,action.progress,idle);
     const step = punching ? preparePunch(rig,action.strike,action.progress,idle) : 0;
+    const t = attacking ? action.progress : 0;
+    const phaseDrive = attacking ? Math.sin(Math.PI*t)**2 : 0;
+    // Set the support foot before extension and release it only after recoil.
+    const plant = attacking ? T.MathUtils.smoothstep(t,0,.24)*(1-T.MathUtils.smoothstep(t,.74,1)) : 0;
     for(let i=0;i<2;i++){
       const side = i*2-1;
       const phase = (cycle+i*.5)%1;
@@ -104,13 +134,24 @@ export function createGait(T, rig) {
       // Keep the same stride clock and ground speed as exploration.
       // Only the airborne foot may leave its guard offset during a kick.
       const kicking = bareStrike && action.strike===i+2;
-      const track = action?.mode==='attack' && !kicking ? action.guard || 0 : guard;
+      const track = attacking && !kicking ? action.guard || 0 : guard;
       const roll = (.18+.32*run)*arc*arc*Math.cos(Math.PI*swing)*forward;
       // Stagger the feet in a lateral crossing step.
       const lead = punching && i!==action.strike ? idle : 0;
-      const raise = .034*4*step*(1-step)*lead;
-      reach(i,side*(.117+.037*track)+travel*sideways*weight, .108+weight*lift*(1-.32*guard)+raise,
-        weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead+side*.097*track*idle,weight*roll);
+      // Step under the supporting hip on kicks. In a cut or punch the
+      // trailing foot pivots farther and the lead knee accepts the weight.
+      const driveSide = attacking && i===action.strike%2;
+      const support = bareStrike && !punching && !kicking;
+      const pivot = !kicking && driveSide ? phaseDrive : 0;
+      const base = track*idle;
+      const adjustment = support ? .128*plant : driveSide ? .106*phaseDrive : .055*plant;
+      const width = base*(spread-adjustment);
+      const turnout = side*base*(.34-.43*pivot+(support ? .36*plant : 0));
+      const reposition = !driveSide && !punching ? .033*4*plant*(1-plant)*base : 0;
+      const raise = .034*4*step*(1-step)*lead + base*.035*pivot + reposition
+        + .045*4*base*(1-base)*idle;
+      reach(i,side*(.117+.037*track+width)+travel*sideways*weight, .108+weight*lift*(1-.32*guard)+raise,
+        weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead+side*.113*base,weight*roll+.24*pivot*base,turnout);
 
       const pump = side*Math.sin(beat-.17)*weight;
       const drive = pump*(.145+.155*walk+.26*trot+.17*sprint)*(forward+.28*lateral);
