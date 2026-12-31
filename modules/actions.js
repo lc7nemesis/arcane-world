@@ -98,45 +98,88 @@ const smooth = x => {
 };
 const pulse = (t,a,b,c,d) => smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
 
+// Move the pelvis before solving both legs. The opposite foot takes a small
+// step at rest. While traveling the gait already supplies the foot targets.
+export function preparePunch({hips,chest,head}, strike, t, idle) {
+  const side = strike === 0 ? -1 : 1;
+  const load = pulse(t,0,.18,.19,.43);
+  const drive = pulse(t,.15,.43,.51,.95);
+  const turn = pulse(t,.19,.47,.52,.91);
+  const extension = pulse(t,.23,.48,.51,.86);
+  const shift = side*(.039*load-.048*drive)*idle;
+  const drop = .043*load+.029*drive+.014*pulse(t,0,.18,.76,1);
+  const advance = (.072*drive-.019*load)*idle;
+  const lean = .047*load+.072*turn+.124*extension;
+  const twist = side*(.155*load-.44*turn);
+
+  hips.position.x += shift;
+  hips.position.y -= drop;
+  hips.position.z = advance;
+  hips.rotation.y += side*(.116*load-.258*drive)*idle;
+  chest.position.x += shift;
+  chest.position.y -= drop;
+  chest.position.z += advance;
+  chest.rotation.y += twist;
+  chest.rotation.x += lean;
+  chest.rotation.z += side*(.041*drive-.025*load);
+  head.rotation.y -= .8*twist;
+  head.rotation.x -= .68*lean;
+  head.rotation.z -= side*.022*turn;
+  return pulse(t,0,.27,.71,1);
+}
+
+function punchArms({arms,elbows,cape}, i, t) {
+  const side = i ? 1 : -1;
+  const guard = pulse(t,0,.23,.66,1);
+  const chamber = pulse(t,0,.19,.2,.4);
+  const reach = pulse(t,.23,.48,.51,.86);
+  for (let j=0;j<2;j++) {
+    const arm = arms[j].rotation, elbow = elbows[j].rotation;
+    arm.x += (-.49-arm.x)*guard;
+    elbow.x += (-1.72-elbow.x)*guard;
+    arm.z += (j ? 1 : -1)*.18*guard;
+  }
+  arms[i].rotation.x += .21*chamber-1.23*reach;
+  arms[i].rotation.z -= side*.54*reach;
+  elbows[i].rotation.x += 1.56*reach;
+  elbows[1-i].rotation.x -= .19*reach;
+  cape.rotation.z += side*(.017*chamber-.045*pulse(t,.26,.55,.61,1));
+}
+
 // Applied after the locomotion solver, without changing the camera or root yaw.
 export function poseAction(rig, state) {
   const {hips,chest,head,arms,elbows,legs,knees,feet,cape} = rig;
   const t = state.progress;
   let lower = 0;
   if (state.mode === 'attack') {
-    const kick = state.strike >= 2, i = state.strike%2, side = i ? 1 : -1;
+    if (state.strike < 2) return punchArms(rig,state.strike,t);
+    const i = state.strike%2, side = i ? 1 : -1;
     const guard = pulse(t,0,.23,.66,1);
     const extend = pulse(t,.22,.48,.52,.83);
     const twist = side*(.16*guard-.56*extend);
-    hips.rotation.y += twist*(kick ? 1 : .62);
-    chest.rotation.y += twist*(kick ? -.55 : 1);
-    head.rotation.y -= twist*(kick ? -.45 : .84);
-    chest.rotation.x += (kick ? -.19 : .14)*extend;
-    const shift = -side*(kick ? .104 : .045)*guard;
+    hips.rotation.y += twist;
+    chest.rotation.y += twist*-.55;
+    head.rotation.y -= twist*-.45;
+    chest.rotation.x += -.19*extend;
+    const shift = -side*.104*guard;
     hips.position.x += shift;
     chest.position.x += shift;
     chest.rotation.z += side*.055*guard;
-    lower = guard*(kick ? .028 : .052);
+    lower = guard*.028;
     for (let j=0;j<2;j++) {
       const arm = arms[j].rotation, elbow = elbows[j].rotation;
       arm.x += (-.49-arm.x)*guard;
       elbow.x += (-1.72-elbow.x)*guard;
       arm.z += (j ? 1 : -1)*.18*guard;
     }
-    if (kick) {
-      const lift = pulse(t,.04,.32,.69,.98);
-      const leg = legs[i].rotation, knee = knees[i].rotation;
-      leg.x += (-1.22-leg.x)*lift-.68*extend;
-      leg.z *= 1-lift;
-      knee.x += (1.54-knee.x)*lift-1.27*extend;
-      feet[i].rotation.x += (.12-feet[i].rotation.x)*lift;
-      arms[i].rotation.x += .95*extend;
-      elbows[i].rotation.x += .77*extend;
-    } else {
-      arms[i].rotation.x -= 1.11*extend;
-      arms[i].rotation.z -= side*.54*extend;
-      elbows[i].rotation.x += 1.56*extend;
-    }
+    const lift = pulse(t,.04,.32,.69,.98);
+    const leg = legs[i].rotation, knee = knees[i].rotation;
+    leg.x += (-1.22-leg.x)*lift-.68*extend;
+    leg.z *= 1-lift;
+    knee.x += (1.54-knee.x)*lift-1.27*extend;
+    feet[i].rotation.x += (.12-feet[i].rotation.x)*lift;
+    arms[i].rotation.x += .95*extend;
+    elbows[i].rotation.x += .77*extend;
     cape.rotation.z += .11*twist;
   } else {
     const push = state.mode === 'push' ? smooth(t) : 0;

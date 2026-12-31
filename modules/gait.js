@@ -1,3 +1,5 @@
+import { preparePunch } from './actions.js';
+
 // The model faces +Z. Joint lengths and offsets are in unscaled model space.
 export function createGait(T, rig) {
   const {player, hips, chest, head, legs, knees, feet, arms, elbows, cape} = rig;
@@ -14,6 +16,7 @@ export function createGait(T, rig) {
   function reach(i, x, y, z, roll) {
     const c = Math.cos(hips.rotation.y), s = Math.sin(hips.rotation.y);
     const dx = x - hips.position.x;
+    z -= hips.position.z;
     const lateral = c*dx - s*z - legs[i].position.x;
     const depth = s*dx + c*z;
     const down = hips.position.y - y;
@@ -28,7 +31,7 @@ export function createGait(T, rig) {
       .multiply(knees[i].quaternion).invert().multiply(ankle.setFromAxisAngle(axis,roll));
   }
 
-  return function animate(dt, dx, dz, yaw) {
+  return function animate(dt, dx, dz, yaw, action) {
     if (dt <= 0) return;
     time += dt;
     const distance = Math.hypot(dx,dz);
@@ -57,6 +60,7 @@ export function createGait(T, rig) {
     const breath = Math.sin(time*1.55)+.18*Math.sin(time*3.1);
     const idle = 1-weight;
     const lateral = Math.abs(sideways);
+    hips.position.z = 0;
     hips.position.x = -transfer*(.038-.015*run);
     hips.position.y = .99-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
     hips.rotation.y = -.095*twist*forward;
@@ -65,6 +69,8 @@ export function createGait(T, rig) {
       .108*twist*forward+.014*idle*Math.sin(time*.83), .032*transfer-.084*sideways*weight);
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
+    const punching = action?.mode==='attack' && action.strike<2;
+    const step = punching ? preparePunch(rig,action.strike,action.progress,idle) : 0;
     for(let i=0;i<2;i++){
       const side = i*2-1;
       const phase = (cycle+i*.5)%1;
@@ -79,8 +85,10 @@ export function createGait(T, rig) {
       const lift = arc*arc*(.115+.17*run)*(1-.38*Math.cos(Math.PI*swing));
       const roll = (.18+.32*run)*arc*arc*Math.cos(Math.PI*swing)*forward;
       // Stagger the feet in a lateral crossing step.
-      reach(i,side*.117+travel*sideways*weight, .108+weight*lift,
-        weight*(travel*forward+side*lateral*lateral*lateral*.133),weight*roll);
+      const lead = punching && i!==action.strike ? idle : 0;
+      const raise = .034*4*step*(1-step)*lead;
+      reach(i,side*.117+travel*sideways*weight, .108+weight*lift+raise,
+        weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*step*lead,weight*roll);
 
       const pump = side*Math.sin(beat-.17)*weight;
       const drive = pump*(.29+.21*run)*(forward+.28*lateral);

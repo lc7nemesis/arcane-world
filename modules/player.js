@@ -273,7 +273,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const detect=createHitDetector(THREE,elbows,feet);
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
-    gait(dt,dx,dz,yaw);
+    gait(dt,dx,dz,yaw,action);
     if(action && action.mode!=='ready')poseAction(rig,action);
   }
   animate(1/30,0,0,0);
