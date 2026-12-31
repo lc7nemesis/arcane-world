@@ -58,6 +58,8 @@ export function createGait(T, rig) {
     const beat = tau*(cycle-stance*.5);
     const transfer = Math.cos(beat)*weight;
     const twist = Math.sin(beat)*weight;
+    rig.strideTwist = twist*forward;
+    rig.strideBounce = Math.cos(2*beat)*weight;
     const breath = Math.sin(time*1.55)+.18*Math.sin(time*3.1);
     const idle = 1-weight;
     const guard = guardInfluence(action);

@@ -1,3 +1,4 @@
+import { createSpine } from './spine.js';
 import { createHitDetector, poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
@@ -103,7 +104,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     return node;
   };
   const box=(p,m,x,y,z,w,h,d,angle=0)=>{
-    const o=mesh(new THREE.BoxGeometry(w,h,d),m,p,x,y,z);
+    const o=mesh(new THREE.BoxGeometry(w,h,d,1,p===player && h>.15?10:1,1),m,p,x,y,z);
     o.rotation.z=angle;
     return o;
   };
@@ -258,23 +259,25 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   const joints=[head,...legs,...knees,...feet,...arms,...elbows];
   for(const node of [player,waist,...joints])bakeJoint(THREE,node,finishes);
 
-  // Reparent the original rigid pieces around anatomical pivots in bind pose.
-  const hips=joint(player,0,.99,0);
-  const chest=joint(player,0,1.13,0);
-  for(const part of [...player.children]){
-    if(part===hips || part===chest)continue;
-    const parent=(part===waist || legs.includes(part))?hips:chest;
-    part.position.sub(parent.position);
-    parent.add(part);
+  const hips=new THREE.Bone();
+  hips.position.y=.99;
+  player.add(hips);
+  for(const part of [waist,...legs]){
+    part.position.sub(hips.position);
+    hips.add(part);
   }
+  // Pose target for gait, guard and actions. The spine resolves it per joint.
+  const chest=new THREE.Object3D();
   player.scale.setScalar(1.15);
   const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape};
+  const articulate=createSpine(THREE,rig);
   const gait=createGait(THREE,rig);
   const detect=createHitDetector(THREE,elbows,feet);
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     gait(dt,dx,dz,yaw,action);
     if(action && action.mode!=='ready')poseAction(rig,action);
+    articulate(dt,dx,dz,yaw,action);
   }
   animate(1/30,0,0,0);
   return {player,legs,arms,cape,joints,animate,detect};
