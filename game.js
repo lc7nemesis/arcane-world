@@ -1,3 +1,4 @@
+import { createDryGround, dryStart, mapEnd as LENGTH } from './modules/outerGround.js';
 import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
 import { forestAssets, forestDetail, plantTile } from './modules/forest.js';
 import { carvings, roadYaw } from './modules/monuments.js';
@@ -5,7 +6,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.31.0 — Floresta Planície
+// Arcane World V2.32.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -134,7 +135,7 @@ function createCinematicFilters(){
 }
 let cinematicFilters=null;try{cinematicFilters=createCinematicFilters();}catch(e){console.warn('Arcane: filters unavailable',e);}
 
-const LENGTH=615,STEP=100;
+const STEP=100;
 const GATE_START=200,GATE_END=215;
 let activeRegion=0,gateTarget=0,insideGate=false,gateReady=false,gateWait=0;
 const inGate=z=>z>=GATE_START&&z<GATE_END;
@@ -207,15 +208,13 @@ function makeChunk(k){
 }
 function dropChunk(i){const o=chunks.get(i);if(!o)return;sun.shadow.needsUpdate=true;scene.remove(o.group);o.group.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.geometry&&!m.geometry.userData.sharedForest)m.geometry.dispose();});for(let j=solids.length-1;j>=0;j--)if(solids[j].chunk===i)solids.splice(j,1);chunks.delete(i);}
 function setRegion(region){for(const i of [...chunks.keys()])dropChunk(i);activeRegion=region;if(region===0)scene.add(initialScenery);else scene.remove(initialScenery);}
-let loadedWindow=-1;
+// The remaining three northern chunks fit together in the existing window.
+const regionChunks=[[0,1],[2,3,4]];
 function updateChunks(){const z=player.position.z,gate=inGate(z);insideGate=gate;gateGround.visible=true;
  const region=z<207.5?0:1;
  if(activeRegion!==region){setRegion(region);gateReady=false;}
- const k=Math.max(2,Math.min(5,Math.floor((z-15)/STEP)));
- const windowKey=region===0?0:k;
- if(gateReady && loadedWindow===windowKey)return;
- loadedWindow=windowKey;
- const wanted=region===0?[0,1]:[2,3,4,5].filter(i=>Math.abs(i-k)<=2);
+ if(gateReady)return;
+ const wanted=regionChunks[region];
  for(const i of [...chunks.keys()])if(!wanted.includes(i))dropChunk(i);
  const missing=wanted.filter(i=>!chunks.has(i));
  if(gate&&missing.length){chunks.set(missing[0],makeChunk(missing[0]));gateReady=false;return;}
@@ -508,7 +507,7 @@ function minimap(){
  if(mapX===pos.x && mapZ===pos.z)return;
  mapX=pos.x;mapZ=pos.z;
  const p=worldPoint(pos.x,0,pos.z,mapOrigin);
- mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=player.position.z+(i-40)*2;const q=worldPoint(center(z),0,z,mapSample);const x=80+(q.x-p.x)*.7,y=80-(q.z-p.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / 615 m',8,150);}
+ mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=Math.min(LENGTH,player.position.z+(i-40)*2);const q=worldPoint(center(z),0,z,mapSample);const x=80+(q.x-p.x)*.7,y=80-(q.z-p.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);if(z===LENGTH)break;}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / '+LENGTH+' m',8,150);}
 // Local windblown dust: pooled soft sprites, no external textures.
 const dustRandom=rng(213781),dustCanvas=document.createElement('canvas');
 dustCanvas.width=dustCanvas.height=128;
@@ -537,7 +536,8 @@ function updateDust(dt){
 
 // Forest: single terrain surface, vertex-blended soil and grass; no road overlay.
 const forestMaterial=groundMat.clone();
-function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=0;j<=n;j++){const z=z0+j,roadX=center(z);for(let i=0;i<=m;i++){const x=roadX+x0+i/m*40;const d=Math.abs(x-roadX);const a=THREE.MathUtils.smoothstep(d,3.1+noise2(x*.3,z*.3),6.5);const t=forestBlend(z);const clear=1-THREE.MathUtils.smoothstep(Math.hypot(x-forest.libraryX,z-libraryZ),17,23);const green=a*t*(inForest(z)&&forest.access(x,z) ? .12 : 1)*(1-Math.max(clear,1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24))*.8);const v=.85+.24*noise2(x*.2,z*.2);p.push(x,height(x,z),z);uv.push(x/8,z/8);col.push(v*(.95-.47*green),v*(.82+.20*green),v*(.65-.36*green));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,forestMaterial);mesh.receiveShadow=true;return mesh;}
+const dryMaterial=createDryGround(THREE,forestMaterial,rng,noise2);
+function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=0;j<=n;j++){const z=z0+j,roadX=center(z);for(let i=0;i<=m;i++){const x=roadX+x0+i/m*40;const d=Math.abs(x-roadX);const a=THREE.MathUtils.smoothstep(d,3.1+noise2(x*.3,z*.3),6.5);const t=forestBlend(z);const clear=1-THREE.MathUtils.smoothstep(Math.hypot(x-forest.libraryX,z-libraryZ),17,23);const green=a*t*(inForest(z)&&forest.access(x,z) ? .12 : 1)*(1-Math.max(clear,1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24))*.8);const v=.85+.24*noise2(x*.2,z*.2);p.push(x,height(x,z),z);uv.push(x/8,z/8);col.push(v*(.95-.47*green),v*(.82+.20*green),v*(.65-.36*green));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,z0>=dryStart?dryMaterial(g):forestMaterial);mesh.receiveShadow=true;return mesh;}
 // Procedural bark, tapered curved limbs and individual folded leaves.
 const barkCanvas=document.createElement('canvas');barkCanvas.width=barkCanvas.height=1024;
 const bc=barkCanvas.getContext('2d'),br=rng(21601);bc.fillStyle='#74634c';bc.fillRect(0,0,1024,1024);
@@ -992,6 +992,6 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.31.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.32.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
