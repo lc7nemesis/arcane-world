@@ -1,3 +1,4 @@
+import {buildRuins,hitsRuins} from './modules/plainRuins.js';
 import {hitsSentinel,pave} from './modules/sentinel.js';
 import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,spawnZ,farBank, worldEnd as LENGTH } from './modules/passage.js';
 import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
@@ -9,7 +10,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.35.1 — Floresta Planície
+// Arcane World V2.36.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -173,6 +174,7 @@ function free(x,z){
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
   if(z>=farBank&&hitsSentinel(dx,z,bodyRadius))return false;
+  if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,dx,z,bodyRadius))return false;
   if(hitsAnchor(dx,z,bodyRadius)||!crossing.permits(z))return false;
   if(z>nearBank-bodyRadius&&z<farBank+bodyRadius&&Math.abs(dx)>railX-bodyRadius-.08)return false;
  }
@@ -532,6 +534,7 @@ function cameraBlocked(x,y,z){
   return false;
  }
  if(z>=farBank&&hitsSentinel(x-bridgeAxis,z,.23))return true;
+ if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,x-bridgeAxis,z,.23,y-.23))return true;
  if(z>nearBank-1 && hitsAnchor(x-bridgeAxis,z,.23)&&y<bridgeLevel+4.55)return true;
  if(z>=199.4 && z<=215.6){
   const side=x-center(z);
@@ -725,7 +728,8 @@ const crossing=passage({
    plainGroup=new THREE.Group();
    yield* buildPlain(THREE,plainGroup,crossingAssets);
    pave(THREE,plainGroup.children[0],rng);yield;
-   yield* heritageArt.sentinel(plainGroup,crossingAssets);
+   const mineral=yield* heritageArt.sentinel(plainGroup,crossingAssets);yield;
+   yield* buildRuins(THREE,plainGroup,crossingAssets,mineral);
    attachLandscape(plainGroup);
   }else{
    for(const k of [4,3,2]){
@@ -1209,6 +1213,6 @@ caveResources.activate(activeRegion);
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.35.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.36.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

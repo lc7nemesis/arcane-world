@@ -206,4 +206,5 @@ export function* sentinel(T,parent,{axis,level,rng},{form,strand,face,relief,sto
   site.position.set(axis,centerY,station);site.rotation.y=Math.PI;
   foot.children[0].geometry.addEventListener('dispose',()=>{silver.dispose();weathered.dispose();veins.dispose();});
   parent.add(site);
+  return weathered;
 }
