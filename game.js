@@ -1,9 +1,10 @@
+import { forestAssets, forestDetail, plantTile } from './modules/forest.js';
 import { carvings, roadYaw } from './modules/monuments.js';
 import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.29.0 — Floresta Planície
+// Arcane World V2.30.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -194,10 +195,10 @@ function makeChunk(k){
  scene.add(group);
  freezeScenery(group);
  if(k>=2)group.traverse(o=>{
-  if(!o.userData.fogCluster && (!o.isMesh || o.parent.userData.fogCluster))return;
+  if(!o.isMesh)return;
   // The geometry and its instance transforms are static. Cache the world box once.
   const bounds=new THREE.Box3().setFromObject(o);
-  fogMeshes.push({o,center:bounds.getCenter(new THREE.Vector3()),
+  fogMeshes.push({o,bounds,center:bounds.getCenter(new THREE.Vector3()),
    extent:bounds.getSize(new THREE.Vector3()).multiplyScalar(.5)});
  });
  return {group,fogMeshes,obstacles:[]};
@@ -539,14 +540,18 @@ function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=
 const barkCanvas=document.createElement('canvas');barkCanvas.width=barkCanvas.height=1024;
 const bc=barkCanvas.getContext('2d'),br=rng(21601);bc.fillStyle='#74634c';bc.fillRect(0,0,1024,1024);
 for(let i=0;i<1700;i++){let x=br()*1024;bc.beginPath();bc.moveTo(x,0);for(let y=16;y<=1024;y+=16){x+=(br()-.5)*9;bc.lineTo(x,y);}bc.strokeStyle=br()<.5?'rgba(30,22,15,.22)':'rgba(190,165,125,.16)';bc.lineWidth=1+br()*6;bc.stroke();}
+// Broken grooves and knots break up the long fibres in the bark normal map.
+for(let i=0;i<620;i++){
+ const x=br()*1024,y=br()*1024,w=2+br()*8;
+ bc.strokeStyle='rgba(35,24,15,.31)';
+ bc.lineWidth=1+br()*3;
+ bc.beginPath();bc.ellipse(x,y,w,5*w,br()*.28-.14,0,Math.PI*2);bc.stroke();
+}
 const barkTex=new THREE.CanvasTexture(barkCanvas);barkTex.colorSpace=THREE.SRGBColorSpace;barkTex.wrapS=barkTex.wrapT=THREE.RepeatWrapping;
 const bark=pbrSurface(new THREE.MeshStandardMaterial({map:barkTex,color:0xc0b29a,roughness:1}),2,.95,0,null,512);
-const leaf=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.91,side:THREE.DoubleSide,vertexColors:true});
-const trunkGeo=new THREE.CylinderGeometry(.66,1,1,10,3);
-function leafCluster(seed){const r=rng(seed),p=[],c=[];for(let i=0;i<180;i++){const a=r()*6.283,u=r()*2-1,d=Math.cbrt(r()),q=Math.sqrt(1-u*u)*d;const center=new THREE.Vector3(Math.cos(a)*q,u*d*.65,Math.sin(a)*q);const t=r()*6.283,w=.045+r()*.045,l=.095+r()*.09;const along=new THREE.Vector3(Math.cos(t),-.55+r()*1.1,Math.sin(t)).normalize();const across=new THREE.Vector3(-Math.sin(t),.8*(r()-.5),Math.cos(t)).normalize();const normal=along.clone().cross(across).normalize();const A=center.clone().addScaledVector(along,-l),C=center.clone().addScaledVector(along,l),B=center.clone().addScaledVector(across,w),D=center.clone().addScaledVector(across,-w),E=center.clone().addScaledVector(normal,.022);const v=.65+r()*.35;for(const pt of [A,B,E,B,C,E,C,D,E,D,A,E]){p.push(pt.x,pt.y,pt.z);c.push(v,v,v*.92);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.computeVertexNormals();return g;}
-const crownGeo=leafCluster(21602);for(const g of [trunkGeo,crownGeo])g.userData.sharedForest=true;
-const forestGrass=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
-const forestWind={value:0};forestGrass.onBeforeCompile=sh=>{sh.uniforms.forestWind=forestWind;sh.vertexShader='uniform float forestWind;\n'+sh.vertexShader;sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed.x += .045*sin(forestWind*1.8+position.z*.65+position.x*.31);');};
+const trunkProxy=new THREE.CylinderGeometry(.66,1,1,10,3);
+const forestWind={value:0};
+const vegetation=forestAssets(THREE,rng,bark,forestWind);
 
 // Forest heritage: shared procedural surfaces and exterior-only buildings.
 const hutSites=[[267,-1,6.8,5.6,0],[291,-1,5.8,5,1],[336,1,7.4,6,0],[365,1,6.1,5.2,1],[472,-1,6.5,5.4,0],[521,1,7.1,5.8,0],[559,-1,6.4,5.6,1]].map(([z,side,w,d,ruin],i)=>({z,x:center(z)+side*(15+i%2*3),side,w,d,ruin,i}));
@@ -589,55 +594,18 @@ for(const [mat,items] of batches){const o=new THREE.InstancedMesh(unit,mat,items
 const proxy=new THREE.Mesh(new THREE.BoxGeometry(w+.35,H+1,d+.35));proxy.position.set(h.x,g.position.y+H/2,h.z);proxy.rotation.y=g.rotation.y;collider(proxy);solids[solids.length-1].chunk=k;proxy.geometry.dispose();
 }}
 
-// Reuse staging storage across tiles. Each uploaded geometry owns only its used range.
-let grassPositions=new Float32Array(9*24000),grassColors=new Float32Array(9*24000);
+const forestWorld={rng,center,height,noise2,forgeClear,forgeX,hutReserve,hutSites};
 function populateForest(group,k,tile){
-let used=0;
-const r=rng(21500+k*4+tile),z0=k*100+15+tile*25,trees=[],branches=[],crowns=[];const o=new THREE.Object3D(),up=new THREE.Vector3(0,1,0);
-function limb(a,b,w){const delta=b.clone().sub(a);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(up,delta.clone().normalize());o.scale.set(w,delta.length()*1.08,w);o.updateMatrix();branches.push(o.matrix.clone());}
-function reserved(x,z){return forgeClear(x,z)<25||(Math.abs(z-FORGE_Z)<4&&x>center(z)&&x<forgeX())||Math.hypot(x-center(425)-31,z-425)<24||(Math.abs(z-425)<5&&x>center(z)&&x<center(425)+31);}
-for(let i=0;i<15;i++){const z=z0+2+r()*21,x=center(z)+(r()<.5?-1:1)*(8+r()*52);if(z<223||reserved(x,z)||hutReserve(x,z,5)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<5)||noise2(x*.025,z*.025)<.28)continue;const y=height(x,z),h=8+r()*12,w=.38+r()*.58;trees.push({x,z});const a=new THREE.Vector3(x,y-.12,z),b=a.clone().add(new THREE.Vector3((r()-.5)*1.4,h*.37,(r()-.5)*1.4)),c=b.clone().add(new THREE.Vector3((r()-.5)*1.8,h*.36,(r()-.5)*1.8));limb(a,b,w);limb(b,c,w*.67);limb(c,c.clone().add(new THREE.Vector3(.15,h*.23,-.12)),w*.39);for(let j=0;j<6;j++){const angle=j*1.047+r()*.5,dx=Math.cos(angle),dz=Math.sin(angle);const rx=x+dx*w*2.5,rz=z+dz*w*2.5;const mid=new THREE.Vector3(x+dx*w*1.2,y+.15,z+dz*w*1.2),root=new THREE.Vector3(rx,height(rx,rz)-.12,rz);limb(a.clone().add(new THREE.Vector3(0,.8,0)),mid,w*.34);limb(mid,root,w*.19);const start=b.clone().lerp(c,r()*.7),elbow=start.clone().add(new THREE.Vector3(dx*h*.12,h*.13,dz*h*.12)),tip=elbow.clone().add(new THREE.Vector3(dx*h*.12,h*(.05+r()*.12),dz*h*.12));limb(start,elbow,w*.36);limb(elbow,tip,w*.22);for(let q=0;q<3;q++){const end=tip.clone().add(new THREE.Vector3((r()-.5)*h*.19,r()*h*.11,(r()-.5)*h*.19));limb(elbow,end,w*.095);for(const sign of [-1,1]){const twig=end.clone().add(new THREE.Vector3(-dz*h*.065*sign,-h*.035,dx*h*.065*sign));limb(end,twig,w*.045);}o.position.copy(end);o.rotation.set((r()-.5)*1.1,r()*6.28,(r()-.5)*1.1);o.scale.set(h*(.16+r()*.07),h*(.085+r()*.055),h*(.16+r()*.07));o.updateMatrix();crowns.push([o.matrix.clone(),new THREE.Color().setHSL(.22+r()*.075,.43+r()*.19,.25+r()*.15)]);}}const proxy=new THREE.Mesh(trunkGeo);proxy.position.set(x,y+h*.36,z);proxy.scale.set(w,h*.72,w);collider(proxy);solids[solids.length-1].chunk=k;}
-// Keep the tile's original fog threshold, but let the camera and sun
-// independently cull spatially coherent groups of branches and leaves.
-function batch(g,m,items,withColor){
- const cells=new Map();
- for(const item of items){
-  const matrix=withColor?item[0]:item;
-  const x=Math.floor(matrix.elements[12]/24);
-  if(!cells.has(x))cells.set(x,[]);
-  cells.get(x).push(item);
- }
- if(!cells.size)return;
- const cluster=new THREE.Group();
- cluster.userData.fogCluster=true;
- for(const cell of cells.values()){
-  const mesh=new THREE.InstancedMesh(g,m,cell.length);
-  cell.forEach((v,i)=>{
-   mesh.setMatrixAt(i,withColor?v[0]:v);
-   if(withColor)mesh.setColorAt(i,v[1]);
-  });
-  mesh.castShadow=mesh.receiveShadow=true;
-  cluster.add(mesh);
- }
- group.add(cluster);
+ plantTile(THREE,group,k,tile,forestWorld,vegetation,(x,y,z,w,h)=>{
+  const proxy=new THREE.Mesh(trunkProxy,bark);
+  proxy.position.set(x,y+h*.36,z);
+  proxy.scale.set(w,h*.72,w);
+  collider(proxy);
+  solids[solids.length-1].chunk=k;
+ });
 }
-batch(trunkGeo,bark,branches,false);
-batch(crownGeo,leaf,crowns,true);
-function vertex(v,col){
- grassPositions[used]=v[0];grassColors[used++]=col.r;
- grassPositions[used]=v[1];grassColors[used++]=col.g;
- grassPositions[used]=v[2];grassColors[used++]=col.b;
-}
-function tri(a,b,c,col){
- if(used+9>grassPositions.length){
-  const p=new Float32Array(used*2),colors=new Float32Array(used*2);
-  p.set(grassPositions);colors.set(grassColors);
-  grassPositions=p;grassColors=colors;
- }
- vertex(a,col);vertex(b,col);vertex(c,col);
-}
-for(let i=0;i<1250;i++){const z=z0+r()*25,x=center(z)+(r()<.5?-1:1)*(5+r()*60);if(z<215||reserved(x,z)||hutReserve(x,z)||noise2(x*.13,z*.13)<.24)continue;const y=height(x,z)-.025;const fern=r()<.075;const col=new THREE.Color().setHSL(.20+r()*.10,.48,.22+r()*.18);for(let j=0;j<(fern?6:7);j++){const a=r()*6.28,dx=Math.cos(a),dz=Math.sin(a),w=.025+r()*.045,h=.18+r()*.42;const A=[x-dz*w,y,z+dx*w],B=[x+dz*w,y,z-dx*w],C=[x+dx*h*.35,y+h*.65,z+dz*h*.35],D=[x+dx*h*.8,y+h,z+dz*h*.8];tri(A,B,C,col);tri(B,D,C,col);if(fern)for(let n=1;n<=5;n++){const t=n/6,xx=x+dx*t*.65,zz=z+dz*t*.65,yy=y+Math.sin(t*2.1)*.45,ww=.16*(1-t*.7);for(const sign of [-1,1])tri([xx,yy,zz],[xx+dx*.12,yy+.03,zz+dz*.12],[xx-dz*ww*sign,yy+.02,zz+dx*ww*sign],col);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(grassPositions.slice(0,used),3));g.setAttribute('color',new THREE.BufferAttribute(grassColors.slice(0,used),3));g.computeVertexNormals();const m=new THREE.Mesh(g,forestGrass);m.receiveShadow=true;group.add(m);}
 const forestFogColor=new THREE.Color(0x66776a), originalFogColor=new THREE.Color(0xa5b5c0);
+const forestFrustum=new THREE.Frustum(),forestProjection=new THREE.Matrix4();
 const fogForward=new THREE.Vector3(),fogCenter=new THREE.Vector3();
 // Monumental rock-cut passage: one connected mesh, open at both ends.
 const tunnel=new THREE.Group();rigidExit(tunnel);scene.add(tunnel);
@@ -660,12 +628,25 @@ for(const [z,side] of [[204.55,-1],[209.55,1]]){
  const o=new THREE.Mesh(g,ribMat);o.position.set(center(z)+side*2.225,height(center(z),z)+5.9,z);o.castShadow=true;o.receiveShadow=true;tunnel.add(o);
 }
 function updateForestFog(dt){forestWind.value+=dt;const z=player.position.z,t=activeRegion===1;const dark=inGate(z)?Math.min(THREE.MathUtils.smoothstep(z,200,205),1-THREE.MathUtils.smoothstep(z,210,215)):0;const forestFade=t?THREE.MathUtils.smoothstep(z,207.5,215):0;scene.fog.color.copy(originalFogColor).lerp(forestFogColor,forestFade);scene.background=t?scene.fog.color:skyTex;scene.fog.near=THREE.MathUtils.lerp(80,25,forestFade);scene.fog.far=THREE.MathUtils.lerp(800,72,forestFade);ambient.intensity=THREE.MathUtils.lerp(1.55,.025,dark);sun.intensity=THREE.MathUtils.lerp(2.85,.015,dark);tunnel.visible=activeRegion===0||Math.abs(z-207.5)<190;camera.getWorldDirection(fogForward);fogHiddenCount=0;const ax=Math.abs(fogForward.x),ay=Math.abs(fogForward.y),az=Math.abs(fogForward.z);
+ if(t)forestFrustum.setFromProjectionMatrix(forestProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
  for(const chunk of chunks.values()){
-  for(const {o,center,extent} of chunk.fogMeshes){
+  for(const {o,bounds,center,extent} of chunk.fogMeshes){
    const depth=fogCenter.subVectors(center,camera.position).dot(fogForward);
    const radius=ax*extent.x+ay*extent.y+az*extent.z;
-   const visible=depth-radius<=scene.fog.far+28;
-   if(o.visible!==visible && (o.castShadow || o.userData.fogCluster))sun.shadow.needsUpdate=true;
+   let visible=depth-radius<=scene.fog.far+28;
+   const vegetation=o.userData.forest;
+   if(vegetation&&visible){
+    // Match fog depth at the nearest edge, including oblique views.
+    const dx=Math.max(0,Math.abs(fogCenter.x)-extent.x);
+    const dz=Math.max(0,Math.abs(fogCenter.z)-extent.z);
+    const inView=depth+radius>0&&forestFrustum.intersectsBox(bounds);
+    visible=depth-radius<vegetation.limit && dx*dx+dz*dz<112*112 && (o.castShadow||inView);
+    // A wide tile's bounding sphere may still intersect behind the camera.
+    // Retain its shadow casters, but omit high detail outside the view.
+    const detailDistance=inView?dx*dx+dz*dz:Infinity;
+    if(visible&&forestDetail(o,detailDistance)&&o.castShadow)sun.shadow.needsUpdate=true;
+   }
+   if(o.visible!==visible && o.castShadow)sun.shadow.needsUpdate=true;
    o.visible=visible;
    if(!visible)fogHiddenCount++;
   }
@@ -1009,6 +990,6 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.29.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.30.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
