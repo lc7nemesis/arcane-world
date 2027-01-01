@@ -2,7 +2,7 @@
 // once, before rigid batching and skin binding.
 export function sculpt(T,mesh){
   // Sections: height, half-width, depth radius, forward and lateral offsets.
-  function form(parent,material,sections,n=16,shape){
+  function form(parent,material,sections,n=16,shape,caps=true){
     const positions=[],uv=[],indices=[],point=new T.Vector3();
     const bottom=sections[0][0], height=sections.at(-1)[0]-bottom;
     for(const [y,w,d,z,x=0] of sections){
@@ -10,7 +10,7 @@ export function sculpt(T,mesh){
       for(let i=0;i<n;i++){
         const a=i*2*Math.PI/n, u=Math.sin(a), v=-Math.cos(a);
         point.set(x+w*u,y,z+d*v);
-        if(shape)shape(point,u,v,a);
+        if(shape)shape(point,u,v,a,row/n);
         positions.push(point.x,point.y,point.z);
         uv.push(i/n,(y-bottom)/height);
         const k=row+i, next=row+(i+1)%n;
@@ -18,7 +18,7 @@ export function sculpt(T,mesh){
       }
     }
     // Separate rim normals keep flat soles and hems from pinching the sides.
-    for(const start of [0,n*(sections.length-1)]){
+    if(caps)for(const start of [0,n*(sections.length-1)]){
       const rim=positions.length/3;
       for(let i=0;i<n;i++){
         const k=start+(start? n-1-i:i);
@@ -36,9 +36,8 @@ export function sculpt(T,mesh){
   }
 
   // Taper a curved strand through [x,y,z,radius] control points.
-  function strand(parent,material,points,n=6){
+  function strand(parent,material,points,n=6,steps=2*(points.length-1)){
     const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(x,y,z)));
-    const steps=2*(points.length-1);
     const g=new T.TubeGeometry(path,steps,1,n,false);
     const pos=g.attributes.position, p=new T.Vector3();
     for(let i=0;i<=steps;i++){
