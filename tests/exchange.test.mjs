@@ -245,3 +245,61 @@ for(const item of ['scythe','trident'])for(const held of [false,true]){
     assert.equal(actor.possession(DEFENSE),defense);
   });
 }
+
+for(const weapon of ['sword','axe','colossal','twinblade','scythe','trident']){
+  test('great shield exchanges preserve the drawn '+weapon,()=>{
+    const {actor,exchange,request,add,world}=setup();
+    const board=add('greatShield');
+    assert.equal(exchange.offer(board).command,'ADQUIRIR');
+    assert.ok(request(board));
+    assert.ok(request(add(weapon)));
+    assert.equal(actor.acquire('shield'),false);
+    assert.equal(actor.shieldHeld,false);
+    actor.toggleGrip();
+    actor.update(1.4,position,0);
+    const offensive=actor.possession(ATTACK);
+    actor.toggleShield();
+    actor.update(1.3,position,0);
+    for(const strike of [0,1,2,3]){
+      assert.ok(actor.attack());
+      assert.equal(actor.strike,strike);
+      actor.update(1.4,position,0);
+    }
+    actor.update(6,position,0);
+    assert.equal(actor.shieldHeld,true);
+    let incoming=add('shield');
+    for(const old of [board,incoming]){
+      assert.equal(exchange.offer(incoming).command,'TROCAR');
+      assert.ok(request(incoming));
+      assert.equal(actor.mode,'shield');
+      actor.update(.3,position,0);
+      assert.equal(exchange.update(position),null);
+      assert.equal(actor.possession(DEFENSE).model,old.model);
+      actor.update(1,position,0);
+      assert.ok(exchange.update(position));
+      assert.equal(actor.possession(DEFENSE).model,incoming.model);
+      assert.equal(actor.shieldHeld,false);
+      assert.equal(actor.possession(ATTACK),offensive);
+      assert.equal(actor.wielded,true);
+      incoming=world.nearest(position);
+      assert.equal(incoming.model,old.model);
+      actor.toggleShield();
+      actor.update(1.3,position,0);
+    }
+  });
+}
+
+test('great shield leaves the right fist and both kicks available',()=>{
+  const {actor,request,add}=setup();
+  assert.ok(request(add('greatShield')));
+  assert.ok(actor.toggleShield());
+  actor.update(1.2,position,0);
+  for(const index of [0,2,3,0]){
+    assert.ok(actor.attack());
+    assert.equal(actor.strike,index);
+    actor.update(1,position,0);
+  }
+  assert.ok(actor.jump());
+  assert.equal(actor.toggleShield(),false);
+  assert.equal(actor.shieldHeld,true);
+});

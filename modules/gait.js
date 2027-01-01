@@ -110,6 +110,7 @@ export function createGait(T, rig) {
     if(action?.leftItem){
       const carry=T.MathUtils.smoothstep(action.shieldCarry,.38,1);
       const brace=guard*carry;
+      rig.shieldBrace?.(rig,brace,idle,sway);
       const reach=action.mode==='shield' ? Math.sin(Math.PI*action.progress) : 0;
       hips.position.x+=idle*(.019*brace+.026*reach);
       hips.rotation.y-=.085*brace;

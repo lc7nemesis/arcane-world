@@ -395,7 +395,9 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   function fitShield(item,existing){
     shield?.detach();
     const model=existing ?? worldItem(item,hips);
-    shield=createShieldRig(THREE,rig,model,mat,mesh,node=>bakeJoint(THREE,node,finishes));
+    shield=createShieldRig(THREE,rig,model,mat,mesh,node=>bakeJoint(THREE,node,finishes),equipment.get(item).style);
+    shield.item=item;
+    rig.shieldBrace=equipment.get(item).style.brace;
   }
   const articulate=createSpine(THREE,rig);
   const gait=createGait(THREE,rig);
@@ -403,7 +405,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     equipped=select(action?.item);
-    if(action?.leftItem && !shield)fitShield(action.leftItem);
+    if(action?.leftItem && shield?.item!==action.leftItem)fitShield(action.leftItem);
     if(shield){
       if(action?.leftItem)shield.show();
       else shield.hide();

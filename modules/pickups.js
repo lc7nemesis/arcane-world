@@ -72,7 +72,7 @@ export function layOnPaving(T,model,batches,x,y,z,yaw){
     return top;
   }
   const dx=Math.sin(yaw),dz=Math.cos(yaw);
-  if(model.name==='shield'){
+  if(model.name==='shield'||model.name==='greatShield'){
     model.rotation.set(-.53,yaw,Math.PI/2,'YXZ');
     model.scale.setScalar(1.15);
     model.position.set(x,0,z);

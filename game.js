@@ -2,7 +2,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.25.0 — Floresta Planície
+// Arcane World V2.26.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -867,6 +867,10 @@ function completePickup(ok){
    weaponIcon.setAttribute('d',weapon.icon ?? swordPath);
   }
   shieldButton.hidden=!actions.leftItem;
+  if(actions.leftItem){
+   shieldButton.title='Empunhar ou guardar '+equipment.get(actions.leftItem).label;
+   shieldButton.setAttribute('aria-label',shieldButton.title);
+  }
   notify('Equipamento armazenado');
  }else notify('Troca cancelada. Equipamento mantido.');
  refreshPickup();
@@ -957,6 +961,7 @@ freezeScenery(initialScenery);
   const z=19.25+4*station++;
   spawn(item,center(z)+1.55,z,1.1,1.85);
  }
+ spawn('greatShield',center(23.25)-1.45,23.25,-.52,1.85);
  spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 freezeScenery(tunnel);
@@ -992,6 +997,6 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.25.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.26.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

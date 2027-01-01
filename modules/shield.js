@@ -75,25 +75,28 @@ export function shieldSurface(T,model){
 
 // The belt carries an articulated hanger. The arm solver runs after the
 // original attack layers, and only controls the left arm during handling/use.
-export function createShieldRig(T,rig,model,mat,mesh,bake){
+export function createShieldRig(T,rig,model,mat,mesh,bake,style=lightShield){
   const {hips,arms,elbows,player}=rig,arm=arms[1],fore=elbows[1];
   const hanger=new T.Group();
-  hanger.name='leftBelt';
-  hips.add(hanger);
-  const leather=mat(0x63341f),brass=mat(0xc39853);
-  brass.metalness=.55;
-  const {strand}=sculpt(T,mesh);
-  for(const s of [-1,1]){
-    strand(hanger,leather,[[.203,.145,s*.052,.024],[.27,.126,-.08+s*.077,.025],
-      [.327,.068,-.145+s*.073,.022],[.35,.023,-.15+s*.075,.013]],8);
-    mesh(new T.SphereGeometry(.016,8,5),brass,hanger,.333,.071,-.145+s*.073);
+  const dock=new T.Group();
+  if(style.mount)style.mount(T,rig,hanger,dock,mat,mesh);
+  else {
+    hanger.name='leftBelt';
+    hips.add(hanger);
+    const leather=mat(0x63341f),brass=mat(0xc39853);
+    brass.metalness=.55;
+    const {strand}=sculpt(T,mesh);
+    for(const s of [-1,1]){
+      strand(hanger,leather,[[.203,.145,s*.052,.024],[.27,.126,-.08+s*.077,.025],
+        [.327,.068,-.145+s*.073,.022],[.35,.023,-.15+s*.075,.013]],8);
+      mesh(new T.SphereGeometry(.016,8,5),brass,hanger,.333,.071,-.145+s*.073);
+    }
+    dock.name='shieldDock';
+    dock.position.set(.35,.02,-.15);
   }
   bake(hanger);
-  const dock=new T.Group();
-  dock.name='shieldDock';
-  dock.position.set(.35,.02,-.15);
   hanger.add(dock);
-  const surface=shieldSurface(T,model);
+  const surface=(style.surface ?? shieldSurface)(T,model);
   const shoulder=new T.Vector3(),target=shoulder.clone(),axis=shoulder.clone();
   const pole=axis.clone(),lower=axis.clone(),x=axis.clone(),y=axis.clone(),z=axis.clone();
   const parentQ=new T.Quaternion(),upperQ=parentQ.clone(),foreQ=parentQ.clone();
@@ -149,6 +152,7 @@ export function createShieldRig(T,rig,model,mat,mesh,bake){
     model.quaternion.identity();
   }
   attach(dock,false);
+  const motion=style.motion?.(T,rig,dock,model,target,foreQ,solve,attach);
   return {
     surface,
     detach(){
@@ -159,6 +163,7 @@ export function createShieldRig(T,rig,model,mat,mesh,bake){
     show(){hanger.visible=true;model.visible=true;},
     animate(dt,action){
       time+=dt;
+      if(motion)return motion(action,time,dt);
       const t=action.shieldCarry,draw=ease((t-.38)/.62);
       const step=rig.strideTwist;
       const attack=action.mode==='attack';
