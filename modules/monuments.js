@@ -1,3 +1,4 @@
+import {sentinel} from './sentinel.js';
 import {sculpt} from './sculpt.js';
 import {portrait} from './portrait.js';
 
@@ -323,5 +324,6 @@ export function carvings(T,mesh,rock,env){
       course(g,gilding,[[1.47,1.19,.81],[1.56,1.3,.9],[1.65,1.3,.9],[1.69,1.26,.86]]);
     }));
   }
-  return {monument,column,ruins,lectern};
+  return {monument,column,ruins,lectern,
+    sentinel:(parent,assets)=>sentinel(T,parent,assets,{form,strand,face,relief,stone,steel,bake})};
 }
