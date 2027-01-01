@@ -27,7 +27,7 @@ export function createGuard() {
 export function guardInfluence(action) {
   const strength = action?.guard || 0;
   if(action?.mode==='draw'||action?.mode==='sheathe')return strength*action.handlingWeight;
-  if (!strength || action.mode === 'ready' || action.mode === 'shield') return strength;
+  if (!strength || action.mode === 'recover' || action.mode === 'ready' || action.mode === 'shield') return strength;
   const t = action.progress;
   if (action.mode === 'attack') {
     return strength * (1-smooth((t-.09)/.16)+smooth((t-.7)/.22));

@@ -1,5 +1,5 @@
 import {createActions} from './actions.js';
-import {strikeReach} from './melee.js';
+import {profileFor,zone,createSelector,slide} from './tactics.js';
 import {createMotor} from './locomotion.js';
 
 export function equipTrainingPartner(actor){
@@ -14,7 +14,9 @@ export function equipTrainingPartner(actor){
 export const trainingRange=8;
 
 function incoming(action,distance){
-  if(action.mode!=='attack'||distance>(action.wielded?3.15:1.75))return false;
+  if(action.mode!=='attack')return false;
+  const band=profileFor(action)[1+(action.motion?.index??0)];
+  if(distance>band[1]+.16||distance<band[0]-.2)return false;
   const active=action.motion?.active;
   return action.progress<(active?active[1]:action.strike<2?.59:.64);
 }
@@ -22,7 +24,10 @@ function incoming(action,distance){
 export function createTraining(actor,target){
   const {player}=actor,action=target.action;
   const motor=createMotor();
-  const options=['R1','R2','L2','L1'];
+  const attack=createSelector();
+  const options=[null,'L1','L2','R1','R2'];
+  const used=new Int32Array(5).fill(-10);
+  let opening=false,retreat=0,flank=1,lastX,lastZ;
   const manual=target.defense.manual;
   let watched=null,sequence=-1,decision=0,response=null;
   function defend(other,distance){
@@ -32,50 +37,38 @@ export function createTraining(actor,target){
     }
     if(watched!==other||sequence!==other.sequence){
       manual.release();
-      if(watched!==other)decision=0;
+      if(watched!==other){decision=0;used.fill(-10);}
       watched=other;
       sequence=other.sequence;
       // Mix tactics against repeated attacks, favour ducking under high arcs.
       const high=other.motion?.key===(other.wielded?'R1':'R2')||
         (!other.wielded&&other.motion?.key==='L1');
-      const choice=decision++%5;
-      response=choice===0?null:choice===1?(high?'L2':'L1'):
-        choice===2?'R2':choice===3?'R1':high?'L1':'L2';
+      const crowded=zone(profileFor(action),distance)==='crowded';
+      let best=-Infinity,choice=0;
+      for(let i=0;i<options.length;i++){
+        let score=Math.min(5,decision-used[i]);
+        if(i===0)score+=.45;
+        if(i===1&&!high)score+=.24;
+        if(i===2&&high)score+=.8;
+        if(i===3&&crowded)score+=.38;
+        if(i===4&&other.motion.impulse<1.15)score+=.31;
+        if(score>best){best=score;choice=i;}
+      }
+      used[choice]=++decision;
+      response=options[choice];
     }
     if(response===undefined||action.manual)return;
     const until=(other.motion.active[0]-other.progress)*other.duration;
     if(response==='R2'&&until>.105)return;
     if(manual.press(response))response=undefined;
   }
-  let alternate=false,remaining=options.length,last=null;
-
-  function attack(other,distance){
-    let key=null;
-    if(alternate){
-      // Use openings for a heavy blow, a quick reply after a swing,
-      // and a rising strike in close quarters. Avoid repeating a variant.
-      const preferred=other.staggered||other.shieldHeld?'R2':
-        other.mode==='attack'?'R1':distance<.92?'L2':null;
-      // Draw from the unused variants so a permanent shield cannot starve
-      // the other moves. Refill only after all four have been used.
-      if(!remaining)remaining=options.length;
-      const pick=options.indexOf(preferred);
-      const index=pick>=0&&pick<remaining&&preferred!==last?pick:
-        options[0]===last&&remaining>1?1:0;
-      key=options[index];
-      options[index]=options[--remaining];
-      options[remaining]=key;
-    }
-    if(action.attack(key)){
-      if(key)last=key;
-      alternate=!alternate;
-    }
-  }
-
   return function train(dt,opponent,tryStep){
     const p=player.position,q=opponent.position;
     const dx=q.x-p.x,dz=q.z-p.z,distance=Math.hypot(dx,dz);
     const oldX=p.x,oldZ=p.z;
+    const radial=lastX===undefined||!distance||!dt?0:
+      ((q.x-lastX)*dx+(q.z-lastZ)*dz)/(distance*dt);
+    lastX=q.x;lastZ=q.z;
     target.reaction.restore();
     action.update(dt,p,p.y);
     if(action.mode==='ready'&&!target.reaction.active&&!action.staggered)
@@ -89,26 +82,49 @@ export function createTraining(actor,target){
         const delta=Math.atan2(dx,dz)-player.rotation.y;
         const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
         player.rotation.y+=Math.max(-dt*2.4,Math.min(dt*2.4,turn));
-        if(Math.abs(turn)<.35){
-          const other=opponent.action;
-          const shield=other.shieldHeld&&other.leftItem!=='bracer';
-          // Approach inside the aim envelope. Only the swept blade can confirm a hit.
-          const spacing=action.wielded
-            ? strikeReach(action.nextStrike,action.item)*(shield?.83:.75)
-            : shield?1.32:1.06;
-          if(distance>spacing+.06){
-            const speed=Math.min(3.7,Math.sqrt(24*(distance-spacing)));
-            const step=motor.advance(dt,speed*dx/distance,speed*dz/distance);
-            moving=tryStep(player,p.x+step.x,p.z+step.z);
+        if(Math.abs(turn)<.48){
+          const other=opponent.action,profile=profileFor(action);
+          const [,near,far]=profile[0],ideal=(near+far)*.5;
+          const band=zone(profile,distance);
+          const threat=incoming(other,distance);
+          const opportunity=other.staggered||other.manual||radial>.35||
+            (other.mode==='attack'&&!threat);
+          if(band==='ideal'||distance>far){opening=false;retreat=0;}
+          if(band==='crowded'&&retreat<1.25)opening=true;
+          const backing=opening&&retreat<1.25&&!action.manual;
+          const press=distance>ideal+.05;
+          const intercept=opportunity&&distance<=profile[0][3]&&!threat;
+          const ux=dx/distance,uz=dz/distance;
+          const reposition=(press&&!intercept)||backing;
+          if(reposition){
+            const error=ideal-distance;
+            const speed=Math.min(backing?2.55:3.7,Math.sqrt(22*Math.abs(error)));
+            const forward=backing?-speed:speed;
+            const side=backing?flank*1.18:0;
+            const step=motor.advance(dt,forward*ux-side*uz,forward*uz+side*ux);
+            slide(p,q,step);
+            moving=!!(step.x||step.z)&&tryStep(player,p.x+step.x,p.z+step.z);
+            if(backing)retreat+=Math.hypot(p.x-oldX,p.z-oldZ);
           }
-          const remaining=Math.hypot(q.x-p.x,q.z-p.z);
-          // Stay available to the shared guard solver until the threat passes.
-          // Only the normal action clock can release the next strike.
-          if(remaining<=spacing+.06&&!incoming(other,remaining))attack(other,remaining);
+          const gap=Math.hypot(q.x-p.x,q.z-p.z);
+          const blocked=reposition&&!moving;
+          if(!threat&&!action.manual&&(!moving||gap<=ideal+.05)&&
+              (!opening||gap>=near||blocked||retreat>=1.25)){
+            if(attack(action,other,gap,turn,radial))opening=false;
+          }
+          // Probe tangents at a wall or when pinned inside the blade's dead zone.
+          if(!moving&&action.mode==='ready'&&!action.manual&&
+             (blocked||(!threat&&gap<near))){
+            motor.reset();
+            for(let i=0;i<2&&!moving;i++){
+              moving=tryStep(player,p.x-flank*uz*dt*2,p.z+flank*ux*dt*2);
+              if(!moving)flank=-flank;
+            }
+          }
         }
       }
     }
-    if(!moving)motor.reset();
+    if(!moving||action.mode==='attack')motor.reset();
     const x=p.x-oldX,z=p.z-oldZ;
     target.defense.update(dt,Math.hypot(x,z)/dt,opponent.actor,opponent.action);
     actor.animate(dt,x,z,player.rotation.y,action);

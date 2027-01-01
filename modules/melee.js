@@ -183,6 +183,7 @@ export function createMelee(T,rig){
           event.outcome='direct';
           if(intercepted)target.defense.intercept(event);
           if(!intercepted)target.defense?.manual?.contact(event);
+          target.action?.receiveImpact?.(event);
           target.reaction?.receive(event);
           report(target,strike,event.region,event);
         }

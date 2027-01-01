@@ -1,3 +1,4 @@
+import {bodyGap,slide} from './modules/tactics.js';
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
 import {createCombatant} from './modules/defense.js';
@@ -17,7 +18,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.47.0 — Floresta Planície
+// Arcane World V2.48.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -181,7 +182,7 @@ function groundY(x,z){
 function free(x,z,actor=player){
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
-  if(z>=farBank&&actor===player&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<.63)return false;
+  if(z>=farBank&&actor===player&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<bodyGap-1e-7)return false;
   if(z>=farBank&&hitsSentinel(dx,z,bodyRadius))return false;
   if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,dx,z,bodyRadius))return false;
   if(hitsAnchor(dx,z,bodyRadius)||!crossing.permits(z))return false;
@@ -527,6 +528,7 @@ function movePlayer(dt,canEnter,floor){
  const s=Math.sin(heading), c=Math.cos(heading);
  const d=motor.advance(dt,(s*z-c*x)*scale,(c*z+s*x)*scale);
  lock.curve(d);
+ if(!libraryRoom&&partner&&targets.has(partner))slide(player.position,partner.position,d);
  const p=player.position, oldX=p.x, oldZ=p.z;
  player.rotation.y=yaw;
  // A valid chord can have an invalid axis-aligned intermediate point.
@@ -1148,7 +1150,7 @@ function onContact(target,strike,region,event){
 }
 function recoilStep(actor,x,z){
  const p=actor===player?partner.position:player.position;
- if(z<farBank||Math.hypot(x-p.x,z-p.z)<.63||!free(x,z,actor))return false;
+ if(z<farBank||Math.hypot(x-p.x,z-p.z)<bodyGap-1e-7||!free(x,z,actor))return false;
  const y=groundY(x,z);
  if(!Number.isFinite(y)||Math.abs(y-actor.position.y)>.06)return false;
  actor.position.set(x,y,z);
@@ -1376,6 +1378,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.47.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.48.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

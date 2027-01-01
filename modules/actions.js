@@ -10,12 +10,27 @@ const recovery = .19;
 
 export function createActions(initialGrip=[]) {
   let fist=0,foot=0,height=0,reverse=false, queued = false, elapsed = 0, velocity = 0;
+  let broken=false,imbalance=0,interrupted=false,recoveryLength=0;
   const guard = createGuard();
   // Ownership, handling progress and completed grip have separate lifetimes.
   const possessions=new Map();
   let wielded=false, shieldHeld=false;
   const state = {
-    staggered:false, block:0,
+    get staggered(){return broken||imbalance>0;},
+    set staggered(value){broken=value;},
+    block:0,
+    receiveImpact(event){
+      if(event.outcome!=='direct')return;
+      const arm=event.region.startsWith('Braço');
+      const threshold=arm?1.29:event.region==='Cabeça'?.86:event.region==='Tronco'?1.06:.99;
+      if(event.intensity<threshold)return;
+      imbalance=Math.max(imbalance,.24+.13*event.intensity);
+      if(state.mode==='attack'){
+        // Commit on the next tick so both sweeps can land in the same frame.
+        interrupted=true;
+        queued=false;
+      }
+    },
     engage(){guard.engage();},
     possession(category){return possessions.get(category) ?? null;},
     holding(category){return category===DEFENSE ? shieldHeld : wielded;},
@@ -92,7 +107,23 @@ export function createActions(initialGrip=[]) {
       return true;
     },
     update(dt, position, floor) {
+      imbalance=Math.max(0,imbalance-dt);
+      if(interrupted){
+        interrupted=false;
+        recoveryLength=Math.max(imbalance+dt,state.duration*(1-state.motion.active[1]));
+        state.mode='recover';
+        state.motion=null;
+        elapsed=0;
+      }
       state.guard = guard.update(dt,state.mode);
+      if(state.mode==='recover'){
+        elapsed+=dt;
+        state.progress=Math.min(1,elapsed/recoveryLength);
+        if(state.progress>=1)state.mode='ready';
+        state.impact=false;
+        position.y=floor;
+        return;
+      }
       state.impact = false;
       if(state.mode==='shield'){
         const style=equipment.get(state.leftItem).style;

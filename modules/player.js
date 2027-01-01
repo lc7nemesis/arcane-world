@@ -34,8 +34,20 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   rig.alternate=createAlternativePose(THREE,rig,wrist);
   const gait=createGait(THREE,rig);
   const detect=createMelee(THREE,rig);
+  // Cache the interrupted pose once, before the procedural solvers reset it.
+  const recoveryBones=[hips,wrist,...joints,...['lumbar','abdomen','thorax','neck',
+    'leftClavicle','rightClavicle'].map(name=>player.getObjectByName(name))];
+  const previous=recoveryBones.map(node=>node.quaternion.clone());
+  const pelvis=hips.position.clone();
+  let recovering=false;
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
+    const recover=action?.mode==='recover';
+    if(recover&&!recovering){
+      pelvis.copy(hips.position);
+      for(let i=0;i<previous.length;i++)previous[i].copy(recoveryBones[i].quaternion);
+    }
+    recovering=recover;
     equipped=select(action?.item);
     if(action?.leftItem && shield?.item!==action.leftItem)fitShield(action.leftItem);
     if(shield){
@@ -56,7 +68,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
-    if(!handling && action && (!action.motion||action.motion.kick) && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    if(!recover && !handling && action && (!action.motion||action.motion.kick) && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
     if(action?.motion&&!action.motion.kick)rig.alternate.finish();
@@ -64,6 +76,11 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(action?.evasion)balanceArms(rig,action);
     if(action?.leftItem)shield.animate(dt,action);
     if(action?.block)poseDefense(rig,action);
+    if(recover){
+      const weight=1-THREE.MathUtils.smoothstep(action.progress,0,.86);
+      hips.position.lerp(pelvis,weight);
+      for(let i=0;i<previous.length;i++)recoveryBones[i].quaternion.slerp(previous[i],weight);
+    }
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
