@@ -77,20 +77,9 @@ export function buildBridge(T,group,{axis,level,terrain,rock,masonry,wood,rope,r
       beam(s*3.38,level+.23,bank,1.14,1.86,1.3,0,masonry);
     }
   }
-  // Weathered fins attached to the canyon walls give parallax and depth
-  // when looking along the bridge. Keep all ridges below the bank rims.
-  for(const side of [-1,1]){
-    surface(T,group,rock,84,18,(i,j)=>{
-      const t=i/84,z=nearBank-2+t*104,edge=Math.sin(Math.PI*t);
-      const ridge=noise(i*.12+side*8,j*.067);
-      const crest=1.8+edge*(3+6*noise(i*.17,side));
-      const width=13+edge*(3+7*noise(i*.08,side*5));
-      const drop=5.2*j;
-      const x=width+Math.abs(j-6)*.36-5*ridge+random()*.83;
-      const y=level-crest-drop-random()*1.8;
-      return [axis+side*x,y,z,z/6,y/6,(.63+ridge*.52)*Math.max(.1,1-j/18)];
-    },side<0);
-  }
+  // Preserve the timber and rope variations after removing the two
+  // freestanding rock sheets (two random samples per former vertex).
+  for(let i=0;i<2*85*19*2;i++)random();
   for(let j=0;j<=40;j++){
     const z=nearBank+j*2.5;
     beam(0,deck(z)-.32,z,6.42,.26,.32,0,wood,.78);
