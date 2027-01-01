@@ -1,0 +1,73 @@
+import {mapEnd} from './outerGround.js';
+
+export const nearBank=mapEnd,farBank=nearBank+100,worldEnd=farBank+150;
+export const railX=2.85;
+const middle=(nearBank+farBank)/2;
+const unit=t=>Math.max(0,Math.min(1,t));
+function smooth(t){t=unit(t);return t*t*(3-2*t);}
+
+export function mist(z){return smooth((48-Math.abs(z-middle))/31);}
+
+export function deckY(level,z){
+  const t=unit((z-nearBank)/(farBank-nearBank));
+  return level-18*t*(1-t);
+}
+
+export function plainY(level,x,z){
+  return level+smooth((z-farBank)/18)*(.27*Math.sin(x*.075+z*.048)+.21*Math.cos(z*.102));
+}
+
+export function hitsAnchor(dx,z,pad){
+  return Math.abs(Math.abs(dx)-3.38)<.57+pad &&
+    Math.min(Math.abs(z-nearBank),Math.abs(z-farBank))<.65+pad;
+}
+
+// Region 1 is the original world, 2 the neutral plain. Geometry construction
+// yields between batches. A reversal can cancel even a partially built bank.
+export function passage({load,release,schedule,failed}){
+  let current=1,target=0,ready=false,job=null,fault=false;
+  function discard(){
+    const old=job;
+    job=null;
+    old?.return();
+    if(target)release(target);
+    ready=false;target=0;
+  }
+  function start(next){
+    target=next;
+    const task=job=load(next);
+    function advance(){
+      if(job!==task)return;
+      try{
+        if(task.next().done){ready=true;job=null;}
+        else schedule(advance);
+      }catch(error){
+        discard();fault=true;failed(error);
+      }
+    }
+    schedule(advance);
+  }
+  return {
+    get region(){return current;},
+    get pending(){return job!==null;},
+    permits(z){
+      if(ready)return true;
+      return current===1?z<=middle-3:z>=middle+3;
+    },
+    update(dx,yAboveDeck,z){
+      const fromHome=current===1;
+      const distance=fromHome?z-nearBank:farBank-z;
+      if(distance<=0){
+        if(target)discard();
+        fault=false;
+      }else if(ready&&distance>=farBank-nearBank){
+        const previous=current;
+        current=target;target=0;ready=false;
+        release(previous);
+      }else if(!target&&!fault&&distance>=23&&distance<=77&&
+               Math.abs(dx)<=railX&&yAboveDeck>=-.5&&yAboveDeck<=4){
+        start(fromHome?2:1);
+      }
+    }
+  };
+}
