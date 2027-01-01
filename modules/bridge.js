@@ -33,8 +33,8 @@ function surface(T,parent,material,cols,rows,point,reverse=false){
 
 export function* buildPlain(T,group,{axis,level,ground}){
   for(let row=farBank;row<worldEnd;row+=25){
-    surface(T,group,ground,60,10,(i,j)=>{
-      const x=(i/60-.5)*plainWidth,z=row+j*2.5;
+    surface(T,group,ground,40,10,(i,j)=>{
+      const x=(i/40-.5)*plainWidth,z=row+j*2.5;
       return [axis+x,plainY(level,x,z),z,x/8,z/8,.83+.04*Math.sin(x*.4+z*.18)];
     });
     yield;

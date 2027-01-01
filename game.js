@@ -10,7 +10,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.36.0 — Floresta Planície
+// Arcane World V2.37.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -594,22 +594,45 @@ function placeCamera(dt,moving){
 const button=document.createElement('button');button.textContent='Visão: terceira pessoa';button.style.cssText='position:fixed;left:8px;top:115px;z-index:1000;background:#303c39;color:white;border:1px solid #a98b50;padding:8px;border-radius:5px';document.body.append(button);button.onclick=()=>{resetView();first=!first;pitch=first?0:.24;player.visible=!first;button.textContent=first?'Visão: primeira pessoa':'Visão: terceira pessoa';};
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{if(drag!==null)return;drag=e.pointerId;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(drag);});canvas.addEventListener('pointermove',e=>{if(e.pointerId!==drag)return;rotateView(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY;});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===drag)drag=null;});
 const map=document.querySelector('#minimap-canvas'),mc=map.getContext('2d');const mapOrigin=new THREE.Vector3(),mapSample=new THREE.Vector3();
-let mapX,mapZ;
+let mapX,mapZ,overview=false;
 function minimap(){
  const pos=player.position;
  if(mapX===pos.x && mapZ===pos.z)return;
  mapX=pos.x;mapZ=pos.z;
  const p=worldPoint(pos.x,0,pos.z,mapOrigin);
- mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);
- if(pos.z>=farBank-115){
-  // The exit rotates local +Z onto world +X, and local +X down the map.
+ const scale=overview?1.2:.7;
+ const ox=overview?68:80-p.x*scale,oy=overview?340:80+p.z*scale;
+ mc.fillStyle='#30353a';mc.fillRect(0,0,map.width,map.height);
+ if(overview||pos.z>=farBank-115){
   const edge=worldPoint(bridgeAxis-plainWidth/2,0,farBank,mapSample);
-  const x=80+(edge.x-p.x)*.7,y=80-(edge.z-p.z)*.7;
+  const x=ox+edge.x*scale,y=oy-edge.z*scale;
+  const w=(LENGTH-farBank)*scale,h=plainWidth*scale;
   mc.fillStyle='#716958';mc.strokeStyle='#c6b798';mc.lineWidth=1;
-  mc.fillRect(x,y,(LENGTH-farBank)*.7,plainWidth*.7);
-  mc.strokeRect(x,y,(LENGTH-farBank)*.7,plainWidth*.7);
+  mc.fillRect(x,y,w,h);
+  mc.strokeRect(x,y,w,h);
+  mc.fillStyle='#b5a48b';
+  mc.fillRect(x,y+h/2-5*scale,15*scale,10*scale);
+  mc.fillRect(x+15*scale,y,10*scale,h);
+  mc.fillStyle='#453e35';mc.beginPath();mc.arc(x+20*scale,y+h/2,4.65*scale,0,Math.PI*2);mc.fill();
  }
- mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=Math.min(farBank,Math.min(pos.z,farBank)+(i-40)*2);const q=worldPoint(center(z),0,z,mapSample);const x=80+(q.x-p.x)*.7,y=80-(q.z-p.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);if(z===farBank)break;}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / '+LENGTH+' m',8,150);}
+ mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();
+ const start=overview?0:Math.max(0,Math.min(pos.z,farBank)-80);
+ const end=overview?farBank:Math.min(pos.z+80,farBank);
+ for(let i=start;i<end+2;i+=2){
+  const z=Math.min(end,i),q=worldPoint(center(z),0,z,mapSample);
+  mc.lineTo(ox+q.x*scale,oy-q.z*scale);
+ }
+ mc.stroke();
+ mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(ox+p.x*scale,oy-p.z*scale,overview?7:4,0,Math.PI*2);mc.fill();
+ mc.font=overview?'18px Arial':'11px Arial';
+ mc.fillText(Math.round(pos.z)+' / '+LENGTH+' m',8,map.height-10);
+}
+map.parentElement.addEventListener('click',()=>{
+ overview=!overview;
+ map.parentElement.classList.toggle('overview',overview);
+ map.width=overview?800:160;map.height=overview?400:160;
+ mapX=undefined;minimap();
+});
 // Local windblown dust: pooled soft sprites, no external textures.
 const dustRandom=rng(213781),dustCanvas=document.createElement('canvas');
 dustCanvas.width=dustCanvas.height=128;
@@ -1213,6 +1236,6 @@ caveResources.activate(activeRegion);
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.36.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.37.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

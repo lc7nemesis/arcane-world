@@ -1,31 +1,29 @@
-import {plainY,farBank} from './passage.js';
+import {plainY,farBank,plainWidth,worldEnd} from './passage.js';
 import {station} from './sentinel.js';
 
-// Local coordinates relative to the bridge axis. Keep a six-metre envelope
-// per site (including loose stones) and leave the rear of the plain vacant.
+// Reserve a disc around each rotated footprint including all loose masonry.
 export function ruinLayout(rng){
   const random=rng(35179),sites=[];
-  for(const side of [-1,1])for(const front of [true,false]){
-    const count=front?2:4;
-    for(let i=0;i<count;i++){
-      for(let attempt=0;attempt<80;attempt++){
-        const x=side*(14+random()*54);
-        const z=front?farBank+6.3+random()*2:station+13+random()*19;
-        if(sites.some(p=>Math.hypot(x-p.x,z-p.z)<14))continue;
-        const angle=(random()-.5)*Math.PI;
-        const kind=['wall','pillar','footing'][(sites.length+(side>0?1:0))%3];
-        const half=kind==='pillar'?.93:2.25+random()*1.35;
-        sites.push({kind,x,z,half,depth:kind==='pillar'?.93:.42+random()*.21,
-          c:Math.cos(angle),s:Math.sin(angle)});
-        break;
-      }
-    }
+  for(let attempt=0;attempt<2500&&sites.length<34;attempt++){
+    const x=(random()-.5)*plainWidth,z=farBank+random()*(worldEnd-farBank);
+    const kind=['wall','pillar','footing','wall','pillar'][Math.floor(random()*5)];
+    const half=kind==='pillar'?.93:1.45+random()*1.52;
+    const depth=kind==='pillar'?.93:.42+random()*.21;
+    const reach=Math.hypot(half+.35,depth+1.08)+.48;
+    if(Math.abs(x)+reach>plainWidth/2||z-reach<farBank||z+reach>worldEnd)continue;
+    if(Math.abs(z-station)<5.6+reach||z<station&&Math.abs(x)<5.6+reach)continue;
+    if(Math.hypot(x,z-station)<9+reach)continue;
+    if(sites.some(p=>Math.hypot(x-p.x,z-p.z)<reach+p.reach+1.2))continue;
+    const angle=random()*Math.PI;
+    sites.push({kind,x,z,half,depth,reach,c:Math.cos(angle),s:Math.sin(angle)});
   }
   return sites;
 }
 
 export function hitsRuins(sites,x,z,pad,y=-Infinity){
-  for(const p of sites){
+  const nearby=sites.bands?sites.bands[Math.floor((z-farBank)/10)]:sites;
+  if(!nearby)return false;
+  for(const p of nearby){
     const dx=x-p.x,dz=z-p.z;
     if(Math.abs(dx)>5||Math.abs(dz)>5||y>p.top)continue;
     if(Math.abs(dx*p.c+dz*p.s)<p.half+pad&&
@@ -38,6 +36,9 @@ export function hitsRuins(sites,x,z,pad,y=-Infinity){
 // to the shared mineral finish or to the monument's random sequence.
 export function* buildRuins(T,parent,{axis,level,rng},material){
   const sites=ruinLayout(rng),random=rng(95861),chips=rng(815);
+  // Preselect colliders by ten-metre bands once per load.
+  sites.bands=Array.from({length:Math.ceil((worldEnd-farBank)/10)},(_,i)=>
+    sites.filter(p=>Math.abs(p.z-(farBank+10*i+5))<=10));
   parent.userData.ruins=sites;
   for(const side of [-1,1])for(const front of [true,false]){
     const positions=[],colors=[],uv=[],indices=[];
@@ -56,7 +57,7 @@ export function* buildRuins(T,parent,{axis,level,rng},material){
       function block(u,v,bottom,w,d,h,broken=false,round=false,loose=false){
         const cx=x+c*u-s*v,cz=z+s*u+c*v;
         const angle=loose?random()*Math.PI:0,ca=Math.cos(angle),sa=Math.sin(angle);
-        const start=positions.length/3,n=loose?6:round?16:12;
+        const start=positions.length/3,n=loose?5:12;
         const rings=loose?2:4;
         const tone=.67+random()*.43,scar=Math.floor(random()*4)*3+1;
         const tilt=broken?(random()-.5)*.55:0;
@@ -89,16 +90,16 @@ export function* buildRuins(T,parent,{axis,level,rng},material){
       if(kind==='pillar'){
         block(0,0,ground-.21,1.86,1.86,.55);
         block(0,0,ground+.32,1.68,1.68,.24,false,true);
-        const drums=2+Math.floor(random()*5),h=.54+random()*.32;
+        const drums=1+Math.floor(random()*6),h=.54+random()*.32;
         for(let j=0;j<drums;j++){
           const d=1.31-.047*j;
           block(0,0,ground+.55+j*h,d,d,h,j===drums-1,true);
         }
       }else{
         const h=.41+random()*.18;
-        const rows=kind==='wall'?5+Math.floor(random()*4):2;
+        const rows=kind==='wall'?4+Math.floor(random()*6):2;
         let left=-half,right=half;
-        const breach=chips()<.5?-1:1;
+        const breach=chips()<.5?-1:1,collapse=.36+chips()*.45;
         for(let j=0;j<rows&&right-left>.55;j++){
           const count=Math.max(1,Math.round((right-left)/(1+random()*.55)));
           const w=(right-left)/count;
@@ -107,7 +108,7 @@ export function* buildRuins(T,parent,{axis,level,rng},material){
             const broken=j===rows-1||j>0&&(i===0||i===count-1||random()<.18);
             if(kind==='wall'&&j>0){
               // A diagonal collapse leaves a tall pier and a ragged low end.
-              const maxRows=1+Math.floor((rows-1)*(1-breach*u/half)*.57);
+              const maxRows=1+Math.floor((rows-1)*(1-breach*u/half)*collapse);
               if(j>=maxRows)continue;
             }
             block(u,0,ground-.22+j*h,w-.016,depth*2,h+.015,broken);
@@ -115,8 +116,8 @@ export function* buildRuins(T,parent,{axis,level,rng},material){
           left+=random()*.36;right-=random()*.32;
         }
       }
-      for(let j=0;j<15;j++){
-        const u=(random()-.5)*2*(half+.72),v=(random()<.5?-1:1)*(depth+random()*1.94);
+      for(let j=0;j<10;j++){
+        const u=(random()-.5)*2*(half+.35),v=(random()<.5?-1:1)*(depth+.45+random()*.63);
         const size=.14+random()**2*.64;
         const y=plainY(level,x+c*u-s*v,z+s*u+c*v);
         block(u,v,y-.11*size,size,size*.69,size*.38,true,false,true);

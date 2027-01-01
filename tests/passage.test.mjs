@@ -23,7 +23,7 @@ function simulation(fail=false){
 
 test('continuous deck, visible mist and level bank connections',()=>{
   assert.equal(nearBank,515);
-  assert.equal(worldEnd-farBank,100);
+  assert.equal(worldEnd-farBank,50);
   const level=.37;
   assert.equal(deckY(level,nearBank),level);
   assert.equal(deckY(level,farBank),plainY(level,0,farBank));
@@ -84,20 +84,20 @@ test('a failed load leaves the source usable and allows retry from its bank',()=
   assert.equal(c.region,2);
 });
 
-test('forest spawn precedes the bridge and the far bank opens onto a 150 by 100 m plain',()=>{
+test('forest spawn precedes the bridge and the far bank opens onto a 100 by 50 m plain',()=>{
   assert.equal(nearBank-spawnZ,12);
-  assert.equal(plainWidth,150);
-  for(const x of [-75,0,75]){
+  assert.equal(plainWidth,100);
+  for(const x of [-50,0,50]){
     assert.equal(plainY(2,x,farBank),deckY(2,farBank));
-    for(const z of [farBank,farBank+50,farBank+100]){
+    for(const z of [farBank,farBank+25,farBank+50]){
       assert.ok(insidePlain(x,z));
       assert.ok(Math.abs(plainY(2,x,z)-2)<=.48);
     }
   }
   for(const side of [-1,1]){
-    assert.ok(!insidePlain(side*75.01,farBank));
-    assert.ok(!insidePlain(side*74.7,farBank+10,.34));
-    assert.ok(insidePlain(side*74.6,farBank+10,.34));
+    assert.ok(!insidePlain(side*50.01,farBank));
+    assert.ok(!insidePlain(side*49.7,farBank+10,.34));
+    assert.ok(insidePlain(side*49.6,farBank+10,.34));
   }
   assert.ok(!insidePlain(0,farBank-.01));
   assert.ok(!insidePlain(0,worldEnd+.01));

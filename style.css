@@ -127,3 +127,8 @@ html, body {
 }
 
 #shield { top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
+
+#minimap.overview {
+    position: fixed; inset: 0; margin: auto; z-index: 80;
+    width: min(86vw, 154vh); height: min(43vw, 77vh);
+}

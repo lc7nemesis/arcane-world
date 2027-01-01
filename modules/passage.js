@@ -1,6 +1,6 @@
 import {mapEnd} from './outerGround.js';
 
-export const nearBank=mapEnd,farBank=nearBank+100,plainWidth=150,plainLength=100;
+export const nearBank=mapEnd,farBank=nearBank+100,plainWidth=100,plainLength=50;
 export const worldEnd=farBank+plainLength,spawnZ=nearBank-12;
 export const railX=2.85;
 const middle=(nearBank+farBank)/2;
