@@ -16,7 +16,7 @@
     <div id="hud">
         <div id="player-info">
             <h2>ARCANE WORLD</h2>
-            <span id="version">V2.46.0</span>
+            <span id="version">V2.47.0</span>
             <p>Nível: <span id="level">1</span></p>
             <div class="bar health-bar">
                 <div id="health-fill"></div>
@@ -42,12 +42,16 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10 12 3l7 7M12 4v13M5 21h14"/></svg>
                 Pular
             </button>
-            <button type="button" id="attack" aria-keyshortcuts="F">
+            <button type="button" id="defend" aria-label="Defender" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5ZM12 3v18"/></svg>
+                DEF
+            </button>
+            <button type="button" aria-label="Atacar" id="attack" aria-keyshortcuts="F">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17 2 11V8h4V5h4V3h4v2h4v2h4v6l-4 4M6 8v4m4-7v6m4-6v6m4-4v5M5 17h13v4H5z"/></svg>
-                Atacar
+                ATK
             </button>
         </div>
-        <div id="abilities">
+        <div id="abilities" hidden>
             <button class="ability" id="ability-1">Q</button>
             <button class="ability" id="ability-2">W</button>
             <button class="ability" id="ability-3">E</button>

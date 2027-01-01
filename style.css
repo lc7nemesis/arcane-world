@@ -73,10 +73,19 @@ html, body {
 /* Reserve passive HUD regions so a touch here cannot start a camera drag. */
 #minimap, #player-info { pointer-events: auto; }
 
+#abilities[hidden] { display: none; }
+:root { --stick-radius: 56px; --controls-bottom: max(22px, env(safe-area-inset-bottom)); }
+@media (max-width: 600px) { :root { --stick-radius: 50px; } }
+@media (orientation: landscape) and (max-height: 500px) { :root { --stick-radius: 45px; } }
+@media (orientation: landscape) and (max-height: 345px) {
+    :root { --controls-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+#actions #jump { position: absolute; right: 0; bottom: calc(100% + 9px); }
 #actions {
     position: absolute;
     right: max(18px, env(safe-area-inset-right));
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 114px);
+    bottom: calc(var(--controls-bottom) + var(--stick-radius));
+    transform: translateY(50%);
     display: flex;
     align-items: end;
     gap: 9px;
@@ -99,11 +108,11 @@ html, body {
     text-transform: uppercase;
     cursor: pointer;
 }
-#actions #attack { background: radial-gradient(circle at 35% 25%, #a34c30, #361925); }
+#actions :is(#attack,#defend) { background: radial-gradient(circle at 35% 25%, #743c2cd9, #361925d9); }
 #actions svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-#actions button:active { transform: scale(.94); filter: brightness(1.4); }
+#actions button:active, #defend[aria-pressed="true"] { transform: scale(.94); filter: brightness(1.4); }
 @media (max-height: 320px) {
-    #actions { right: calc(max(18px, env(safe-area-inset-right)) + 113px); bottom: 64px; }
+    #actions #jump { right: calc(100% + 9px); bottom: 0; }
     #actions button { width: 52px; height: 52px; font-size: 9px; }
 }
 

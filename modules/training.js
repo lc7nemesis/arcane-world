@@ -23,6 +23,30 @@ export function createTraining(actor,target){
   const {player}=actor,action=target.action;
   const motor=createMotor();
   const options=['R1','R2','L2','L1'];
+  const manual=target.defense.manual;
+  let watched=null,sequence=-1,decision=0,response=null;
+  function defend(other,distance){
+    if(!incoming(other,distance)){
+      manual.release();
+      return;
+    }
+    if(watched!==other||sequence!==other.sequence){
+      manual.release();
+      if(watched!==other)decision=0;
+      watched=other;
+      sequence=other.sequence;
+      // Mix tactics against repeated attacks, favour ducking under high arcs.
+      const high=other.motion?.key===(other.wielded?'R1':'R2')||
+        (!other.wielded&&other.motion?.key==='L1');
+      const choice=decision++%5;
+      response=choice===0?null:choice===1?(high?'L2':'L1'):
+        choice===2?'R2':choice===3?'R1':high?'L1':'L2';
+    }
+    if(response===undefined||action.manual)return;
+    const until=(other.motion.active[0]-other.progress)*other.duration;
+    if(response==='R2'&&until>.105)return;
+    if(manual.press(response))response=undefined;
+  }
   let alternate=false,remaining=options.length,last=null;
 
   function attack(other,distance){
@@ -54,7 +78,10 @@ export function createTraining(actor,target){
     const oldX=p.x,oldZ=p.z;
     target.reaction.restore();
     action.update(dt,p,p.y);
-    const ready=action.mode==='ready'&&!target.reaction.active&&!action.staggered;
+    if(action.mode==='ready'&&!target.reaction.active&&!action.staggered)
+      defend(opponent.action,distance);
+    manual.move(dt,tryStep);
+    const ready=(!action.manual||action.manual==='guard')&&action.mode==='ready'&&!target.reaction.active&&!action.staggered;
     let moving=false;
     if(distance<=trainingRange&&distance>0){
       action.engage();

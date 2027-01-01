@@ -1,3 +1,4 @@
+import {balanceArms} from './manual.js';
 import {poseDefense} from './defense.js';
 import {createAlternativePose} from './alternatives.js';
 import { createShieldRig } from './shield.js';
@@ -60,6 +61,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(rig.style)rig.style.finish();
     if(action?.motion&&!action.motion.kick)rig.alternate.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
+    if(action?.evasion)balanceArms(rig,action);
     if(action?.leftItem)shield.animate(dt,action);
     if(action?.block)poseDefense(rig,action);
   }

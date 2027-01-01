@@ -1,3 +1,4 @@
+import {prepareDefense} from './manual.js';
 import { guardInfluence, unarmedBody, unarmedHands } from './guard.js';
 import { prepareKick } from './actions.js';
 
@@ -128,6 +129,7 @@ export function createGait(T, rig) {
     }
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
+    if(action?.evasion||action?.manual&&action.block)prepareDefense(rig,action);
     const attacking = action?.mode==='attack';
     const bareStrike=!rig.style&&attacking;
     const punching=bareStrike&&!action.motion.kick;

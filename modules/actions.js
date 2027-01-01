@@ -27,7 +27,7 @@ export function createActions(initialGrip=[]) {
     get shieldHeld(){return shieldHeld;},
     shieldCarry:0,
     toggleShield(){
-      if(state.staggered)return false;
+      if(state.staggered||state.manual)return false;
       if(!state.leftItem || state.mode!=='ready')return false;
       state.mode='shield';
       state.progress=0;
@@ -41,14 +41,14 @@ export function createActions(initialGrip=[]) {
     // A swap must still refer to the exact object seen when requested.
     acquire(item,model=null,expected=null){
       const category=equipment.get(item)?.category;
-      if(state.mode!=='ready' || !category || state.possession(category)!==expected)return false;
+      if(state.manual || state.mode!=='ready' || !category || state.possession(category)!==expected)return false;
       if(state.holding(category) || (model && model===expected?.model))return false;
       possessions.set(category,{item,model});
       return true;
     },
     remove(item){
       const category=equipment.get(item)?.category;
-      if(state.mode!=='ready' || !category || state.possession(category)?.item!==item)return false;
+      if(state.manual || state.mode!=='ready' || !category || state.possession(category)?.item!==item)return false;
       possessions.delete(category);
       if(category===DEFENSE){
         shieldHeld=false;
@@ -61,7 +61,7 @@ export function createActions(initialGrip=[]) {
       return true;
     },
     toggleGrip(){
-      if(state.staggered)return false;
+      if(state.staggered||state.manual)return false;
       if(state.mode!=='ready' || !state.item)return false;
       state.mode=wielded?'sheathe':'draw';
       state.progress=0;
@@ -69,7 +69,7 @@ export function createActions(initialGrip=[]) {
     },
     mode: 'ready', strike: -1, progress: 0, impact: false,
     jump() {
-      if(state.staggered)return false;
+      if(state.staggered||state.manual)return false;
       if (state.mode !== 'ready') return false;
       state.mode = 'push';
       elapsed = state.progress = 0;
@@ -81,7 +81,7 @@ export function createActions(initialGrip=[]) {
     get variant(){return state.motion?.key?state.motion:null;},
     get duration(){return state.motion?.duration??0;},
     attack(key=null) {
-      if(state.staggered)return false;
+      if(state.staggered||state.manual)return false;
       const motion=alternative(wielded?state.item:null,key);
       if(!motion)return false;
       if(state.mode==='ready')startStrike(0,motion);

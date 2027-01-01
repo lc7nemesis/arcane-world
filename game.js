@@ -17,7 +17,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.46.0 — Floresta Planície
+// Arcane World V2.47.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -509,10 +509,20 @@ function movementInput(){
 function hasMovementInput(){
  return movementInput().length()>deadZone;
 }
+function defenseStep(actor,x,z){
+ const clear=libraryRoom?libraryFree:free;
+ if(!clear(x,z))return false;
+ const y=libraryRoom?0:groundY(x,z);
+ if(!Number.isFinite(y)||Math.abs(y-actor.position.y)>stepHeight)return false;
+ actor.position.set(x,y,z);
+ return true;
+}
 function movePlayer(dt,canEnter,floor){
  const {x,y:z}=movementInput();
  const radius=Math.hypot(x,z);
- const scale=radius>deadZone ? pace(radius)/radius*(actions.staggered?.24:1) : 0;
+ const technique=actions.manual&&actions.manual!=='guard';
+ if(technique)motor.reset();
+ const scale=!technique&&radius>deadZone ? pace(radius,actions.manual?3.6:7)/radius*(actions.staggered?.24:1) : 0;
  const heading=lock.begin(player.position,yaw,actions,targets,motor);
  const s=Math.sin(heading), c=Math.cos(heading);
  const d=motor.advance(dt,(s*z-c*x)*scale,(c*z+s*x)*scale);
@@ -526,6 +536,7 @@ function movePlayer(dt,canEnter,floor){
  const blockedZ=!clear&&d.z!==0 && !canEnter(p.x,p.z+d.z);
  if(!blockedZ)p.z+=d.z;
  motor.block(blockedX,blockedZ);
+ if(technique)playerTarget.defense.manual.move(dt,defenseStep);
  yaw=lock.face(p,yaw,dt);
  updateBody(dt,oldX,oldZ,floor ? floor(p.x,p.z) : 0);
  return radius>deadZone || p.x!==oldX || p.z!==oldZ;
@@ -1152,7 +1163,7 @@ function updatePartner(dt){
  partnerFrame.updateMatrixWorld(true);
  if(actions.mode==='attack')partner.sample();
  if(partner.action.mode==='attack')playerTarget.sample();
- if(partner.action.mode==='attack'||partner.reaction.active||partner.action.block)sun.shadow.needsUpdate=true;
+ if(partner.action.mode==='attack'||partner.reaction.active||partner.action.block||partner.action.manual)sun.shadow.needsUpdate=true;
 }
 function resolveStrike(){
  resolve(actions,targets,onContact);
@@ -1250,6 +1261,25 @@ function requestAction(name){
  const heading=yaw+(input.length()>deadZone?Math.atan2(-input.x,input.y):0);
  aim.request(player.position,heading,strike,targets,actions.wielded&&actions.item);
 }
+const defend=document.getElementById('defend');
+let defender=null;
+function releaseDefense(event){
+ if(defender===null||event.pointerId!=null&&event.pointerId!==defender)return;
+ defender=null;
+ playerTarget.defense.manual.release();
+ defend.setAttribute('aria-pressed','false');
+}
+defend.addEventListener('pointerdown',event=>{
+ if(event.button!==0||defender!==null||libraryBusy||portrait.matches||document.hidden||modifiers.size>1)return;
+ event.preventDefault();
+ if(!playerTarget.defense.manual.press(modifiers.values().next().value))return;
+ defender=event.pointerId;
+ defend.setPointerCapture(defender);
+ defend.setAttribute('aria-pressed','true');
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])defend.addEventListener(type,releaseDefense);
+window.addEventListener('blur',releaseDefense);
+document.addEventListener('visibilitychange',releaseDefense);
 for(const name of ['jump','attack']){
  const control=document.getElementById(name);
  control.addEventListener('pointerdown',event=>{
@@ -1346,6 +1376,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.46.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.47.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

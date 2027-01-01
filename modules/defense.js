@@ -1,3 +1,4 @@
+import {createManual} from './manual.js';
 import {createBodyTarget} from './melee.js';
 import {createReaction} from './reaction.js';
 
@@ -12,18 +13,22 @@ export function inFront(actor,attacker){
 }
 
 export function createDefense(actor,action,reaction){
+  const manual=createManual(actor,action,reaction);
   let lift=0,eligible=false,broken=0;
   action.block=action.guardSide=0;
   return {
+    manual,
     get broken(){return broken>0;},
     get kind(){return action.shieldHeld?action.leftItem:'arms';},
     update(dt,speed,enemy,attack){
       broken=Math.max(0,broken-dt);
       action.staggered=broken>0;
-      eligible=action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
+      manual.update(dt);
+      eligible=(!action.manual||manual.guarding) && action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
       const threat=eligible && attack?.mode==='attack' && inFront(actor,enemy)
         && Math.hypot(actor.position.x-enemy.position.x,actor.position.z-enemy.position.z)
           <=(attack.wielded?3.15:1.75);
+      if(eligible&&manual.guarding&&!threat)action.guardSide*=Math.max(0,1-12*dt);
       if(threat){
         action.engage();
         // Meet a hook on the incoming side. Straight thrusts stay centred.
@@ -32,7 +37,7 @@ export function createDefense(actor,action,reaction){
           (attack.motion?.key==='L1'||attack.motion?.key==='R2'?(attack.strike%2?-1:1):0);
         action.guardSide+=(side-action.guardSide)*Math.min(1,dt*15);
       }
-      lift=threat?Math.min(1,lift+dt/.105):Math.max(0,lift-dt/.19);
+      lift=eligible&&(threat||manual.guarding)?Math.min(1,lift+dt/.105):Math.max(0,lift-dt/.19);
       if(action.mode!=='ready')lift=0;
       action.block=smooth(lift);
     },
@@ -48,6 +53,7 @@ export function createDefense(actor,action,reaction){
         broken=.88;
         action.staggered=true;
       }else event.outcome='block';
+      manual.contact(event);
     }
   };
 }
