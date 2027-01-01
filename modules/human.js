@@ -342,7 +342,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   // Scale the baked portrait about the upper cervical axis in head space.
   // Leave the animated joint and the neck (part of the torso) untouched.
   const skullBase=new THREE.Vector3(0,-.09,-.012);
-  const headScale=.90;
+  const headScale=.90 * .95;
   const offset=skullBase.multiplyScalar(1-headScale);
   for(const part of head.children){
     if(part.isMesh)part.geometry.attributes.position
