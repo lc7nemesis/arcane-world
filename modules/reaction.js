@@ -1,0 +1,90 @@
+// Restore before locomotion, then advance after the base pose. A new hit
+// interpolates from the current offsets instead of stacking impulses.
+const ease=t=>t*t*(3-2*t);
+export function createReaction(rig){
+  const {player,hips,head,arms,elbows,legs,knees,feet}=rig;
+  const channels=[];
+  function channel(object,key){
+    const c={object,key,base:0,value:0,start:0,goal:0};
+    channels.push(c);
+    return c;
+  }
+  const joint=node=>['x','y','z'].map(key=>channel(node.rotation,key));
+  const spine=['lumbar','abdomen','thorax','neck'].map(name=>joint(player.getObjectByName(name)));
+  const skull=joint(head),shoulder=arms.map(joint),forearm=elbows.map(joint);
+  const thigh=legs.map(joint),knee=knees.map(joint),ankle=feet.map(joint);
+  const shift=['x','y','z'].map(key=>channel(hips.position,key));
+  let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
+  function hit(strike,region,x,y,z){
+    // World sweep -> map coordinates -> actor's anatomical axes.
+    const frame=player.parent.rotation.y;
+    const length=Math.hypot(x,y,z)||1;
+    const mx=(x*Math.cos(frame)-z*Math.sin(frame))/length;
+    const mz=(z*Math.cos(frame)+x*Math.sin(frame))/length;
+    const yaw=player.rotation.y;
+    const side=mx*Math.cos(yaw)-mz*Math.sin(yaw);
+    const front=mz*Math.cos(yaw)+mx*Math.sin(yaw);
+    const kick=strike>=2,force=kick?1.32:1;
+    const cranial=region==='Cabeça',arm=region.startsWith('Braço'),leg=region.startsWith('Perna');
+    const i=region.includes('esquerd')?1:0,sign=i?1:-1;
+    for(const c of channels){c.start=c.value;c.goal=0;}
+    elapsed=0;duration=kick?.54:.41;peak=kick?.118:.09;
+    const recoil=(kick?.094:.052)*(arm?.65:1);
+    dx=mx*recoil;dz=mz*recoil;
+    const lean=force*(arm?.45:leg?.55:cranial?.65:1);
+    const pitch=lean*(.17*front-.09*y/length);
+    const twist=lean*(.19*side+(arm?-.12*sign*front:0));
+    const roll=lean*(-.16*side+(leg?sign*.13:0));
+    for(let j=0;j<3;j++){
+      const weight=j===0?.24:j===1?.34:.42;
+      spine[j][0].goal=pitch*weight;
+      spine[j][1].goal=twist*weight;
+      spine[j][2].goal=roll*weight;
+    }
+    const neck=force*(cranial?1:.18);
+    for(let j=0;j<2;j++){
+      const node=j?skull:spine[3];
+      node[0].goal=neck*(.13*front-.105*y/length);
+      node[1].goal=neck*.16*side;
+      node[2].goal=-neck*.115*side;
+    }
+    if(arm){
+      shoulder[i][0].goal=-force*.32*front;
+      shoulder[i][2].goal=force*(.19*side+.14*sign);
+      forearm[i][0].goal=-force*(.24+.12*y/length);
+    }
+    shift[0].goal=force*(.024*side-(leg?.035*sign:0));
+    shift[1].goal=-force*(leg?.042:.01);
+    shift[2].goal=.026*front*force;
+    for(let j=0;j<2;j++){
+      const bend=force*(leg?(j===i?.39:.24):.105);
+      thigh[j][0].goal=-bend*.5;
+      knee[j][0].goal=bend;
+      ankle[j][0].goal=-bend*.5;
+    }
+  }
+  function restore(){
+    if(!applied)return;
+    for(const c of channels)c.object[c.key]=c.base;
+    applied=false;
+  }
+  function advance(dt,tryStep){
+    if(elapsed>=duration)return;
+    const before=ease(Math.min(1,elapsed/peak));
+    elapsed=Math.min(duration,elapsed+dt);
+    const rise=ease(Math.min(1,elapsed/peak));
+    const fade=elapsed<=peak?1:1-ease((elapsed-peak)/(duration-peak));
+    const travel=rise-before;
+    if(travel>0&&tryStep){
+      const p=player.position;
+      if(!tryStep(player,p.x+dx*travel,p.z+dz*travel))dx=dz=0;
+    }
+    for(const c of channels){
+      c.base=c.object[c.key];
+      c.value=(c.start*(1-rise)+c.goal*rise)*fade;
+      c.object[c.key]=c.base+c.value;
+    }
+    applied=elapsed<duration;
+  }
+  return {hit,restore,advance,get active(){return elapsed<duration;}};
+}

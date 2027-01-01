@@ -1,3 +1,4 @@
+import {createReaction} from './modules/reaction.js';
 import {createAim,createBodyTarget} from './modules/melee.js';
 import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
@@ -13,10 +14,10 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.39.0 — Floresta Planície
+// Arcane World V2.39.1 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
-import { createPlayer, batchStationaryActor } from "./modules/player.js";
+import { createPlayer, batchArticulatedActor } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
 const loading = document.querySelector('#loading-screen');
 const portrait = matchMedia('(orientation: portrait)');
@@ -173,10 +174,10 @@ function groundY(x,z){
  if(z>=farBank)return insidePlain(x-bridgeAxis,z)?plainY(bridgeLevel,x-bridgeAxis,z):-Infinity;
  if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
-function free(x,z){
+function free(x,z,actor=player){
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
-  if(z>=farBank&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<.63)return false;
+  if(z>=farBank&&actor===player&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<.63)return false;
   if(z>=farBank&&hitsSentinel(dx,z,bodyRadius))return false;
   if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,dx,z,bodyRadius))return false;
   if(hitsAnchor(dx,z,bodyRadius)||!crossing.permits(z))return false;
@@ -186,7 +187,7 @@ function free(x,z){
  if(z>=farBank){
   if(!insidePlain(x-bridgeAxis,z,bodyRadius))return false;
  }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
- const y=groundY(x,z);if(y-player.position.y>(actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
+ const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -1084,16 +1085,37 @@ function showTrainingPartner(){
   const x=bridgeAxis-3,z=spawnZ+4;
   actor.player.position.set(x,groundY(x,z),z);
   actor.player.rotation.y=Math.atan2(3,-4);
-  batchStationaryActor(THREE,actor.player);
+  batchArticulatedActor(THREE,actor.player);
   rigidExit(partnerFrame);
   partnerFrame.updateMatrixWorld(true);
   partner=createBodyTarget(THREE,actor.rig);
+  partner.reaction=createReaction(actor.rig);
   partner.sample();
  }
  scene.add(partnerFrame);
  targets.add(partner);
 }
-const onContact=(target,strike,region)=>notify('Acerto • '+region);
+function onContact(target,strike,region,x,y,z){
+ target.reaction?.hit(strike,region,x,y,z);
+ notify('Acerto • '+region);
+}
+function recoilStep(actor,x,z){
+ const p=player.position;
+ if(z<farBank||Math.hypot(x-p.x,z-p.z)<.63||!free(x,z,actor))return false;
+ const y=groundY(x,z);
+ if(!Number.isFinite(y)||Math.abs(y-actor.position.y)>.06)return false;
+ actor.position.set(x,y,z);
+ return true;
+}
+function updatePartner(dt){
+ if(!partner||!targets.has(partner)||!partner.reaction.active)return;
+ partner.reaction.restore();
+ partner.reaction.advance(dt,recoilStep);
+ partnerFrame.updateMatrixWorld(true);
+ partner.sample();
+ // Collapse the last sweep so an idle target has zero velocity.
+ if(!partner.reaction.active)partner.sample();
+}
 function resolveStrike(){
  resolve(actions,actions.wielded?weaponTargets:targets,onContact);
 }
@@ -1273,7 +1295,7 @@ function updateShadowCache(){
   }
  }
 }
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
+function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
@@ -1288,6 +1310,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.39.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.39.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

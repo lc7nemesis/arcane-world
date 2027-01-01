@@ -72,9 +72,8 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   return {player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface};
 }
 
-// The practice partner has a fixed pose. Keep the skeleton and skinned
-// clothing intact, but draw rigid parts together by finish, not by joint.
-export function batchStationaryActor(T,root){
+// One joint per rigid piece keeps the material batches articulated.
+export function batchArticulatedActor(T,root){
   root.updateWorldMatrix(true,true);
   const inverse=root.matrixWorld.clone().invert(),groups=new Map();
   root.traverseVisible(node=>{
@@ -92,6 +91,8 @@ export function batchStationaryActor(T,root){
       if(attr)g.setAttribute(name,new T.BufferAttribute(
         new attr.array.constructor(count*attr.itemSize),attr.itemSize,attr.normalized));
     }
+    const bones=[...new Set(parts.map(part=>part.parent))];
+    const joints=new Uint16Array(count*4),weights=new Float32Array(count*4);
     let offset=0;
     for(const part of parts){
       const source=part.geometry;
@@ -100,12 +101,20 @@ export function batchStationaryActor(T,root){
         attr.array.set(source.attributes[name].array,offset*attr.itemSize);
       }
       for(const i of source.index.array)indices.push(i+offset);
+      const joint=bones.indexOf(part.parent);
+      for(let i=offset;i<offset+source.attributes.position.count;i++){
+        joints[i*4]=joint;
+        weights[i*4]=1;
+      }
       offset+=source.attributes.position.count;
       part.removeFromParent();
       source.dispose();
     }
     g.setIndex(indices);
-    const batch=new T.Mesh(g,material);
+    g.setAttribute('skinIndex',new T.BufferAttribute(joints,4));
+    g.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
+    const batch=new T.SkinnedMesh(g,material);
+    batch.bind(new T.Skeleton(bones),root.matrixWorld);
     batch.castShadow=batch.receiveShadow=true;
     root.add(batch);
   }

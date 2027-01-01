@@ -115,7 +115,7 @@ export function createMelee(T,rig){
           const time=contactTime(from,to,box.from,box.to,radius+box.r,lo,hi);
           if(time<earliest){earliest=time;region=box.label;}
         }
-        if(region){hit.add(target);report(target,strike,region);}
+        if(region){hit.add(target);report(target,strike,region,to.x-from.x,to.y-from.y,to.z-from.z);}
       }
     }
     from.copy(to);previous=t;
