@@ -207,6 +207,11 @@ export function createMelee(T,rig){
           }
           event.outcome='direct';
           if(intercepted)target.defense.intercept(event);
+          else if(target.defense?.broken){
+            // Preserve the HUD region and distinguish the actual torso bone.
+            event.guardBroken=true;
+            event.bone=region.bone?.name;
+          }
           if(shove){
             const brace=event.outcome==='block'?(target.action.closed?1.34:1.04):.41;
             event.displacement=Math.max(0,event.intensity-brace)*1.85;

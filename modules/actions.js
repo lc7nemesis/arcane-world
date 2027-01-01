@@ -1,3 +1,4 @@
+import {balanceDuration} from './reaction.js';
 import { alternative } from './alternatives.js';
 import { createGuard } from './guard.js';
 import { ATTACK, DEFENSE, equipment, unarmed } from './equipment.js';
@@ -23,8 +24,10 @@ export function createActions(initialGrip=[]) {
       if(event.outcome!=='direct')return;
       const arm=event.region.startsWith('Braço');
       const threshold=arm?1.29:event.region==='Cabeça'?.86:event.region==='Tronco'?1.06:.99;
-      if(event.intensity<threshold)return;
-      imbalance=Math.max(imbalance,.24+.13*event.intensity);
+      if(!event.guardBroken&&event.intensity<threshold)return;
+      // Replace remaining imbalance, never add time to the guard-break timer.
+      const loss=event.guardBroken?balanceDuration(event.intensity):.24+.13*event.intensity;
+      imbalance=Math.max(imbalance,loss);
       if(state.mode==='attack'){
         // Commit on the next tick so both sweeps can land in the same frame.
         interrupted=true;

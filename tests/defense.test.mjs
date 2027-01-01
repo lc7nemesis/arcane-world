@@ -214,3 +214,47 @@ test('repulsion needs frontal contact and counts overlapping palms only once',()
   target.regions=[box(3)];
   assert.equal(sweep(1,1).length,0);
 });
+
+test('only follow-up contacts within the existing break window amplify and interrupt',()=>{
+  class Vector3 {
+    set(x,y,z){Object.assign(this,{x,y,z});return this;}
+    copy(v){return this.set(v.x,v.y,v.z);}
+    applyMatrix4(m){return this.copy(m);}
+  }
+  const {action,enemy,defense}=setup();
+  const bone={matrixWorld:{}},pair=[bone,bone];
+  const resolve=createMelee({Vector3},{player:enemy,feet:pair,elbows:pair});
+  const point=z=>({x:0,y:0,z});
+  const box={label:'Tronco',bone:{name:'abdomen'},r:.1,from:point(0),to:point(0)};
+  const targets=new Set([{regions:[box],action,defense}]);
+  const events=[];
+  function swing(sequence){
+    for(const progress of [.35,.48]){
+      bone.matrixWorld=point(progress===.35?.22:.18);
+      resolve({...attack,sequence,progress},targets,(_,i,label,e)=>events.push(e));
+    }
+  }
+  defense.intercept({intensity:1.45});
+  for(let n=0;n<4;n++){
+    defense.update(.2,0);
+    action.update(.2,enemy.position,0);
+    swing(n);
+    assert.equal(events[n].guardBroken,true);
+    assert.equal(events[n].bone,'abdomen');
+    assert.equal(events[n].region,'Tronco');
+  }
+  defense.update(.09,0);
+  assert.equal(defense.broken,false);
+  swing(4);
+  assert.equal(events[4].guardBroken,undefined);
+  action.update(.8,enemy.position,0);
+  assert.ok(action.attack());
+  action.update(.22,enemy.position,0);
+  assert.ok(action.attack('L1'));
+  action.receiveImpact(events[0]);
+  action.update(.04,enemy.position,0);
+  assert.equal(action.mode,'recover');
+  action.update(.8,enemy.position,0);
+  assert.equal(action.sequence,1);
+  assert.ok(action.attack());
+});

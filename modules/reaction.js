@@ -1,6 +1,8 @@
 // Restore before locomotion, then advance after the base pose. A new hit
 // interpolates from the current offsets instead of stacking impulses.
 const ease=t=>t*t*(3-2*t);
+export const balanceDuration=force=>.46+.14*Math.min(1.45,force);
+
 export function createReaction(rig){
   const {player,hips,head,arms,elbows,legs,knees,feet}=rig;
   const channels=[];
@@ -12,15 +14,19 @@ export function createReaction(rig){
   const joint=node=>['x','y','z'].map(key=>channel(node.rotation,key));
   const spine=['lumbar','abdomen','thorax','neck'].map(name=>joint(player.getObjectByName(name)));
   const skull=joint(head),shoulder=arms.map(joint),forearm=elbows.map(joint);
+  const lowerStart=channels.length;
   const thigh=legs.map(joint),knee=knees.map(joint),ankle=feet.map(joint);
   const shift=['x','y','z'].map(key=>channel(hips.position,key));
+  let vulnerable=false;
   let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
   function receive(event){
     react(event);
     if(event.technique==='repulsion'){
       const frame=player.parent.rotation.y,{x,z}=event.direction;
-      dx=event.displacement*(x*Math.cos(frame)-z*Math.sin(frame));
-      dz=event.displacement*(z*Math.cos(frame)+x*Math.sin(frame));
+      // Repulsion already supplies travel. Scale that single impulse.
+      const travel=vulnerable?Math.min(2.35,event.displacement*1.23):event.displacement;
+      dx=travel*(x*Math.cos(frame)-z*Math.sin(frame));
+      dz=travel*(z*Math.cos(frame)+x*Math.sin(frame));
       peak=Math.max(peak,.28);
       duration=Math.max(duration,.47);
     }
@@ -48,9 +54,10 @@ export function createReaction(rig){
       if(broken)shift[1].goal-=.055*force;
       return;
     }
-    hit(event.kick?2:event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity);
+    hit(event.kick?2:event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity,
+      event.outcome==='direct'&&event.guardBroken?event:null);
   }
-  function hit(strike,region,x,y,z,type='contusão',power){
+  function hit(strike,region,x,y,z,type='contusão',power,exposed=null){
     // World sweep -> map coordinates -> actor's anatomical axes.
     const frame=player.parent.rotation.y;
     const length=Math.hypot(x,y,z)||1;
@@ -64,6 +71,54 @@ export function createReaction(rig){
     const cranial=region==='Cabeça',arm=region.startsWith('Braço'),leg=region.startsWith('Perna');
     const i=region.includes('esquerd')?1:0,sign=i?1:-1;
     for(const c of channels){c.start=c.value;c.goal=0;}
+    vulnerable=!!exposed;
+    if(exposed){
+      const abdomen=exposed.bone==='abdomen'||exposed.bone==='pelvis';
+      const f=Math.min(1.45,force),vertical=y/length;
+      elapsed=0;
+      duration=balanceDuration(f);
+      peak=thrust?.105:cut?.142:.124;
+
+      // A thrust drives through the centre, a cut carries the torso around
+      // the contact, and a blunt blow compresses the supporting leg.
+      const travel=f*(thrust?.34:cut?.21:kick?.32:.275)*(arm?.67:leg?.8:1);
+      dx=mx*travel;
+      dz=mz*travel;
+      const load=f*(arm?.52:leg?.65:cranial?.72:1);
+      const pitch=load*(abdomen?.41-.07*front:
+        (thrust?.39:.32)*front-.16*vertical);
+      const twist=load*((cut?.49:thrust?.16:.29)*side-
+        (arm?.24*sign:cut?.15:.065)*front);
+      const roll=load*((cut?-.32:-.24)*side+(leg?.21*sign:0));
+      for(let j=0;j<3;j++){
+        const weight=j===0?.18:j===1?.32:.5;
+        spine[j][0].goal=pitch*(abdomen?(j===1?.55:.225):weight);
+        spine[j][1].goal=twist*weight;
+        spine[j][2].goal=roll*weight;
+      }
+      // Split cervical deflection between the neck and skull. The chin
+      // follows the chest on a low hit instead of extending the neck.
+      const neck=f*(cranial?1:abdomen?.34:.23);
+      for(let j=0;j<2;j++){
+        const node=j?skull:spine[3];
+        node[0].goal=neck*(abdomen?.17:.208*front-.153*vertical);
+        node[1].goal=neck*(cut?.245:.19)*side;
+        node[2].goal=-neck*.185*side;
+        const struck=arm&&j===i;
+        const flank=j?1:-1;
+        shoulder[j][0].goal=f*(struck?-.54*front-.17*vertical:-.11*front);
+        shoulder[j][2].goal=f*(struck?.34*side+.25*sign:.115*flank+.09*side);
+        forearm[j][0].goal=f*(struck?.39+.13*vertical:.14);
+        const bend=f*(leg?(j===i?.56:.31):abdomen?.29:thrust?.17:cut?.19:.235);
+        thigh[j][0].goal=-.52*bend;
+        knee[j][0].goal=bend;
+        ankle[j][0].goal=-.48*bend;
+      }
+      shift[0].goal=f*(.048*side-(leg?.067*sign:0));
+      shift[1].goal=-f*(leg?.113:abdomen?.073:.039);
+      shift[2].goal=f*.052*front;
+      return;
+    }
     elapsed=0;duration=kick?.54:.41;peak=kick?.118:.09;
     // Cuts lead with rotation. Thrusts drive the torso back along the shaft.
     if(power!==undefined){
@@ -126,9 +181,16 @@ export function createReaction(rig){
         }
       }
     }
-    for(const c of channels){
+    // The upper body recoils first. Knees absorb the weight shortly
+    // afterwards and support the return to the current animated pose.
+    const settle=peak+.072;
+    const sink=vulnerable?ease(Math.min(1,elapsed/settle)):rise;
+    const support=vulnerable&&elapsed>settle?1-ease((elapsed-settle)/(duration-settle)):1;
+    for(let i=0;i<channels.length;i++){
+      const c=channels[i],lower=vulnerable&&i>=lowerStart;
+      const u=lower?sink:rise;
       c.base=c.object[c.key];
-      c.value=(c.start*(1-rise)+c.goal*rise)*fade;
+      c.value=(c.start*(1-u)+c.goal*u)*(lower?support:fade);
       c.object[c.key]=c.base+c.value;
     }
     applied=elapsed<duration;

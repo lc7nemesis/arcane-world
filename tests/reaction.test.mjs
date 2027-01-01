@@ -128,3 +128,77 @@ test('repulsion moves along the attack in short collision-checked steps',()=>{
     }
   }
 });
+
+function exposed(overrides={}){
+  return {outcome:'direct',guardBroken:true,region:'Tronco',bone:'thorax',strike:0,
+    direction:{x:.6,y:0,z:-.8},type:'contusão',intensity:1.2,...overrides};
+}
+
+test('exposed head and chest recoil together while the abdomen folds forward',()=>{
+  const peak=event=>{
+    const s=setup();
+    s.reaction.receive(event);
+    s.step(.14);
+    return s;
+  };
+  const head=peak(exposed({region:'Cabeça'}));
+  const chest=peak(exposed()),belly=peak(exposed({bone:'abdomen'}));
+  assert.ok(head.bones.neck.rotation.x<-.16&&head.rig.head.rotation.z<-.1);
+  assert.ok(head.bones.thorax.rotation.x<0);
+  assert.ok(chest.bones.thorax.rotation.x<-.13&&chest.bones.thorax.rotation.y>.1);
+  assert.ok(belly.bones.abdomen.rotation.x>.25);
+  const cut=peak(exposed({type:'corte'})),thrust=peak(exposed({type:'perfuração'}));
+  assert.ok(cut.bones.thorax.rotation.y>chest.bones.thorax.rotation.y);
+  assert.ok(thrust.bones.thorax.rotation.x<chest.bones.thorax.rotation.x);
+  assert.ok(chest.rig.knees[0].rotation.x>thrust.rig.knees[0].rotation.x);
+});
+
+test('limb recoil is localized and the supporting leg catches the weight after contact',()=>{
+  for(const i of [0,1]){
+    const {rig,reaction,step}=setup();
+    reaction.receive(exposed({region:i?'Braço esquerdo':'Braço direito'}));
+    step(.13);
+    assert.ok(rig.arms[i].rotation.x>3*rig.arms[1-i].rotation.x);
+    assert.ok(rig.elbows[i].rotation.x>rig.elbows[1-i].rotation.x);
+    reaction.receive(exposed({region:i?'Perna esquerda':'Perna direita'}));
+    step(.12);
+    const bend=rig.knees[i].rotation.x;
+    step(.08);
+    assert.ok(rig.knees[i].rotation.x>bend&&bend>rig.knees[1-i].rotation.x);
+    assert.ok(rig.hips.position.y<-.12);
+    step(.6);
+    assert.equal(rig.knees[i].rotation.x,0);
+  }
+});
+
+for(const fps of [20,30,60]){
+  test('exposed recoil follows the map axis, respects walls and restores moving poses at '+fps+' Hz',()=>{
+    function simulate(event,limit=2){
+      const {rig,reaction,step}=setup();
+      rig.player.parent.rotation.y=Math.PI/2;
+      reaction.receive(event);
+      for(let i=0;i<fps;i++){
+        reaction.restore();
+        rig.player.rotation.y=i*.017;
+        rig.head.rotation.x=.12*Math.sin(i);
+        step(1/fps,(actor,x,z)=>{
+          if(z>limit)return false;
+          Object.assign(actor.position,{x,z});
+          return true;
+        });
+      }
+      assert.equal(reaction.active,false);
+      assert.equal(rig.head.rotation.x,.12*Math.sin(fps-1));
+      return rig.player.position.z;
+    }
+    const e=exposed({direction:{x:1,y:0,z:0}});
+    const full=simulate(e);
+    assert.ok(Math.abs(full-.33)<1e-7);
+    assert.ok(full>4*simulate({...e,guardBroken:false}));
+    assert.ok(Math.abs(full/2-simulate({...e,intensity:.6}))<1e-7);
+    assert.ok(simulate(e,.14)<=.14);
+    for(const outcome of ['break','block']){
+      assert.equal(simulate({...e,outcome}),simulate({...e,outcome,guardBroken:false}));
+    }
+  });
+}
