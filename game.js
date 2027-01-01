@@ -1,8 +1,9 @@
+import { carvings, roadYaw } from './modules/monuments.js';
 import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.28.2 — Floresta Planície
+// Arcane World V2.29.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -269,37 +270,41 @@ for(let j=startRow;j<startRow+40;j++){const z=j*.5+.25;for(let i=0;i<10;i++){con
 }
 // Sparse gravel and mineral fragments along road shoulders.
 const gravel=new THREE.InstancedMesh(rockShapes[0],cobbleMat,260);for(let i=0;i<260;i++){const z=rr()*200,x=center(z)+(rr()<.5?-1:1)*(4.7+rr()*8),a=.045+rr()*.16;dummy.position.set(x,height(x,z)+a*.22,z);dummy.scale.set(a,a*.55,a*.8);dummy.rotation.set(rr(),rr()*6.28,rr());dummy.updateMatrix();gravel.setMatrixAt(i,dummy.matrix);gravel.setColorAt(i,new THREE.Color().setScalar(.65+rr()*.35));}gravel.receiveShadow=true;scene.add(gravel);
-// Ancient roadside markers outside the walking lane.
-const markerBefore=new Set(scene.children);
-for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){const x=center(z)+side*9,y=height(x,z);collider(mesh(new THREE.BoxGeometry(2.2,.45,2.2),stone,scene,x,y+.2,z));mesh(new THREE.CylinderGeometry(.48,.7,3.2,8),stone,scene,x,y+2,z);mesh(new THREE.BoxGeometry(1.45,.35,1.45),stone,scene,x,y+3.75,z);mesh(new THREE.ConeGeometry(.72,.95,4),stone,scene,x,y+4.4,z);for(const [h,w,d] of [[.48,1.95,.18],[.68,1.65,.16],[1.02,1.25,.13],[3.42,1.18,.14],[3.98,1.35,.13]])mesh(new THREE.BoxGeometry(w,d,w),stone,scene,x,y+h,z);const relief=new THREE.MeshStandardMaterial({color:0x59544a,roughness:.82});for(let k=0;k<4;k++){const a=k*Math.PI/2;const ring=mesh(new THREE.TorusGeometry(.23,.032,6,20),relief,scene,x+Math.sin(a)*.55,y+2.55,z+Math.cos(a)*.55);ring.rotation.y=a;for(let j=0;j<3;j++){const bar=mesh(new THREE.BoxGeometry(.26-j*.04,.035,.035),relief,scene,x+Math.sin(a)*.56,y+2.12-j*.16,z+Math.cos(a)*.56);bar.rotation.y=a;}}}
-// Carved architectural details on the four existing markers.
-const trimMat=new THREE.MeshStandardMaterial({color:0x8d826e,roughness:.67,metalness:.18,map:rockTex});
-if(cinematicProbe){trimMat.envMap=cinematicProbe.texture;trimMat.envMapIntensity=.55;}
-for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){
- const x=center(z)+side*9,y=height(x,z);
- for(const [h,rt,rb,hh] of [[.83,.84,.95,.13],[1.12,.69,.76,.16],[3.3,.65,.53,.17],[3.62,.77,.66,.12],[4.02,.68,.77,.10]])mesh(new THREE.CylinderGeometry(rt,rb,hh,8),trimMat,scene,x,y+h,z);
- for(let k=0;k<4;k++){const a=k*Math.PI/2,dx=Math.sin(a),dz=Math.cos(a);
- for(const t of [-.24,.24]){const o=mesh(new THREE.BoxGeometry(.075,1.22,.08),trimMat,scene,x+dx*.56+dz*t,y+1.85,z+dz*.56-dx*t);o.rotation.y=a;}
- const o=mesh(new THREE.BoxGeometry(.55,.085,.09),trimMat,scene,x+dx*.57,y+1.24,z+dz*.57);o.rotation.y=a;
- const q=mesh(new THREE.OctahedronGeometry(.17,0),trimMat,scene,x+dx*.61,y+2.87,z+dz*.61);q.scale.set(.85,1.35,.35);q.rotation.y=a;
- }
+// Keep original logical collision footprints independent of the artwork.
+const heritageArt=carvings(THREE,mesh,rockTex,cinematicProbe?.texture||null);
+const roadLine=[];
+for(let i=0;i<=440;i++){
+ const z=i*100/220;roadLine.push(worldPoint(center(z),0,z));
 }
-
-const markerParts=[...scene.children].filter(o=>!markerBefore.has(o));
-for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){const x=center(z)+side*9,g=new THREE.Group();g.position.set(x,height(x,z),z);scene.add(g);for(const o of markerParts)if(Math.abs(o.position.z-z)<2&&Math.abs(o.position.x-x)<2)g.attach(o);protectedSites.push(g);}
+for(let z=201;z<=LENGTH;z++)roadLine.push(worldPoint(center(z),0,z));
+function foundation(g,kind,w,h,d,y){
+ const proxy=mesh(new THREE.BoxGeometry(w,h,d),stone,g,0,y,0);
+ proxy.visible=false;collider(proxy);g.userData.monument=kind;
+}
+for(const [z,side] of [[28,-1],[76,1],[136,-1],[182,1]]){
+ const x=center(z)+side*9,g=new THREE.Group();
+ g.position.set(x,height(x,z),z);scene.add(g);
+ foundation(g,'marker',2.2,.45,2.2,.2);
+ protectedSites.push(g);
+}
 // V2.24: authored roadside heritage sites, independent deterministic seed.
 const heritage=new THREE.Group();scene.add(heritage);
 const hr=rng(211);
 const masonry=cobbleMat.clone();masonry.color.set(0xa9a298);
-const sculpture=cobbleMat.clone();sculpture.color.set(0xc3b9a7);
 const iron=new THREE.MeshStandardMaterial({color:0x49443c,metalness:.65,roughness:.72,envMap:cinematicProbe?.texture||null});
 function block(parent,x,y,z,w,h,d,m=masonry){return mesh(new THREE.BoxGeometry(w,h,d,2,2,2),m,parent,x,y,z);}
 function site(z,side,offset){const g=new THREE.Group(),x=center(z)+side*offset;g.position.set(x,height(x,z),z);g.rotation.y=side*.22;heritage.add(g);protectedSites.push(g);return g;}
-function column(g,x,z,h){collider(block(g,x,.18,z,1.35,.36,1.35));mesh(new THREE.CylinderGeometry(.49,.62,h,20),masonry,g,x,h/2+.36,z);for(let j=0;j<12;j++){const a=j*Math.PI/6;mesh(new THREE.CylinderGeometry(.055,.07,h*.91,6),masonry,g,x+.52*Math.cos(a),h*.5+.36,z+.52*Math.sin(a));}block(g,x,h+.48,z,1.22,.24,1.22);}
+function column(g,x,z,h){
+ const base=block(g,x,.18,z,1.35,.36,1.35);
+ collider(base);base.visible=false;
+ (g.userData.columns??=[]).push({x,z,h});
+}
 for(const [z,side] of [[48,1],[118,-1]]){const g=site(z,side,16);const floor=block(g,0,-.35,0,10,1.1,8);collider(floor,true);for(let row=0;row<6;row++){for(let i=0;i<9;i++){if(row>2&&hr()<.38)continue;const x=(i-4)*1.05+(row%2)*.25;collider(block(g,x,.3+row*.48,-3.2,1.02,.46,.82));}}column(g,-3.7,1.8,4.5);column(g,3.7,1.8,3.1);column(g,-3.7,-2,2.2);for(let i=0;i<14;i++){const o=block(g,(hr()-.5)*8,.3+hr()*.18,(hr()-.5)*5,.4+hr()*.65,.3,.5);o.rotation.y=hr()*6.28;collider(o);}}
-// Two carved guardian figures: continuous robe profile, articulated limbs, helmet and shield.
-function guardian(z,side){const g=site(z,side,13);g.rotation.y=side*Math.PI/2;collider(block(g,0,.1,0,3.5,.7,3.1));block(g,0,.65,0,2.8,.45,2.5);block(g,0,1,0,2.35,.24,2.1);const profile=[[0,0],[.88,0],[.93,.35],[.72,1.1],[.59,2.2],[.74,2.8],[.48,3.1],[0,3.15]].map(p=>new THREE.Vector2(...p));mesh(new THREE.LatheGeometry(profile,40),sculpture,g,0,1.1,0);for(let j=0;j<14;j++){const a=j*6.283/14;const fold=mesh(new THREE.CapsuleGeometry(.075,1.65,5,8),sculpture,g,.72*Math.cos(a),2.15,.72*Math.sin(a));fold.rotation.z=.12*Math.cos(a);fold.rotation.x=-.12*Math.sin(a);}const head=mesh(new THREE.SphereGeometry(.43,24,16),sculpture,g,0,4.57,0);head.scale.set(.85,1.18,.83);mesh(new THREE.SphereGeometry(.47,24,16,0,Math.PI*2,0,Math.PI*.55),iron,g,0,4.68,0);block(g,0,4.57,.35,.12,.35,.12,iron);for(const sign of [-1,1]){const arm=mesh(new THREE.CapsuleGeometry(.23,.85,6,12),sculpture,g,sign*.76,3.65,.06);arm.rotation.z=sign*.24;const hand=mesh(new THREE.SphereGeometry(.19,16,12),sculpture,g,sign*.9,3.04,.22);hand.scale.y=1.2;}const shield=mesh(new THREE.SphereGeometry(.65,24,16),iron,g,-.83,2.9,.46);shield.scale.set(.8,1.35,.22);mesh(new THREE.SphereGeometry(.13,16,12),sculpture,g,-.83,2.9,.64);block(g,.92,2.2,.35,.12,2.8,.12,iron);block(g,.92,3.12,.35,.55,.12,.16,iron);}
-guardian(64,-1);guardian(164,1);
+for(const [z,side] of [[64,-1],[164,1]]){
+ const g=site(z,side,13);
+ g.rotation.y=side*Math.PI/2;
+ foundation(g,'guardian',3.5,.7,3.1,.1);
+}
 // Battle scars conform to terrain; no decals on the paved road.
 const scarCanvas=document.createElement('canvas');scarCanvas.width=scarCanvas.height=256;const sx=scarCanvas.getContext('2d');const grad=sx.createRadialGradient(128,128,4,128,128,124);grad.addColorStop(0,'rgba(29,24,20,.82)');grad.addColorStop(.55,'rgba(45,34,25,.48)');grad.addColorStop(1,'rgba(45,34,25,0)');sx.fillStyle=grad;sx.fillRect(0,0,256,256);for(let i=0;i<160;i++){const a=hr()*6.28,r=hr()*105;sx.fillStyle='rgba(18,15,12,.15)';sx.fillRect(128+Math.cos(a)*r,128+Math.sin(a)*r,2+hr()*8,1+hr()*3);}const scarTex=new THREE.CanvasTexture(scarCanvas);scarTex.colorSpace=THREE.SRGBColorSpace;const scarMat=new THREE.MeshStandardMaterial({map:scarTex,transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide});for(const [z,side] of [[89,-1],[145,1]]){const x=center(z)+side*15;const geo=new THREE.PlaneGeometry(11,15,30,40);geo.rotateX(-Math.PI/2);const p=geo.attributes.position;for(let i=0;i<p.count;i++){const xx=x+p.getX(i),zz=z+p.getZ(i);p.setY(i,height(xx,zz)+.065);}geo.computeVertexNormals();const o=new THREE.Mesh(geo,scarMat);o.position.set(x,0,z);o.receiveShadow=true;heritage.add(o);for(let j=0;j<5;j++){const xx=x+(hr()-.5)*6,zz=z+(hr()-.5)*8;const blade=block(heritage,xx,height(xx,zz)+.4,zz,.12,.85,.06,iron);blade.rotation.z=(hr()-.5)*1.2;}}
 // Sparse curved foliage, arranged in small clusters away from the road.
@@ -339,6 +344,16 @@ for(const g of protectedSites){
  // Refresh logical-space colliders before restoring the visual transform.
  g.position.set(x,height(x,z),z);g.rotation.y=yaw0;refreshSiteColliders(g);g.position.copy(worldPoint(x,height(x,z),z));g.rotation.y=yaw0+turnAngle(z);g.updateWorldMatrix(true,true);placed.push(b);found=true;break;}
  if(!found){g.position.set(x0,height(x0,z0),z0);g.rotation.y=yaw0;refreshSiteColliders(g);g.position.copy(worldPoint(x0,height(x0,z0),z0));g.rotation.y=yaw0+turnAngle(z0);console.warn('Heritage: no clear relocation',z0);}
+}
+// Orient only after final site placement, leaving collision axes unchanged.
+for(const g of protectedSites){
+ const {monument,columns}=g.userData;
+ if(monument)heritageArt.monument(g,monument,roadYaw(g.position.x,g.position.z,roadLine));
+ if(columns)heritageArt.ruins(g);
+ if(columns)for(const {x,z,h} of columns){
+  const p=g.localToWorld(new THREE.Vector3(x,0,z));
+  heritageArt.column(g,x,z,h,roadYaw(p.x,p.z,roadLine)-g.rotation.y);
+ }
 }
 const gateGround=strip(200,215,60,24,()=>5.15,groundMat);gateGround.visible=true;scene.add(gateGround);rigidExit(gateGround);
 // Static procedural sky texture: no additional cloud geometry or render pass.
@@ -693,28 +708,20 @@ function buildLibrary(){
  const sx=Math.sin(a)*18,sz=Math.cos(a)*18;B(dark,sx,4,sz,4.3,8,.6,a);for(let j=0;j<7;j++){const y=.6+j*1.05;B(gold,sx,y,sz,4.4,.12,1.1,a);for(let k=0;k<13;k++){const u=(k-6)*.30,h=.58+.25*Math.sin(k*4+j*7+i)**2;B(colors[(i+j+k)%6],sx+Math.cos(a)*u-Math.sin(a)*.42,y+.08+h/2,sz-Math.sin(a)*u-Math.cos(a)*.42,.24,h,.36,a);}}}
  for(let i=0;i<12;i++){const a=(i+.5)*Math.PI/6,x=Math.sin(a)*14,z=Math.cos(a)*14;C(gold,x,.25,z,1.9,.5);C(ivory,x,5.8,z,1.25,10.8);for(const y of [.65,5.6,11.1])C(gold,x,y,z,1.5,.18);C(gold,x,11.5,z,1.9,.6);interiorObstacles.push([x,z,.95]);}
  const dome=new THREE.SphereGeometry(1,48,20,0,Math.PI*2,0,Math.PI/2);const ceiling=new THREE.MeshStandardMaterial({color:0x233252,side:THREE.BackSide,roughness:.8});put(dome,ceiling,0,12,0,20,8,20);for(let i=0;i<16;i++){const a=i*Math.PI/8;for(let j=0;j<16;j++){const t=(j+.5)*Math.PI/32;put(sphere,gold,Math.sin(a)*19.8*Math.cos(t),12+7.9*Math.sin(t),Math.cos(a)*19.8*Math.cos(t),.13,.13,.13);}}
- // Sculpted guardians face the central book; all components share instance batches.
- const robeGeo=new THREE.CylinderGeometry(.36,.76,1,24),foldGeo=new THREE.CylinderGeometry(.055,.11,1,8);
+ // Map the separate interior through the exterior doorway's coordinate frame.
+ const art=carvings(THREE,mesh,rockTex,cinematicProbe?.texture||null);
+ const origin=worldPoint(libraryPlot.x,0,libraryPlot.z);
+ const angle=libraryPlot.yaw+turnAngle(libraryPlot.z);
  for(let i=0;i<6;i++){
-  const a=(i+.5)*Math.PI/3,x=Math.sin(a)*10.8,z=Math.cos(a)*10.8,f=a+Math.PI;
-  C(ivory,x,.35,z,2.1,.7);C(gold,x,.76,z,2.2,.15);
-  const P=(g,u,y,v,sx,sy,sz,rx=0,rz=0)=>put(g,gold,x+Math.cos(f)*u+Math.sin(f)*v,y,z-Math.sin(f)*u+Math.cos(f)*v,sx,sy,sz,f,rx,rz);
-  const E=(u,y,v,sx,sy,sz,rx=0,rz=0)=>P(sphere,u,y,v,sx,sy,sz,rx,rz);
-  P(robeGeo,0,1.67,0,1,1.72,.69);E(0,2.65,0,.49,.68,.30);
-  for(let j=0;j<9;j++){const t=j*Math.PI*2/9;P(foldGeo,.52*Math.sin(t),1.62,.36*Math.cos(t),1,1.42,1,0,-.12*Math.sin(t));}
-  for(const k of [-1,1]){E(k*.24,.94,.20,.18,.12,.32);E(k*.43,2.94,0,.24,.26,.27);}
-  E(0,3.16,0,.15,.23,.15);E(0,3.48,0,.29,.36,.27);E(0,3.43,.16,.23,.27,.15);E(0,3.45,.30,.065,.105,.09);
-  for(const k of [-1,1]){E(k*.13,3.48,.225,.085,.04,.07);E(k*.28,3.47,0,.055,.11,.075);E(k*.12,3.56,.22,.105,.04,.06);}
-  E(0,3.32,.22,.12,.045,.075);E(0,3.70,-.025,.30,.15,.27);
-  if(i%2===0)E(0,3.21,.19,.19,.23,.13);else{P(robeGeo,0,3.67,-.04,.48,.32,.48);}
-  for(const k of [-1,1]){const raised=(i%3===1&&k===1);E(k*.53,2.65,0,.15,.39,.16,0,k*.22);E(k*.61,raised?2.94:2.30,.22,.13,.33,.15,raised?-1.1:-.55,k*.13);E(k*.61,raised?3.16:2.12,.37,.105,.15,.10);}
-  if(i%3===0){P(box,0,2.26,.46,.72,.12,.46,-.35);}
-  if(i%3===1){P(cyl,.67,2.12,.40,.09,2.55,.09);E(.67,3.45,.40,.16,.22,.16);}
-  if(i%3===2){E(0,2.38,.43,.24,.24,.24);}
+  const a=(i+.5)*Math.PI/3,x=Math.sin(a)*10.8,z=Math.cos(a)*10.8;
+  const pedestal=new THREE.Group();
+  pedestal.position.set(x,0,z);room.add(pedestal);
+  const p=pedestal.position.clone().applyAxisAngle(upAxis,angle).add(origin);
+  art.monument(pedestal,'scholar',roadYaw(p.x,p.z,roadLine)-angle,i,put);
   interiorObstacles.push([x,z,1.1]);
  }
  for(const x of [-8,8])for(const z of [-5,5]){B(dark,x,.82,z,3.8,.22,1.6);for(const dx of [-1.5,1.5])for(const dz of [-.55,.55])B(gold,x+dx,.4,z+dz,.18,.8,.18);for(let j=0;j<3;j++)B(colors[j],x+j*.6-.6,1.02,z,.48,.15,.7);interiorObstacles.push([x,z,2]);}
- C(gold,0,.18,0,3.8,.36);C(ivory,0,.85,0,1.6,1.3);B(gold,0,1.58,0,2.6,.22,1.8);for(const k of [-1,1]){put(box,dark,k*.58,1.79,0,1.2,.13,1.5,0,0,k*.13);put(box,ivory,k*.58,1.9,0,1.1,.1,1.38,0,0,k*.13);for(let j=0;j<7;j++)B(gold,k*.58,1.98,-.5+j*.15,.72,.012,.022);}interiorObstacles.push([0,0,1.9]);
+ art.lectern(room);for(const k of [-1,1]){put(box,dark,k*.58,1.79,0,1.2,.13,1.5,0,0,k*.13);put(box,ivory,k*.58,1.9,0,1.1,.1,1.38,0,0,k*.13);for(let j=0;j<7;j++)B(gold,k*.58,1.98,-.5+j*.15,.72,.012,.022);}interiorObstacles.push([0,0,1.9]);
  for(let i=0;i<8;i++){const a=i*Math.PI/4,x=Math.sin(a)*6.5,z=Math.cos(a)*6.5;C(gold,x,.55,z,.3,1.1);put(sphere,glow,x,1.35,z,.18,.28,.18);}
  for(const {g,m,matrices} of batches.values()){const o=new THREE.InstancedMesh(g,m,matrices.length);matrices.forEach((v,i)=>o.setMatrixAt(i,v));o.instanceMatrix.needsUpdate=true;room.add(o);}
  room.add(new THREE.HemisphereLight(0xffe6b8,0x6c688c,2.1));const light=new THREE.DirectionalLight(0xffd99b,2.4);light.position.set(4,18,7);room.add(light);const fill=new THREE.DirectionalLight(0xb4c9ff,.9);fill.position.set(-8,9,-7);room.add(fill);return room;
@@ -1002,6 +1009,6 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.28.2';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.29.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
