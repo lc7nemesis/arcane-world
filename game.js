@@ -1,3 +1,4 @@
+import {bindRingControls} from './modules/rings.js';
 import {bodyGap,slide} from './modules/tactics.js';
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
@@ -18,7 +19,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.50.0 — Floresta Planície
+// Arcane World V2.51.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -483,6 +484,10 @@ for(const g of protectedSites){
 const playerFrame=new THREE.Group();scene.add(playerFrame);playerFrame.add(player);
 
 const modifiers=bindModifiers(document.querySelector("#modifiers"));
+hero.rings=new Set();
+const syncRings=bindRingControls(document.querySelector('#abilities'),modifiers,
+  new URLSearchParams(location.search).get('previewRings')==='1');
+syncRings(hero.rings);
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
 function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;joy.set((e.clientX-b.left-b.width/2)/radius,(e.clientY-b.top-b.height/2)/radius);if(joy.length()>1)joy.normalize();knob.style.transform=`translate(-50%, -50%) translate(${joy.x*radius}px,${joy.y*radius}px)`;}
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
@@ -1378,6 +1383,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.50.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.51.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

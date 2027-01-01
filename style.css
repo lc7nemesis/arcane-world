@@ -30,9 +30,6 @@ html, body {
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; text-shadow: 0 1px 2px #000; }
 #minimap { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 132px; height: 132px; background: var(--panel); border: 2px solid var(--gold); border-radius: 8px; overflow: hidden; }
 #minimap-canvas { display: block; width: 100%; height: 100%; }
-#abilities { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: repeat(2, 48px); gap: 8px; pointer-events: auto; }
-.ability { width: 48px; height: 48px; border: 1px solid var(--gold); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #50507e, #171d35); color: #fff; font-size: 17px; font-weight: bold; touch-action: none; cursor: pointer; }
-.ability:active { transform: scale(.94); filter: brightness(1.4); }
 #movement-controls { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(22px, env(safe-area-inset-left));
     display: grid; justify-items: center; gap: 10px;
 }
@@ -61,8 +58,6 @@ html, body {
     #player-info h2 { font-size: 12px; }
     #minimap { width: 90px; height: 90px; }
     #joystick { width: 100px; height: 100px; }
-    #abilities { grid-template-columns: repeat(2, 44px); }
-    .ability { width: 44px; height: 44px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
     #player-info { padding: 7px; }
@@ -73,28 +68,28 @@ html, body {
 /* Reserve passive HUD regions so a touch here cannot start a camera drag. */
 #minimap, #player-info { pointer-events: auto; }
 
-#abilities[hidden] { display: none; }
 :root { --stick-radius: 56px; --controls-bottom: max(22px, env(safe-area-inset-bottom)); }
 @media (max-width: 600px) { :root { --stick-radius: 50px; } }
 @media (orientation: landscape) and (max-height: 500px) { :root { --stick-radius: 45px; } }
 @media (orientation: landscape) and (max-height: 345px) {
     :root { --controls-bottom: max(8px, env(safe-area-inset-bottom)); }
 }
-#actions #jump { position: absolute; right: 0; bottom: calc(100% + 9px); }
 #actions {
+    --gap: 9px;
+    --size: 62px;
     position: absolute;
     right: max(18px, env(safe-area-inset-right));
     bottom: calc(var(--controls-bottom) + var(--stick-radius));
     transform: translateY(50%);
     display: flex;
     align-items: end;
-    gap: 9px;
+    gap: var(--gap);
 }
 #actions button {
     pointer-events: auto;
     touch-action: none;
-    width: 62px;
-    height: 62px;
+    width: var(--size);
+    height: var(--size);
     display: grid;
     place-content: center;
     justify-items: center;
@@ -111,9 +106,38 @@ html, body {
 #actions :is(#attack,#defend) { background: radial-gradient(circle at 35% 25%, #743c2cd9, #361925d9); }
 #actions svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 #actions button:active, #defend[aria-pressed="true"] { transform: scale(.94); filter: brightness(1.4); }
-@media (max-height: 320px) {
-    #actions #jump { right: calc(100% + 9px); bottom: 0; }
-    #actions button { width: 52px; height: 52px; font-size: 9px; }
+/* Each ring spans two half-columns. Hidden buttons leave no touch target. */
+#abilities {
+    position: absolute;
+    bottom: calc(100% + var(--gap));
+    left: calc(var(--gap) / -2);
+    right: calc(var(--gap) / -2);
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(2, calc(var(--size) - 8px));
+    justify-items: center;
+    row-gap: var(--gap);
+    pointer-events: none;
+}
+#abilities button {
+    grid-row: 2;
+    width: calc(var(--size) - 8px);
+    height: calc(var(--size) - 8px);
+    padding: 0;
+    color: var(--accent);
+    border-color: currentColor;
+    background: radial-gradient(circle at 38% 28%, var(--tint), #0c1324c9);
+}
+#abilities button[hidden] { display: none; }
+#abilities [value="1"] { grid-column: 1 / 3; --accent: #ffdc84; --tint: #956120c9; }
+#abilities [value="2"] { grid-column: 3 / 5; --accent: #9feaff; --tint: #236492c9; }
+#abilities [value="3"] { grid-column: 5 / 7; --accent: #a5f7bd; --tint: #187758c9; }
+#abilities [value="4"] { grid-area: 1 / 2 / 2 / 4; --accent: #e0b7ff; --tint: #7644a0c9; }
+#abilities [value="5"] { grid-area: 1 / 4 / 2 / 6; --accent: #ffac94; --tint: #a3352ec9; }
+#abilities [aria-pressed="true"] { transform: scale(.93); filter: brightness(1.45); }
+@media (max-height: 345px), (max-width: 640px) {
+    #actions { --size: 52px; --gap: 7px; }
+    #actions button { font-size: 9px; }
 }
 
 /* Manual grip control beside the minimap. */
@@ -162,4 +186,17 @@ html, body {
     #movement-controls { bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; }
     #modifiers { gap: 4px; }
     #modifiers button { height: 26px; }
+}
+
+/* Long acquisition labels wrap in the space between the two control groups. */
+@media (max-width: 850px) {
+    #pickup {
+        left: calc(max(22px, env(safe-area-inset-left)) + 124px);
+        right: calc(max(18px, env(safe-area-inset-right)) + 216px);
+        margin: auto;
+        width: fit-content;
+        max-width: calc(100% - max(22px, env(safe-area-inset-left)) - max(18px, env(safe-area-inset-right)) - 340px);
+        transform: none;
+        overflow-wrap: anywhere;
+    }
 }

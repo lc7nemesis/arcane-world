@@ -7,6 +7,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#101c20">
     <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon-192.png">
     <link rel="apple-touch-icon" href="./icon-192.png">
     <title>Arcane World</title>
     <link rel="stylesheet" href="./style.css">
@@ -16,7 +17,7 @@
     <div id="hud">
         <div id="player-info">
             <h2>ARCANE WORLD</h2>
-            <span id="version">V2.50.0</span>
+            <span id="version">V2.51.0</span>
             <p>Nível: <span id="level">1</span></p>
             <div class="bar health-bar">
                 <div id="health-fill"></div>
@@ -50,12 +51,23 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17 2 11V8h4V5h4V3h4v2h4v2h4v6l-4 4M6 8v4m4-7v6m4-6v6m4-4v5M5 17h13v4H5z"/></svg>
                 ATK
             </button>
-        </div>
-        <div id="abilities" hidden>
-            <button class="ability" id="ability-1">Q</button>
-            <button class="ability" id="ability-2">W</button>
-            <button class="ability" id="ability-3">E</button>
-            <button class="ability" id="ability-4">R</button>
+            <div id="abilities" role="group" aria-label="Anéis lendários">
+                <button type="button" value="1" aria-label="Anel 1 · Sol" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>
+                </button>
+                <button type="button" value="2" aria-label="Anel 2 · Lua" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12ZM17 3v6m-3-3h6"/></svg>
+                </button>
+                <button type="button" value="3" aria-label="Anel 3 · Folha" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18C0 5 14 7 20 3c1 12-4 19-14 15ZM3 21l12-12m-5 5v-3m0 3h4"/></svg>
+                </button>
+                <button type="button" value="4" aria-label="Anel 4 · Cristal" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 9-8 11-8-11Zm0 0-3 9 3 11 3-11ZM4 11h16"/></svg>
+                </button>
+                <button type="button" value="5" aria-label="Anel 5 · Chama" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C4 22 2 13 7 9q0 3 2 4C8 8 14 7 12 2c10 7 11 20 0 20Zm0 0q-5-3 1-8 4 6-1 8Z"/></svg>
+                </button>
+            </div>
         </div>
         <div id="movement-controls">
             <div id="modifiers" role="group" aria-label="Modificadores">
