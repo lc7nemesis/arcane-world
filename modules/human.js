@@ -339,6 +339,15 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   elbows[0].add(fixed);
   wrist.visible=false;
   for(const node of [player,waist,...joints])bakeJoint(THREE,node,finishes);
+  // Scale the baked portrait about the upper cervical axis in head space.
+  // Leave the animated joint and the neck (part of the torso) untouched.
+  const skullBase=new THREE.Vector3(0,-.09,-.012);
+  const headScale=.90;
+  const offset=skullBase.multiplyScalar(1-headScale);
+  for(const part of head.children){
+    if(part.isMesh)part.geometry.attributes.position
+      .applyMatrix4(new THREE.Matrix4().makeScale(headScale,headScale,headScale).setPosition(offset));
+  }
   // Pack only after the duplicate fist range has been assembled. Positions
   // remain full precision, including the wrist and equipment socket vertices.
   for(const node of [player,waist,wrist,...joints])for(const part of node.children){
