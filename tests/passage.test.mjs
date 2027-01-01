@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nearBank,farBank,worldEnd,spawnZ,insidePlain,plainWidth,mist,deckY,plainY,railX,hitsAnchor,passage} from '../modules/passage.js';
+import {nearBank,farBank,worldEnd,insidePlain,plainWidth,mist,deckY,plainY,railX,hitsAnchor,passage} from '../modules/passage.js';
+import {spawnZ,station,radius,hitsSentinel} from '../modules/sentinel.js';
 
-function simulation(fail=false){
+function simulation(fail=false,initialRegion=1){
   const queue=[],events=[];
-  const controller=passage({
+  const controller=passage({initialRegion,
     schedule:fn=>queue.push(fn),
     *load(id){
       events.push('load'+id);
@@ -84,8 +85,10 @@ test('a failed load leaves the source usable and allows retry from its bank',()=
   assert.equal(c.region,2);
 });
 
-test('forest spawn precedes the bridge and the far bank opens onto a 100 by 50 m plain',()=>{
-  assert.equal(nearBank-spawnZ,12);
+test('village spawn lies five metres before the pedestal on the paved approach',()=>{
+  assert.equal(station-radius-spawnZ,5);
+  assert.ok(insidePlain(0,spawnZ,.34));
+  assert.ok(!hitsSentinel(0,spawnZ,.34));
   assert.equal(plainWidth,100);
   for(const x of [-50,0,50]){
     assert.equal(plainY(2,x,farBank),deckY(2,farBank));
@@ -102,4 +105,20 @@ test('forest spawn precedes the bridge and the far bank opens onto a 100 by 50 m
   assert.ok(!insidePlain(0,farBank-.01));
   assert.ok(!insidePlain(0,worldEnd+.01));
   assert.ok(!insidePlain(0,worldEnd-.3,.34));
+});
+
+test('a village start defers the forest until the return crossing, then streams both ways',()=>{
+  const {controller,events,queue,at,drain}=simulation(false,2);
+  at(spawnZ);at(farBank);
+  assert.equal(controller.region,2);
+  assert.ok(controller.permits(spawnZ));
+  assert.equal(queue.length,0);
+  at(farBank-1);assert.equal(queue.length,1);
+  at(farBank-24);at(farBank-25);
+  assert.equal(queue.length,1);
+  drain();at(nearBank);
+  assert.equal(controller.region,1);
+  at(nearBank+24);drain();at(farBank);
+  assert.equal(controller.region,2);
+  assert.deepEqual(events,['load1','close1','release2','load2','close2','release1']);
 });

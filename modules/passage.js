@@ -1,7 +1,7 @@
 import {mapEnd} from './outerGround.js';
 
 export const nearBank=mapEnd,farBank=nearBank+100,plainWidth=100,plainLength=50;
-export const worldEnd=farBank+plainLength,spawnZ=nearBank-12;
+export const worldEnd=farBank+plainLength;
 export const railX=2.85;
 const middle=(nearBank+farBank)/2;
 const unit=t=>Math.max(0,Math.min(1,t));
@@ -34,8 +34,9 @@ export function hitsAnchor(dx,z,pad){
 
 // Region 1 is the original world, 2 the neutral plain. Geometry construction
 // yields between batches. A reversal can cancel even a partially built bank.
-export function passage({load,release,schedule,failed}){
-  let current=1,target=0,ready=false,job=null,fault=false;
+export function passage({load,release,schedule,failed,initialRegion=1}){
+  let coldForest=initialRegion===2;
+  let current=initialRegion,target=0,ready=false,job=null,fault=false;
   function discard(){
     const old=job;
     job=null;
@@ -64,9 +65,10 @@ export function passage({load,release,schedule,failed}){
         fault=false;
       }else if(ready&&distance>=farBank-nearBank){
         const previous=current;
+        coldForest=false;
         current=target;target=0;ready=false;
         release(previous);
-      }else if(!target&&!fault&&distance>=23&&distance<=77&&
+      }else if(!target&&!fault&&(coldForest||distance>=23)&&distance<=77&&
                Math.abs(dx)<=railX&&yAboveDeck>=-.5&&yAboveDeck<=4){
         start(fromHome?2:1);
       }

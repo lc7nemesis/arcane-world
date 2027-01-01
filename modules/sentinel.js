@@ -1,6 +1,8 @@
 import {farBank,plainY} from './passage.js';
 
 export const station=farBank+20, radius=4.65;
+// Temporary start, measured from the bridge-facing lip of the pedestal.
+export const spawnZ=station-radius-5;
 export function hitsSentinel(dx,z,pad){
   const dz=z-station;
   return dx*dx+dz*dz<(radius+pad)**2;

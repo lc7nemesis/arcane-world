@@ -1,8 +1,8 @@
 import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
 import {buildRuins,hitsRuins} from './modules/plainRuins.js';
-import {hitsSentinel,pave} from './modules/sentinel.js';
-import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,spawnZ,farBank, worldEnd as LENGTH } from './modules/passage.js';
+import {hitsSentinel,pave,spawnZ} from './modules/sentinel.js';
+import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,farBank, worldEnd as LENGTH } from './modules/passage.js';
 import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
 import { createDryGround, dryStart, mapEnd as nearBank } from './modules/outerGround.js';
 import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
@@ -12,7 +12,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.38.1 — Floresta Planície
+// Arcane World V2.38.2 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -143,7 +143,7 @@ function createCinematicFilters(){
 let cinematicFilters=null;try{cinematicFilters=createCinematicFilters();}catch(e){console.warn('Arcane: filters unavailable',e);}
 
 const STEP=100;
-let activeRegion=1,insideGate=false;
+let activeRegion=2,insideGate=false;
 const inGate=z=>z>=GATE_START&&z<GATE_END;
 // Logical distance stays continuous; the rendered road turns 90 degrees right.
 const originalCenter=z=>13*Math.sin(z*.024)+5*Math.sin(z*.045);
@@ -271,19 +271,29 @@ function dropChunk(i){
  if(chunk){releaseChunk(i,chunk.group);chunks.delete(i);}
 }
 const regionChunks=[[0,1],[2,3,4]];
+function* prepareForest(){
+ if(!vegetation){
+  forestMaterial=groundMat.clone();
+  dryMaterial=createDryGround(THREE,forestMaterial,rng,noise2);
+  trunkProxy=new THREE.CylinderGeometry(.66,1,1,10,3);
+  vegetation=forestAssets(THREE,rng,bark,forestWind);
+  yield;
+ }
+ yield* hutMaterialsSteps();
+ for(const marble of [true,false]){
+  if(facadeFinishes.has(marble))continue;
+  const group=new THREE.Group();
+  const material=yield* interiorFloorSteps(group,marble);
+  facadeFinishes.set(marble,{material,textures:group.userData.floorTextures});
+ }
+}
+// The cave connects only the valley and forest, even on a village start.
 const caveResources={
- initialRegion:activeRegion,
+ initialRegion:1,
  schedule:callback=>requestAnimationFrame(callback),
  *load(region){
-  if(region===1){
-   yield* hutMaterialsSteps();
-   for(const marble of [true,false]){
-    if(facadeFinishes.has(marble))continue;
-    const group=new THREE.Group();
-    const material=yield* interiorFloorSteps(group,marble);
-    facadeFinishes.set(marble,{material,textures:group.userData.floorTextures});
-   }
-  }
+  if(region===1)yield* prepareForest();
+  else prepareValley();
   for(const k of regionChunks[region]){
    const chunk=yield* chunkSteps(k);
    chunk.group.visible=false;
@@ -294,7 +304,7 @@ const caveResources={
  },
  activate(region){
   activeRegion=region;
-  initialScenery.visible=region===0;
+  if(initialScenery)initialScenery.visible=region===0;
   for(const [k,chunk] of chunks)chunk.group.visible=regionChunks[region].includes(k);
   sun.shadow.needsUpdate=true;
  },
@@ -308,7 +318,10 @@ const cave=cavePassage(caveResources);
 function updateChunks(dt=1/30){
  const z=player.position.z;
  insideGate=inGate(z);
- if(activeRegion!==2)cave.update(z,dt);
+ if(activeRegion!==2){
+  if(z<410)prepareTunnel();
+  cave.update(z,dt);
+ }
  updatePassage(player.position);
 }
 function hash2(x,z){const v=Math.sin(x*127.1+z*311.7)*43758.5453;return v-Math.floor(v);}
@@ -333,6 +346,21 @@ stone.onBeforeCompile=shader=>{
  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 mineralPos; varying vec3 mineralNormal;').replace('#include <map_fragment>',`vec3 weights=pow(abs(normalize((vec4(mineralNormal,0.)*viewMatrix).xyz)),vec3(3.));weights/=max(dot(weights,vec3(1.)),.0001);vec3 p=mineralPos*.32;diffuseColor*=texture2D(map,p.yz)*weights.x+texture2D(map,p.xz)*weights.y+texture2D(map,p.xy)*weights.z;`);
 };
 if(cinematicProbe){stone.envMap=cinematicProbe.texture;stone.envMapIntensity=.55;}
+const backdrop=strip(-850,1050,120,96,()=>850,groundMat);backdrop.position.y=-4;
+cutBackdrop(backdrop.geometry,worldPoint(bridgeAxis,0,nearBank),worldPoint(bridgeAxis,0,farBank));
+scene.add(backdrop);
+const heritageArt=carvings(THREE,mesh,rockTex,cinematicProbe?.texture||null);
+const roadLine=[];
+for(let i=0;i<=440;i++){
+ const z=i*100/220;roadLine.push(worldPoint(center(z),0,z));
+}
+for(let z=201;z<=nearBank;z++)roadLine.push(worldPoint(center(z),0,z));
+const upAxis=new THREE.Vector3(0,1,0),startingPaving=[];
+let initialScenery,roadBedMat,skyTex;
+function prepareValley(){
+ if(initialScenery)return;
+// Static procedural sky texture: no additional cloud geometry or render pass.
+const skyCanvas=document.createElement('canvas');skyCanvas.width=1024;skyCanvas.height=512;const sc=skyCanvas.getContext('2d');const im=sc.createImageData(1024,512);for(let y=0;y<512;y++)for(let x=0;x<1024;x++){const u=x/1024,v=y/512,ang=u*Math.PI*2;const xx=Math.cos(ang)*4,zz=Math.sin(ang)*4;const h=Math.max(0,1-Math.abs(v-.5)*2);const cloud=THREE.MathUtils.smoothstep(noise2(xx+v*8,zz+v*5)*.52+noise2(xx*3+v*16,zz*3)*.30+noise2(xx*9+v*31,zz*9)*.18,.34,.61)*Math.sin(Math.PI*v)**2;const i=(y*1024+x)*4;im.data[i]=100+65*h+cloud*85;im.data[i+1]=139+42*h+cloud*66;im.data[i+2]=177+15*h+cloud*48;im.data[i+3]=255;}sc.putImageData(im,0,0);skyTex=new THREE.CanvasTexture(skyCanvas);skyTex.colorSpace=THREE.SRGBColorSpace;skyTex.mapping=THREE.EquirectangularReflectionMapping;
 const grass=new THREE.MeshStandardMaterial({color:0x68734a,roughness:1,side:THREE.DoubleSide});
 const rr=rng(207);
 const rockShapes=Array.from({length:5},(_,j)=>{const g=new THREE.IcosahedronGeometry(1,12);const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=.88+.23*noise2(x*3+j*7,z*3+y*2)+.11*noise2(x*9+y*4,z*9+j)+.028*noise2(x*22,z*22+y*11);p.setXYZ(i,x*f,y*f,z*f);}g.computeVertexNormals();const normals=g.attributes.normal,acc=new Map(),keys=[];for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*100000)).join(",");keys.push(k);let a=acc.get(k);if(!a){a=new THREE.Vector3();acc.set(k,a);}a.x+=normals.getX(i);a.y+=normals.getY(i);a.z+=normals.getZ(i);}for(const a of acc.values())a.normalize();for(let i=0;i<p.count;i++){const a=acc.get(keys[i]);normals.setXYZ(i,a.x,a.y,a.z);}normals.needsUpdate=true;return g;});
@@ -340,9 +368,6 @@ function boulder(x,z,sx,sy,sz,j=0,shadow=true){const o=new THREE.Mesh(rockShapes
 // The backdrop is not rotated with the logical forest tiles.
 const initialBefore=new Set(scene.children);
 const mountainMeshes=[], protectedSites=[];
-const backdrop=strip(-850,1050,120,96,()=>850,groundMat);backdrop.position.y=-4;
-cutBackdrop(backdrop.geometry,worldPoint(bridgeAxis,0,nearBank),worldPoint(bridgeAxis,0,farBank));
-scene.add(backdrop);
 // Keep scenic massifs outside the entire accessible corridor, including bends.
 function scenicRock(z,side,sx,sy,sz,j){const o=boulder(center(z)+side*(width(z)+sx+20),z,sx,sy,sz,j,false);o.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(o);let edge=side>0?-Infinity:Infinity;for(let q=box.min.z;q<=box.max.z+2;q+=2){const e=center(q)+side*(width(q)+8);edge=side>0?Math.max(edge,e):Math.min(edge,e);}const shift=side>0?Math.max(0,edge-box.min.x):Math.min(0,edge-box.max.x);o.position.x+=shift;solids.pop();scene.remove(o);return o;}
 for(const [z,side,sx,sy,sz] of [[-20,-1,40,43,30],[32,-1,22,27,19],[85,1,31,39,24],[152,-1,35,32,28],[110,1,22,34,18]])scenicRock(z,side,sx,sy,sz,Math.floor(rr()*5));
@@ -352,11 +377,11 @@ for(let i=0;i<44;i++){const z=8+rr()*184,side=rr()<.5?-1:1,x=center(z)+side*(10+
 const gp=[];for(let i=0;i<100;i++){const z=5+rr()*190,x=center(z)+(rr()<.5?-1:1)*(6+rr()*22),y=height(x,z);for(let j=0;j<5;j++){const a=rr()*6.28,h=.18+rr()*.42,dx=Math.cos(a)*.065,dz=Math.sin(a)*.065;gp.push(x-dx,y,z-dz,x+dx,y,z+dz,x+dx*2,y+h,z+dz*2);}}const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gp,3));gg.computeVertexNormals();scene.add(new THREE.Mesh(gg,grass));
 // Shallow individual paving stones, batched; the continuous road remains underneath.
 const cobbleMat=pbrSurface(new THREE.MeshStandardMaterial({map:rockTex,color:0xb6b2a7,roughness:.88}),2.4,.88,0,null,2048);if(cinematicProbe){cobbleMat.envMap=cinematicProbe.texture;cobbleMat.envMapIntensity=.35;}
-const roadBedMat=cobbleMat.clone();roadBedMat.polygonOffset=true;roadBedMat.polygonOffsetFactor=-2;roadBedMat.polygonOffsetUnits=-3;
+roadBedMat=cobbleMat.clone();roadBedMat.polygonOffset=true;roadBedMat.polygonOffsetFactor=-2;roadBedMat.polygonOffsetUnits=-3;
 const cobbleGeo=new THREE.BoxGeometry(1,1,1,4,2,4);const cp=cobbleGeo.attributes.position;for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i);const l=Math.max(.001,Math.hypot(x,y,z));cp.setXYZ(i,x*.84+x/l*.07,y*.84+y/l*.07+(y>0?.04*noise2(x*8,z*8):0),z*.84+z/l*.07);}cobbleGeo.computeVertexNormals();
 // Twenty metres per batch keeps the curved road outside the view frustum cheap.
 const dummy=new THREE.Object3D();
-const startingPaving=[];
+
 for(let startRow=0;startRow<400;startRow+=40){
  const cobbles=new THREE.InstancedMesh(cobbleGeo,cobbleMat,400);
  startingPaving.push(cobbles);
@@ -366,12 +391,6 @@ for(let j=startRow;j<startRow+40;j++){const z=j*.5+.25;for(let i=0;i<10;i++){con
 // Sparse gravel and mineral fragments along road shoulders.
 const gravel=new THREE.InstancedMesh(rockShapes[0],cobbleMat,260);for(let i=0;i<260;i++){const z=rr()*200,x=center(z)+(rr()<.5?-1:1)*(4.7+rr()*8),a=.045+rr()*.16;dummy.position.set(x,height(x,z)+a*.22,z);dummy.scale.set(a,a*.55,a*.8);dummy.rotation.set(rr(),rr()*6.28,rr());dummy.updateMatrix();gravel.setMatrixAt(i,dummy.matrix);gravel.setColorAt(i,new THREE.Color().setScalar(.65+rr()*.35));}gravel.receiveShadow=true;scene.add(gravel);
 // Keep original logical collision footprints independent of the artwork.
-const heritageArt=carvings(THREE,mesh,rockTex,cinematicProbe?.texture||null);
-const roadLine=[];
-for(let i=0;i<=440;i++){
- const z=i*100/220;roadLine.push(worldPoint(center(z),0,z));
-}
-for(let z=201;z<=nearBank;z++)roadLine.push(worldPoint(center(z),0,z));
 function foundation(g,kind,w,h,d,y){
  const proxy=mesh(new THREE.BoxGeometry(w,h,d),stone,g,0,y,0);
  proxy.visible=false;collider(proxy);g.userData.monument=kind;
@@ -407,9 +426,9 @@ const leafPos=[],leafColors=[];for(const [z,side] of [[18,1],[52,-1],[103,1],[17
 // Distant silhouette, purely scenic, anchored on the existing backdrop.
 const citadel=new THREE.Group();citadel.position.set(originalRoad(305)+130,height(originalRoad(305)+130,305)-4,305);heritage.add(citadel);block(citadel,0,4,0,35,8,18);for(const x of [-15,0,15]){mesh(new THREE.CylinderGeometry(4,4.6,24,16),masonry,citadel,x,12,0);mesh(new THREE.ConeGeometry(5,9,12),masonry,citadel,x,28,0);}for(let i=0;i<9;i++)block(citadel,(i-4)*3.7,9,8,2,2,2);citadel.traverse(o=>{if(o.isMesh)o.castShadow=false;});
 
-const initialScenery=new THREE.Group();for(const o of [...scene.children])if(!initialBefore.has(o))initialScenery.add(o);scene.add(initialScenery);scene.add(backdrop);
+initialScenery=new THREE.Group();for(const o of [...scene.children])if(!initialBefore.has(o))initialScenery.add(o);scene.add(initialScenery);initialScenery.visible=false;
 // Transform authored objects while retaining logical collision coordinates.
-const wm=new THREE.Matrix4(),wp=new THREE.Vector3(),wq=new THREE.Quaternion(),ws=new THREE.Vector3(),rotQ=new THREE.Quaternion(),upAxis=new THREE.Vector3(0,1,0);
+const wm=new THREE.Matrix4(),wp=new THREE.Vector3(),wq=new THREE.Quaternion(),ws=new THREE.Vector3(),rotQ=new THREE.Quaternion();
 for(const o of initialScenery.children){if(o.isInstancedMesh){for(let i=0;i<o.count;i++){o.getMatrixAt(i,wm);wm.decompose(wp,wq,ws);const a=turnAngle(wp.z),v=worldPoint(wp.x,wp.y,wp.z);rotQ.setFromAxisAngle(upAxis,a);wq.premultiply(rotQ);wm.compose(v,wq,ws);o.setMatrixAt(i,wm);}o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere();}else if(o.isMesh&&o.position.lengthSq()<.00001){warpGeometry(o.geometry);}else{const a=turnAngle(o.position.z);o.position.copy(worldPoint(o.position.x,o.position.y,o.position.z));o.rotateOnWorldAxis(upAxis,a);}}
 
 // World-space mountain composition: no bending of distant geological meshes.
@@ -450,9 +469,9 @@ for(const g of protectedSites){
   heritageArt.column(g,x,z,h,roadYaw(p.x,p.z,roadLine)-g.rotation.y);
  }
 }
-const gateGround=strip(200,215,60,24,()=>5.15,groundMat);gateGround.visible=true;scene.add(gateGround);rigidExit(gateGround);
-// Static procedural sky texture: no additional cloud geometry or render pass.
-const skyCanvas=document.createElement('canvas');skyCanvas.width=1024;skyCanvas.height=512;const sc=skyCanvas.getContext('2d');const im=sc.createImageData(1024,512);for(let y=0;y<512;y++)for(let x=0;x<1024;x++){const u=x/1024,v=y/512,ang=u*Math.PI*2;const xx=Math.cos(ang)*4,zz=Math.sin(ang)*4;const h=Math.max(0,1-Math.abs(v-.5)*2);const cloud=THREE.MathUtils.smoothstep(noise2(xx+v*8,zz+v*5)*.52+noise2(xx*3+v*16,zz*3)*.30+noise2(xx*9+v*31,zz*9)*.18,.34,.61)*Math.sin(Math.PI*v)**2;const i=(y*1024+x)*4;im.data[i]=100+65*h+cloud*85;im.data[i+1]=139+42*h+cloud*66;im.data[i+2]=177+15*h+cloud*48;im.data[i+3]=255;}sc.putImageData(im,0,0);const skyTex=new THREE.CanvasTexture(skyCanvas);skyTex.colorSpace=THREE.SRGBColorSpace;skyTex.mapping=THREE.EquirectangularReflectionMapping;scene.background=skyTex;
+ freezeScenery(initialScenery);
+ placeEquipment();
+}
 const playerFrame=new THREE.Group();scene.add(playerFrame);playerFrame.add(player);
 
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
@@ -663,8 +682,7 @@ function updateDust(dt){
 
 
 // Forest: single terrain surface, vertex-blended soil and grass; no road overlay.
-const forestMaterial=groundMat.clone();
-const dryMaterial=createDryGround(THREE,forestMaterial,rng,noise2);
+let forestMaterial,dryMaterial,vegetation,trunkProxy;
 function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=0;j<=n;j++){const z=z0+j,roadX=center(z);for(let i=0;i<=m;i++){const x=roadX+x0+i/m*40;const d=Math.abs(x-roadX);const a=THREE.MathUtils.smoothstep(d,3.1+noise2(x*.3,z*.3),6.5);const t=forestBlend(z);const clear=1-THREE.MathUtils.smoothstep(Math.hypot(x-forest.libraryX,z-libraryZ),17,23);const green=a*t*(inForest(z)&&forest.access(x,z) ? .12 : 1)*(1-Math.max(clear,1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24))*.8);const v=.85+.24*noise2(x*.2,z*.2);p.push(x,height(x,z),z);uv.push(x/8,z/8);col.push(v*(.95-.47*green),v*(.82+.20*green),v*(.65-.36*green));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,z0>=dryStart?dryMaterial(g):forestMaterial);mesh.receiveShadow=true;return mesh;}
 // Procedural bark, tapered curved limbs and individual folded leaves.
 const barkCanvas=document.createElement('canvas');barkCanvas.width=barkCanvas.height=1024;
@@ -679,9 +697,9 @@ for(let i=0;i<620;i++){
 }
 const barkTex=new THREE.CanvasTexture(barkCanvas);barkTex.colorSpace=THREE.SRGBColorSpace;barkTex.wrapS=barkTex.wrapT=THREE.RepeatWrapping;
 const bark=pbrSurface(new THREE.MeshStandardMaterial({map:barkTex,color:0xc0b29a,roughness:1}),2,.95,0,null,512);
-const trunkProxy=new THREE.CylinderGeometry(.66,1,1,10,3);
+
 const forestWind={value:0};
-const vegetation=forestAssets(THREE,rng,bark,forestWind);
+
 
 // Forest heritage: shared procedural surfaces and exterior-only buildings.
 const hutSites=forest.huts;
@@ -747,7 +765,8 @@ let bridgeGroup=null,plainGroup=null;
 function attachLandscape(g){
  rigidExit(g);scene.add(g);freezeScenery(g);sun.shadow.needsUpdate=true;
 }
-const crossing=passage({
+const bridgeResources={
+ initialRegion:activeRegion,
  schedule:callback=>requestAnimationFrame(callback),
  *load(region){
   if(region===2){
@@ -760,15 +779,13 @@ const crossing=passage({
    buildFoothills(THREE,plainGroup,crossingAssets,horizon);
    attachLandscape(plainGroup);
   }else{
-   for(const k of [4,3,2]){
-    const chunk=yield* chunkSteps(k);
-    chunks.set(k,chunk);
-    yield;
+   // The first crossing now includes texture preparation. Share the
+   // frame budget across material and terrain batches, including retries.
+   let start=performance.now();
+   for(const _ of caveResources.load(region)){
+    if(performance.now()-start>=16){yield;start=performance.now();}
    }
-   // Rebuild static geometry while still inside the fog, before releasing
-   // the movement gate. The procedural finish data is reusable on the CPU.
-   libraryOutside();yield;
-   forgeOutside();yield;
+   for(const k of regionChunks[region])chunks.get(k).group.visible=true;
   }
  },
  release(region){
@@ -785,7 +802,8 @@ const crossing=passage({
   console.error('Passage streaming failed',error);
   notify('Não foi possível abrir a passagem. Volte à margem para tentar novamente.');
  }
-});
+};
+const crossing=passage(bridgeResources);
 function updatePassage(p){
  const visible=p.z>nearBank-115&&p.z<farBank+115;
  if(visible&&!bridgeGroup){
@@ -804,7 +822,11 @@ const forestFogColor=new THREE.Color(0x66776a), originalFogColor=new THREE.Color
 const forestFrustum=new THREE.Frustum(),forestProjection=new THREE.Matrix4();
 const fogForward=new THREE.Vector3(),fogCenter=new THREE.Vector3();
 // Monumental rock-cut passage: one connected mesh, open at both ends.
-const tunnel=new THREE.Group();rigidExit(tunnel);scene.add(tunnel);
+let tunnel;
+function prepareTunnel(){
+ if(tunnel)return;
+const gateGround=strip(200,215,60,24,()=>5.15,groundMat);gateGround.visible=true;scene.add(gateGround);rigidExit(gateGround);
+tunnel=new THREE.Group();rigidExit(tunnel);scene.add(tunnel);
 const tunnelMat=pbrSurface(new THREE.MeshStandardMaterial({map:rockTex,roughness:1,side:THREE.DoubleSide,vertexColors:true}),3,.96,0,null,1024);
 const tp=[],tu=[],tc=[],ti=[],N=48,R=60;
 // Open-bottom rectangular cross section, with softened corners and geological variation.
@@ -816,6 +838,8 @@ for(let layer=0;layer<2;layer++){const off=tp.length/3;for(let j=0;j<=R;j++)for(
 // Continuous cliff faces connecting the carved opening to the mountain envelope.
 for(const j of [0,R]){const off=tp.length/3;const rows=20;for(let r=0;r<=rows;r++)for(let i=0;i<=N;i++){const a=portalPoint(j,i,0),b=portalPoint(j,i,1),t=r/rows;const v=a.map((q,k)=>THREE.MathUtils.lerp(q,b[k],t));v[2]+=(j===0?-1:1)*Math.sin(Math.PI*t)*(j===0?3.2+5.4*noise2(i*.17,r*.13)+2.0*noise2(i*.47,r*.39):.7+1.6*noise2(i*.22,r*.19));pv(v,.84+.13*noise2(i*.31,r*.28));if(r<rows&&i<N){const k=off+r*(N+1)+i;quad(k,k+1,k+N+2,k+N+1);}}}
 const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(tp,3));tg.setAttribute('uv',new THREE.Float32BufferAttribute(tu,2));tg.setAttribute('color',new THREE.Float32BufferAttribute(tc,3));tg.setIndex(ti);tg.computeVertexNormals();const shell=new THREE.Mesh(tg,tunnelMat);shell.castShadow=true;shell.receiveShadow=true;tunnel.add(shell);
+ freezeScenery(tunnel);freezeScenery(gateGround);
+}
 // Fade the sky texture and non-fogged surfaces with the same distance
 // envelope as the black fog. Keep the HUD and pointer input independent.
 let lastDark=0;
@@ -830,7 +854,7 @@ function blendCaveFog(dark){
  scene.fog.near*=1-dark;
  scene.fog.far=THREE.MathUtils.lerp(scene.fog.far,.05,dark);
 }
-function updateForestFog(dt){forestWind.value+=dt;const z=player.position.z,t=activeRegion!==0;const dark=cave.darkness;const forestFade=t?THREE.MathUtils.smoothstep(z,207.5,215):0;scene.fog.color.copy(originalFogColor).lerp(forestFogColor,forestFade);scene.background=t?scene.fog.color:skyTex;scene.fog.near=THREE.MathUtils.lerp(80,25,forestFade);scene.fog.far=THREE.MathUtils.lerp(800,72,forestFade);ambient.intensity=THREE.MathUtils.lerp(1.55,.025,dark);sun.intensity=THREE.MathUtils.lerp(2.85,.015,dark);tunnel.visible=activeRegion===0||Math.abs(z-207.5)<190;camera.getWorldDirection(fogForward);fogHiddenCount=0;const ax=Math.abs(fogForward.x),ay=Math.abs(fogForward.y),az=Math.abs(fogForward.z);
+function updateForestFog(dt){forestWind.value+=dt;const z=player.position.z,t=activeRegion!==0;const dark=cave.darkness;const forestFade=t?THREE.MathUtils.smoothstep(z,207.5,215):0;scene.fog.color.copy(originalFogColor).lerp(forestFogColor,forestFade);scene.background=t?scene.fog.color:skyTex;scene.fog.near=THREE.MathUtils.lerp(80,25,forestFade);scene.fog.far=THREE.MathUtils.lerp(800,72,forestFade);ambient.intensity=THREE.MathUtils.lerp(1.55,.025,dark);sun.intensity=THREE.MathUtils.lerp(2.85,.015,dark);if(tunnel)tunnel.visible=activeRegion===0||Math.abs(z-207.5)<190;camera.getWorldDirection(fogForward);fogHiddenCount=0;const ax=Math.abs(fogForward.x),ay=Math.abs(fogForward.y),az=Math.abs(fogForward.z);
  blendCaveFog(dark);
  if(z>nearBank-45){
   const haze=mist(z);
@@ -1166,9 +1190,8 @@ const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().nor
 function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of [lightRight,lightUp]){const v=p.dot(axis);lightAnchor.addScaledVector(axis,Math.round(v/texel)*texel-v);}sun.target.position.copy(lightAnchor);sun.position.copy(lightAnchor).add(lightOffset);}
 // The outdoor sun and scenery are static between pose, visibility and region changes.
 // Grass moves in the shader but only receives shadows. Dust never casts them.
-freezeScenery(initialScenery);
 // Add after freezing the static region so the weapon can move to an actor.
-{
+function placeEquipment(){
  function spawn(item,x,z,yaw,radius,source){
   const y=groundY(x,z);
   const model=source ? source.clone() : worldItem(item,initialScenery);
@@ -1194,8 +1217,7 @@ freezeScenery(initialScenery);
  spawn('bracer',center(27.25)-1.45,27.25,-.68,1.85);
  spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
-freezeScenery(tunnel);
-freezeScenery(gateGround);
+
 sun.shadow.autoUpdate=false;
 sun.shadow.needsUpdate=true;
 // Leg world transforms track the stride and pelvis. Ignore sub-texel
@@ -1206,7 +1228,7 @@ const previousLight=new THREE.Vector3();
 let previousVisibility=-1;
 canvas.addEventListener('webglcontextrestored',()=>{sun.shadow.needsUpdate=true;});
 function updateShadowCache(){
- const mask=(player.visible?1:0)|(tunnel.visible?2:0)|
+ const mask=(player.visible?1:0)|(tunnel?.visible?2:0)|
   (libraryExterior?.parent && libraryExterior.visible?4:0)|
   (forgeExterior?.parent && forgeExterior.visible?8:0);
  if(mask!==previousVisibility || !previousLight.equals(lightAnchor)){
@@ -1227,20 +1249,17 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-// Build the forest bank before enabling movement. Keep the original
-// equipment stations in region zero and leave the far bank to streaming.
-initialScenery.visible=false;
 let sliceStart=performance.now();
-for(const _ of caveResources.load(activeRegion)){
+for(const _ of bridgeResources.load(activeRegion)){
  if(performance.now()-sliceStart>12){
   await new Promise(requestAnimationFrame);
   sliceStart=performance.now();
  }
 }
-caveResources.activate(activeRegion);
+
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.38.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.38.2';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
