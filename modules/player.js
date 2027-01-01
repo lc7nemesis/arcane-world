@@ -1,3 +1,4 @@
+import {createAlternativePose} from './alternatives.js';
 import { createShieldRig } from './shield.js';
 import { DEFENSE, createLoadout, equipment } from './equipment.js';
 import { bakeJoint, createHuman } from './human.js';
@@ -28,6 +29,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     rig.shieldBrace=equipment.get(item).style.brace;
   }
   const articulate=createSpine(THREE,rig);
+  rig.alternate=createAlternativePose(THREE,rig,wrist);
   const gait=createGait(THREE,rig);
   const detect=createMelee(THREE,rig);
   function animate(dt,dx,dz,yaw,action){
@@ -52,11 +54,13 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
-    if(!handling && action && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    if(!handling && action && !action.variant && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
+    if(action?.variant)rig.alternate.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.leftItem)shield.animate(dt,action);
+    if(action?.variant)rig.alternate.pivot();
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){

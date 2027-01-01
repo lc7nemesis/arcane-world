@@ -121,7 +121,7 @@ export function createSpine(T,rig) {
     const sway=guard*Math.sin(clock*3.45+.27*Math.sin(clock*1.37));
     const rock=guard*Math.sin(clock*3.45+.94);
 
-    const attack=!rig.style && action?.mode==='attack';
+    const attack=!rig.style && action?.mode==='attack' && !action.variant;
     const swing=rig.strideTwist;
     const side=attack ? (action.strike%2?1:-1) : 0;
     const t=attack?action.progress:0;

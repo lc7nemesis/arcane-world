@@ -17,7 +17,7 @@ export function createReaction(rig){
   let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
   function receive(event){
     const {strike,region,direction,type,intensity}=event;
-    hit(strike,region,direction.x,direction.y,direction.z,type,intensity);
+    hit(event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity);
   }
   function hit(strike,region,x,y,z,type='contusão',power){
     // World sweep -> map coordinates -> actor's anatomical axes.

@@ -1,3 +1,4 @@
+import { alternative } from './alternatives.js';
 import { createGuard } from './guard.js';
 import { ATTACK, DEFENSE, equipment, unarmed } from './equipment.js';
 
@@ -75,13 +76,17 @@ export function createActions() {
       const order=shieldHeld&&!wielded?equipment.get(state.leftItem).style.sequence:null;
       return order?order[next]:next;
     },
-    attack() {
+    variant:null,
+    get duration(){return state.variant?.duration ?? state.style.duration[state.strike];},
+    attack(key=null) {
+      const variant=key===null?null:alternative(wielded?state.item:null,key);
+      if(key!==null&&!variant)return false;
       if (state.mode === 'ready') {
-        startStrike(0);
+        startStrike(0,variant);
         return true;
       }
-      if (state.mode !== 'attack' || queued || state.style.duration[state.strike]-elapsed > .22) return false;
-      queued = true;
+      if (state.mode !== 'attack' || queued || state.duration-elapsed > .22) return false;
+      queued = {variant};
       return true;
     },
     update(dt, position, floor) {
@@ -117,15 +122,15 @@ export function createActions() {
       }
       elapsed += dt;
       if (state.mode === 'attack') {
-        const length = state.style.duration[state.strike];
+        const length = state.duration;
         const previous = state.progress;
         state.progress = Math.min(1, elapsed/length);
-        const window=state.style.active;
+        const window=state.variant?.active??state.style.active;
         state.impact = window ? previous<window[1] && state.progress>=window[0]
           : previous < .48 && state.progress >= .48;
         if (elapsed >= length) {
-          if (queued) startStrike(elapsed-length);
-          else state.mode = 'ready';
+          if (queued) startStrike(elapsed-length,queued.variant);
+          else {state.mode='ready';state.variant=null;}
         }
       }
       if (state.mode === 'push') {
@@ -155,15 +160,16 @@ export function createActions() {
       }
     }
   };
-  function startStrike(carry) {
+  function startStrike(carry,variant) {
     guard.engage(carry);
     state.mode = 'attack';
     const sequence=shieldHeld && !wielded ? equipment.get(state.leftItem).style.sequence : null;
-    state.strike = state.nextStrike;
+    state.variant=variant;
+    state.strike = variant ? variant.index : state.nextStrike;
     state.sequence++;
-    next = (next+1)%(sequence?.length ?? state.style.duration.length);
+    if(!variant)next = (next+1)%(sequence?.length ?? state.style.duration.length);
     elapsed = carry;
-    state.progress = carry/state.style.duration[state.strike];
+    state.progress = carry/state.duration;
     queued = false;
   }
   return state;

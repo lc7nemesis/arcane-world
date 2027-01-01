@@ -42,7 +42,7 @@ export function createAim(){
         turn=0;
         if(pending&&targets.has(pending)){
           const dx=pending.position.x-origin.x,dz=pending.position.z-origin.z;
-          if(Math.hypot(dx,dz)<=range(action.strike,action.wielded&&action.item)){
+          if(Math.hypot(dx,dz)<=range(action.variant?0:action.strike,action.wielded&&action.item)){
             const delta=Math.atan2(dx,dz)-yaw;
             turn=Math.atan2(Math.sin(delta),Math.cos(delta));
           }
@@ -50,7 +50,7 @@ export function createAim(){
         pending=null;
       }
       const t=action.progress;
-      const wind=action.wielded?action.style.active[0]:.35;
+      const wind=action.variant?.active[0]??(action.wielded?action.style.active[0]:.35);
       return yaw+turn*smooth(t/wind)*smooth((1-t)/.32);
     }
   };
@@ -117,10 +117,10 @@ function impact(action,sample,box,time,seconds){
   const direction=distance>1e-7?{x:x/distance,y:y/distance,z:z/distance}
     :{x:-nx/normal,y:-ny/normal,z:-nz/normal};
   const item=action.wielded?action.item:null;
-  const type=!item?'contusão':item==='trident'&&action.strike!==2?'perfuração':'corte';
-  const weight=item?weapons[item].weight:action.strike>=2?1.27:1;
+  const type=action.variant?.type??(!item?'contusão':item==='trident'&&action.strike!==2?'perfuração':'corte');
+  const weight=(item?weapons[item].weight:!action.variant&&action.strike>=2?1.27:1)*(action.variant?.impulse??1);
   const intensity=Math.min(1.45,weight*(.63+.61*speed/(speed+6)));
-  return {item,strike:action.strike,sequence:action.sequence,surface:sample.id,
+  return {item,modifier:action.variant?.key??null,strike:action.strike,sequence:action.sequence,surface:sample.id,
     region:box.label,point,direction,speed,type,intensity};
 }
 
@@ -134,10 +134,11 @@ export function createMelee(T,rig){
   let sequence=-1,previous=0;
   return function resolve(action,targets,report,weaponSamples){
     const {strike,progress:t}=action;
-    const samples=action.wielded?weaponSamples:limbs[strike];
+    const samples=action.wielded?weaponSamples:limbs[action.variant?0:strike];
     if(action.mode!=='attack'||!samples||!targets.size){sequence=-1;return;}
-    const open=action.wielded?action.style.active[0]:profile(strike).open;
-    const close=action.wielded?action.style.active[1]:profile(strike).close;
+    const window=action.variant?.active??(action.wielded?action.style.active:null);
+    const open=window?.[0]??profile(strike).open;
+    const close=window?.[1]??profile(strike).close;
     if(sequence!==action.sequence){
       sequence=action.sequence;hit.clear();previous=t;
     }
@@ -149,7 +150,7 @@ export function createMelee(T,rig){
     if(t>=open&&t>previous){
       const lo=Math.max(0,(open-previous)/(t-previous));
       const hi=Math.min(1,(close-previous)/(t-previous));
-      const seconds=(t-previous)*(action.style?.duration[strike]??(strike<2?.43:.59));
+      const seconds=(t-previous)*(action.variant?.duration??action.style?.duration[strike]??(strike<2?.43:.59));
       for(const target of targets){
         if(hit.has(target))continue;
         let earliest=Infinity,source,region;
