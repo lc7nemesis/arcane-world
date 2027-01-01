@@ -13,6 +13,11 @@ export function deckY(level,z){
   return level-18*t*(1-t);
 }
 
+// Outside the boards there is no ground for either the actor or the camera.
+export function bridgeFloor(level,dx,z){
+  return Math.abs(dx)<=3 ? deckY(level,z) : -Infinity;
+}
+
 export function plainY(level,x,z){
   return level+smooth((z-farBank)/18)*(.27*Math.sin(x*.075+z*.048)+.21*Math.cos(z*.102));
 }

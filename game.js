@@ -1,5 +1,5 @@
-import { passage, mist, deckY, plainY, hitsAnchor, railX, farBank, worldEnd as LENGTH } from './modules/passage.js';
-import { buildBridge, buildPlain, disposeAssembly } from './modules/bridge.js';
+import { passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, farBank, worldEnd as LENGTH } from './modules/passage.js';
+import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
 import { createDryGround, dryStart, mapEnd as nearBank } from './modules/outerGround.js';
 import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
 import { forestAssets, forestDetail, plantTile } from './modules/forest.js';
@@ -8,7 +8,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.33.0 — Floresta Planície
+// Arcane World V2.33.1 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -166,7 +166,7 @@ function localHit(c,x,z,pad=0){if(x<c.world.min.x-pad||x>c.world.max.x+pad||z<c.
 const bridgeLevel=height(bridgeAxis,nearBank);
 function groundY(x,z){
  if(z>=farBank)return plainY(bridgeLevel,x-bridgeAxis,z);
- if(z>nearBank)return deckY(bridgeLevel,z);
+ if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
 function free(x,z){
  if(z>=nearBank-1){
@@ -298,10 +298,12 @@ const grass=new THREE.MeshStandardMaterial({color:0x68734a,roughness:1,side:THRE
 const rr=rng(207);
 const rockShapes=Array.from({length:5},(_,j)=>{const g=new THREE.IcosahedronGeometry(1,12);const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=.88+.23*noise2(x*3+j*7,z*3+y*2)+.11*noise2(x*9+y*4,z*9+j)+.028*noise2(x*22,z*22+y*11);p.setXYZ(i,x*f,y*f,z*f);}g.computeVertexNormals();const normals=g.attributes.normal,acc=new Map(),keys=[];for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*100000)).join(",");keys.push(k);let a=acc.get(k);if(!a){a=new THREE.Vector3();acc.set(k,a);}a.x+=normals.getX(i);a.y+=normals.getY(i);a.z+=normals.getZ(i);}for(const a of acc.values())a.normalize();for(let i=0;i<p.count;i++){const a=acc.get(keys[i]);normals.setXYZ(i,a.x,a.y,a.z);}normals.needsUpdate=true;return g;});
 function boulder(x,z,sx,sy,sz,j=0,shadow=true){const o=new THREE.Mesh(rockShapes[j%5],stone);o.position.set(x,height(x,z)+sy*.25,z);o.scale.set(sx,sy,sz);o.rotation.y=rr()*6.28;o.rotation.x=(rr()-.5)*.28;o.rotation.z=(rr()-.5)*.32;o.castShadow=shadow;o.receiveShadow=true;scene.add(o);collider(o);return o;}
-// Continuous distant ground, with no overlapping mountain sheets.
+// The backdrop is not rotated with the logical forest tiles.
 const initialBefore=new Set(scene.children);
 const mountainMeshes=[], protectedSites=[];
-const backdrop=strip(-850,1050,120,96,()=>850,groundMat);backdrop.position.y=-4;scene.add(backdrop);
+const backdrop=strip(-850,1050,120,96,()=>850,groundMat);backdrop.position.y=-4;
+cutBackdrop(backdrop.geometry,worldPoint(bridgeAxis,0,nearBank),worldPoint(bridgeAxis,0,farBank));
+scene.add(backdrop);
 // Keep scenic massifs outside the entire accessible corridor, including bends.
 function scenicRock(z,side,sx,sy,sz,j){const o=boulder(center(z)+side*(width(z)+sx+20),z,sx,sy,sz,j,false);o.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(o);let edge=side>0?-Infinity:Infinity;for(let q=box.min.z;q<=box.max.z+2;q+=2){const e=center(q)+side*(width(q)+8);edge=side>0?Math.max(edge,e):Math.min(edge,e);}const shift=side>0?Math.max(0,edge-box.min.x):Math.min(0,edge-box.max.x);o.position.x+=shift;solids.pop();scene.remove(o);return o;}
 for(const [z,side,sx,sy,sz] of [[-20,-1,40,43,30],[32,-1,22,27,19],[85,1,31,39,24],[152,-1,35,32,28],[110,1,22,34,18]])scenicRock(z,side,sx,sy,sz,Math.floor(rr()*5));
@@ -662,11 +664,11 @@ function populateForest(group,k,tile){
 // The bridge is shared by both banks, independent of the streamed terrain.
 const crossingAssets={
  axis:bridgeAxis,level:bridgeLevel,terrain:height,rng,noise:noise2,ground:groundMat,
- masonry:stone,wood:bark,rock:stone.clone(),
+ masonry:stone,wood:bark,rock:cliffMaterial(stone,bridgeLevel),
  rope:new THREE.MeshStandardMaterial({map:barkTex,color:0xffedca,roughness:1}),
  ropeWrap:new THREE.MeshStandardMaterial({map:barkTex,color:0xceba92,roughness:1})
 };
-crossingAssets.rock.vertexColors=true;
+
 let bridgeGroup=null,plainGroup=null;
 function attachLandscape(g){
  rigidExit(g);scene.add(g);freezeScenery(g);sun.shadow.needsUpdate=true;
@@ -1136,6 +1138,6 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.33.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.33.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

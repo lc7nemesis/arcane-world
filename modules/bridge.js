@@ -64,12 +64,12 @@ export function buildBridge(T,group,{axis,level,terrain,rock,masonry,wood,rope,r
   // Match the first cliff rim to the same two-metre sample grid as the
   // existing terrain. The rock face recedes below the timber at both ends.
   for(const bank of [nearBank,farBank]){
-    const near=bank===nearBank,sign=near?1:-1;
+    const near=bank===nearBank,sign=near?-1:1;
     surface(T,group,rock,160,32,(i,j)=>{
       const x=i*2-160,top=near?terrain(axis+x,bank):level;
-      const ridge=noise(i*.31,j*.15),grain=random();
+      const ridge=noise(i*.31,j*.079),grain=random();
       const depth=j*2.85;
-      const lip=j===0?0:Math.min(1,depth/12)*(ridge*9+grain*1.5+Math.sin(j*.84)*1.2);
+      const lip=j===0?0:Math.min(1,depth/12)*(1.4+ridge*6+grain*1.12+Math.sin(j*.84)*1.2);
       return [axis+x,top-depth+(j?grain*1.55:0),bank+sign*lip,x/7,depth/7,
         (.54+.57*ridge+.13*grain)*Math.max(.16,1-j/34)];
     },!near);
@@ -83,10 +83,10 @@ export function buildBridge(T,group,{axis,level,terrain,rock,masonry,wood,rope,r
     surface(T,group,rock,84,18,(i,j)=>{
       const t=i/84,z=nearBank-2+t*104,edge=Math.sin(Math.PI*t);
       const ridge=noise(i*.12+side*8,j*.067);
-      const crest=2+edge*(6+13*noise(i*.17,side));
-      const width=10+edge*(8+17*noise(i*.08,side*5));
-      const drop=3.9*j;
-      const x=width+Math.abs(j-6)*.62-6*ridge+random()*.83;
+      const crest=1.8+edge*(3+6*noise(i*.17,side));
+      const width=13+edge*(3+7*noise(i*.08,side*5));
+      const drop=5.2*j;
+      const x=width+Math.abs(j-6)*.36-5*ridge+random()*.83;
       const y=level-crest-drop-random()*1.8;
       return [axis+side*x,y,z,z/6,y/6,(.63+ridge*.52)*Math.max(.1,1-j/18)];
     },side<0);
@@ -131,4 +131,43 @@ export function buildBridge(T,group,{axis,level,terrain,rock,masonry,wood,rope,r
     });
     group.add(batch);
   }
+}
+
+// The distant landscape is already in world space. Its coarse triangles
+// span many metres, so testing only their centres leaves strips in the gap.
+// Keep the original attributes and normals on the surviving faces.
+export function cutBackdrop(geometry,near,far){
+  const p=geometry.attributes.position,indices=geometry.index.array;
+  const left=Math.min(near.x,far.x),right=Math.max(near.x,far.x);
+  const low=near.z-160,high=near.z+160;
+  const kept=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    if(Math.max(p.getX(a),p.getX(b),p.getX(c))<=left ||
+       Math.min(p.getX(a),p.getX(b),p.getX(c))>=right ||
+       Math.max(p.getZ(a),p.getZ(b),p.getZ(c))<=low ||
+       Math.min(p.getZ(a),p.getZ(b),p.getZ(c))>=high)kept.push(a,b,c);
+  }
+  geometry.setIndex(kept);
+}
+
+// Keep the deck's streaming fog, but let nearby cliff faces recede gradually
+// into the mist below the rim instead of vanishing at the deck's fog limit.
+export function cliffMaterial(stone,level){
+  const material=stone.clone();
+  material.vertexColors=true;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.rimY={value:level};
+    shader.vertexShader='uniform float rimY; varying float cliffDepth;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n cliffDepth = max(0.,rimY-position.y);');
+    shader.fragmentShader='varying float cliffDepth;\n'+shader.fragmentShader.replace(
+      '#include <fog_fragment>',`
+      #ifdef USE_FOG
+        float air = smoothstep(8., 78., vFogDepth);
+        float mist = smoothstep(5., 85., cliffDepth);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.-(1.-air)*(1.-mist));
+      #endif`);
+  };
+  return material;
 }
