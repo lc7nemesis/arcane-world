@@ -15,6 +15,8 @@ export function createActions() {
   const possessions=new Map();
   let wielded=false, shieldHeld=false;
   const state = {
+    staggered:false, block:0,
+    engage(){guard.engage();},
     possession(category){return possessions.get(category) ?? null;},
     holding(category){return category===DEFENSE ? shieldHeld : wielded;},
     stow(category){
@@ -25,6 +27,7 @@ export function createActions() {
     get shieldHeld(){return shieldHeld;},
     shieldCarry:0,
     toggleShield(){
+      if(state.staggered)return false;
       if(!state.leftItem || state.mode!=='ready')return false;
       state.mode='shield';
       state.progress=0;
@@ -60,6 +63,7 @@ export function createActions() {
       return true;
     },
     toggleGrip(){
+      if(state.staggered)return false;
       if(state.mode!=='ready' || !state.item)return false;
       state.mode=wielded?'sheathe':'draw';
       state.progress=0;
@@ -67,6 +71,7 @@ export function createActions() {
     },
     mode: 'ready', strike: -1, progress: 0, impact: false,
     jump() {
+      if(state.staggered)return false;
       if (state.mode !== 'ready') return false;
       state.mode = 'push';
       elapsed = state.progress = 0;
@@ -79,6 +84,7 @@ export function createActions() {
     variant:null,
     get duration(){return state.variant?.duration ?? state.style.duration[state.strike];},
     attack(key=null) {
+      if(state.staggered)return false;
       const variant=key===null?null:alternative(wielded?state.item:null,key);
       if(key!==null&&!variant)return false;
       if (state.mode === 'ready') {

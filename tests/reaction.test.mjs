@@ -88,3 +88,22 @@ test('equal-speed cuts twist, thrusts push and stronger impacts flex further',()
   assert.ok(thrust.push>cut.push);
   assert.ok(peak('contusão',1.3).bend>peak('contusão',.8).bend);
 });
+
+test('block absorbs less motion than a break and both poses recover',()=>{
+  function measure(outcome,intensity){
+    const {reaction,step,rig}=setup();
+    reaction.receive({outcome,intensity,defender:'shield',region:'Braço esquerdo',
+      type:'contusão',direction:{x:0,y:0,z:-1},strike:1});
+    step(.12);
+    const drop=-rig.hips.position.y;
+    step(.25);
+    assert.equal(reaction.active,outcome==='break');
+    step(.6);
+    assert.equal(reaction.active,false);
+    assert.equal(rig.hips.position.y,0);
+    assert.equal(rig.knees[1].rotation.x,0);
+    return drop;
+  }
+  assert.ok(measure('block',.7)<measure('block',1.1));
+  assert.ok(measure('block',1.1)<measure('break',1.3));
+});

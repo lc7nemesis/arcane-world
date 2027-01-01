@@ -17,6 +17,27 @@ export function createReaction(rig){
   let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
   function receive(event){
     const {strike,region,direction,type,intensity}=event;
+    if(event.outcome==='block'||event.outcome==='break'){
+      const broken=event.outcome==='break';
+      const force=intensity*(broken?1:.38);
+      hit(0,broken?'Tronco':region,direction.x,direction.y,direction.z,'contusão',force);
+      duration=broken?.88:.26;
+      peak=broken?.155:.065;
+      spine[2][0].goal-=.13*force;
+      for(let i=0;i<2;i++){
+        if(broken||event.defender==='arms'||i===1){
+          shoulder[i][2].goal+=(i?1:-1)*(broken?.62:.09)*force;
+          forearm[i][0].goal+=(broken?.61:-.22)*force;
+        }
+        if(broken){
+          thigh[i][0].goal-=.15*force;
+          knee[i][0].goal+=.30*force;
+          ankle[i][0].goal-=.15*force;
+        }
+      }
+      if(broken)shift[1].goal-=.055*force;
+      return;
+    }
     hit(event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity);
   }
   function hit(strike,region,x,y,z,type='contusão',power){

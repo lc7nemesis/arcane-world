@@ -1,3 +1,4 @@
+import {poseDefense} from './defense.js';
 import {createAlternativePose} from './alternatives.js';
 import { createShieldRig } from './shield.js';
 import { DEFENSE, createLoadout, equipment } from './equipment.js';
@@ -60,6 +61,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(action?.variant)rig.alternate.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.leftItem)shield.animate(dt,action);
+    if(action?.block)poseDefense(rig,action);
     if(action?.variant)rig.alternate.pivot();
   }
   animate(1/30,0,0,0);
@@ -72,7 +74,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     equipped.storage.place(0,false);
   }
   const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
-  return {player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface};
+  return {player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // One joint per rigid piece keeps the material batches articulated.

@@ -122,6 +122,12 @@ export function createGait(T, rig) {
       chest.rotation.x+=.052*brace+.08*reach;
       chest.rotation.z-=.14*reach+.033*brace*sway;
     }
+    if(action?.block){
+      const brace=.044*action.block;
+      hips.position.y-=brace;
+      chest.position.y-=brace;
+      chest.rotation.x+=.12*action.block;
+    }
     head.rotation.set(-chest.rotation.x*.8,-chest.rotation.y*.76,-chest.rotation.z*.85);
 
     const attacking = action?.mode==='attack';

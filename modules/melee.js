@@ -160,9 +160,28 @@ export function createMelee(T,rig){
             if(time<earliest){earliest=time;source=s;region=box;}
           }
         }
+        // The same relative sweep decides which surface was reached first.
+        // A raised guard cannot intercept a trajectory exiting from behind.
+        let intercepted=false;
+        if(target.defense?.canIntercept(rig.player)){
+          const facing=target.facing;
+          for(const s of samples){
+            for(let i=0;i<target.guardCount;i++){
+              const box=target.guards[i];
+              const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
+              if(time===Infinity||time>earliest)continue;
+              const x=s.to.x-s.from.x-(box.to.x-box.from.x);
+              const z=s.to.z-s.from.z-(box.to.z-box.from.z);
+              if(x*facing.x+z*facing.z>.35*Math.hypot(x,z))continue;
+              earliest=time;source=s;region=box;intercepted=true;
+            }
+          }
+        }
         if(region){
           hit.add(target);
           const event=impact(action,source,region,earliest,seconds);
+          event.outcome='direct';
+          if(intercepted)target.defense.intercept(event);
           target.reaction?.receive(event);
           report(target,strike,event.region,event);
         }

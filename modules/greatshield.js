@@ -135,16 +135,17 @@ function motion(T,rig,dock,model,target,foreQ,solve,attach){
       pose.premultiply(joint.quaternion);
     }
     // Carry the rim out beyond the elbow before turning it towards the front.
-    const x=.45-.107*g+.249*tuck+.073*air;
+    const block=action.block||0;
+    const x=.45+(.12*(action.guardSide||0)-.29)*block-.107*g+.249*tuck+.073*air;
     const y=hips.position.y+.132+.164*g+.028*step+.014*rock+.1*air;
-    const z=.293+.217*g-.951*tuck+.052*step;
+    const z=.293-.025*block+.217*g-.951*tuck+.052*step;
     target.lerp(point.set(x,y,z),draw);
     target.x+=.42*lift;
     target.y+=.108*lift;
     solve(ease(t/.33),draw*(.26+.52*g-.59*force),dt);
     if(t<.34){attach(dock,false);return;}
     attach(elbows[1],true);
-    const facing=-.36-.91*g+2.28*tuck;
+    const facing=-.36-.91*g-.27*block+2.28*tuck;
     const held=angles.set(-.038+.043*step,facing,.075+.053*rock+.08*air,'YXZ');
     pose.slerp(model.quaternion.setFromEuler(held),draw);
     model.quaternion.copy(foreQ).invert().multiply(pose);
