@@ -103,21 +103,67 @@ for(const fps of [20,30,60]){
     const train=createTraining({player,animate(){}},{action,reaction,defense});
     const enemy=actor(5);
     const opponent={actor:enemy,position:enemy.position,action:createActions()};
-    function advance(seconds){
-      for(let i=0;i<seconds*fps;i++)train(1/fps,opponent,()=>false);
+    const step=()=>train(1/fps,opponent,(unit,x,z)=>{
+      unit.position.x=x;
+      unit.position.z=z;
+      return true;
+    });
+    for(let i=0;i<2*fps&&enemy.position.z-player.position.z>1.12;i++){
+      if(enemy.position.z-player.position.z<1.5)opponent.action.attack();
+      step();
     }
-    advance(2);
-    assert.equal(action.sequence,0);
-    enemy.position.z=1;
+    assert.ok(player.position.z>=3.88);
+    // A fresh swing holds the guard only through the dangerous phase.
+    opponent.action=createActions();
     opponent.action.attack();
-    advance(.3);
+    for(let i=0;i<Math.ceil(.15*fps);i++){
+      step();
+      opponent.action.update(1/fps,enemy.position,0);
+    }
     assert.ok(defense.canIntercept(enemy));
-    advance(1.4);
+    assert.equal(action.sequence,0);
+    opponent.action.update(.16,enemy.position,0);
+    step();
     assert.equal(action.mode,'attack');
     assert.equal(defense.canIntercept(enemy),false);
-    advance(.7);
-    assert.ok(defense.canIntercept(enemy));
-    advance(1.4);
-    assert.equal(action.sequence,2);
+    const seen=new Set();
+    for(let strike=1;strike<=8;strike++){
+      assert.equal(action.sequence,strike);
+      assert.equal(Boolean(action.variant),strike%2===0);
+      if(action.variant)seen.add(action.variant.key);
+      const duration=action.duration;
+      let frames=0;
+      while(action.sequence===strike&&frames<fps*2){
+        opponent.action.update(1/fps,enemy.position,0);
+        step();
+        frames++;
+      }
+      assert.ok(frames/fps>=duration-1e-8);
+      assert.ok(frames/fps<=duration+1/fps+1e-8);
+    }
+    assert.equal(seen.size,4);
   });
 }
+
+test('training respects reactions, guard breaks and denied movement',async()=>{
+  const {createTraining}=await import('../modules/training.js');
+  const player=actor(0),enemy=actor(3),action=createActions();
+  const opponent={actor:enemy,position:enemy.position,action:createActions()};
+  const reaction={active:false,restore(){},advance(){}};
+  const defense=createDefense(player,action,reaction);
+  const train=createTraining({player,animate(){}},{action,reaction,defense});
+  const step=()=>train(1/30,opponent,()=>false);
+  for(let i=0;i<60;i++)step();
+  assert.equal(player.position.z,0);
+  enemy.position.z=1;
+  reaction.active=true;
+  step();
+  assert.equal(action.sequence,0);
+  reaction.active=false;
+  defense.intercept({intensity:1.4});
+  for(let i=0;i<26;i++)step();
+  assert.equal(action.sequence,0);
+  step();
+  step();
+  assert.equal(action.sequence,1);
+});
