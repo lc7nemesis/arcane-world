@@ -41,35 +41,20 @@ const footprints={
   scythe:{pivot:.16,span:2.31,thickness:x=>x>.9 ? .062 : x<-1.05 ? .048 : .033}
 };
 
-// Seat a rigid prop on the actual paving once at spawn. Restrict ray tests
-// to nearby stones instead of querying every instance on the road.
-export function layOnPaving(T,model,batches,x,y,z,yaw){
-  // The test stations span multiple 20 m batches. Include both sides of
-  // a seam when a long weapon straddles two batches.
-  const first=Math.max(0,Math.floor((z-2)/20));
-  const last=Math.min(batches.length-1,Math.floor((z+2)/20));
-  const paving=batches[first];
-  const stone=new T.Mesh(paving.geometry,paving.material);
-  const nearby=[],matrix=new T.Matrix4();
-  for(let b=first;b<=last;b++){
-    const batch=batches[b];
-    for(let i=0;i<batch.count;i++){
-      batch.getMatrixAt(i,matrix);
-      if(Math.hypot(matrix.elements[12]-x,matrix.elements[14]-z)<2)nearby.push(matrix.clone());
-    }
-  }
-  const ray=new T.Raycaster(),hits=[];
-  ray.ray.direction.set(0,-1,0);
+// Interpolate the two actual triangles of each village paving cell.
+// The analytic ground height differs slightly from the rendered grid.
+export function layOnPaving(T,model,geometry,x,y,z,yaw){
+  const p=geometry.attributes.position;
+  const x0=p.getX(0),z0=p.getZ(0),cell=p.getX(1)-x0;
+  let stride=1;
+  while(stride<p.count && p.getZ(stride)===z0)stride++;
   function surface(px,pz){
-    ray.ray.origin.set(px,y+2,pz);
-    hits.length=0;
-    for(const transform of nearby){
-      stone.matrixWorld.copy(transform);
-      stone.raycast(ray,hits);
-    }
-    let top=-Infinity;
-    for(const hit of hits)top=Math.max(top,hit.point.y);
-    return top;
+    const u=(px-x0)/cell,v=(pz-z0)/cell;
+    const i=Math.floor(u),j=Math.floor(v),a=j*stride+i;
+    const dx=u-i,dz=v-j;
+    const b=p.getY(a+1),c=p.getY(a+stride);
+    return dx+dz<=1 ? p.getY(a)*(1-dx-dz)+b*dx+c*dz
+      : p.getY(a+stride+1)*(dx+dz-1)+b*(1-dz)+c*(1-dx);
   }
   const dx=Math.sin(yaw),dz=Math.cos(yaw);
   if(model.name==='shield'||model.name==='greatShield'||model.name==='bracer'){

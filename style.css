@@ -33,7 +33,23 @@ html, body {
 #abilities { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: repeat(2, 48px); gap: 8px; pointer-events: auto; }
 .ability { width: 48px; height: 48px; border: 1px solid var(--gold); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #50507e, #171d35); color: #fff; font-size: 17px; font-weight: bold; touch-action: none; cursor: pointer; }
 .ability:active { transform: scale(.94); filter: brightness(1.4); }
-#joystick { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(22px, env(safe-area-inset-left)); width: 112px; height: 112px; border: 2px solid #aab7b980; border-radius: 50%; background: #15242c80; pointer-events: auto; touch-action: none; }
+#movement-controls { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(22px, env(safe-area-inset-left));
+    display: grid; justify-items: center; gap: 10px;
+}
+#modifiers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; width: 100%; }
+#modifiers button {
+    appearance: none; pointer-events: auto; touch-action: none;
+    height: clamp(30px, 8.7vh, 40px); padding: 0;
+    border: 1px solid #cfb47fbb; border-radius: 8px;
+    background: linear-gradient(#304955b8, #0b1824c9);
+    color: #fff1cc; font: bold 13px Arial, sans-serif;
+    box-shadow: inset 0 1px #ffffff21, 0 2px 4px #0004;
+}
+#modifiers button[aria-pressed="true"] {
+    background: #b78336df; border-color: #ffe2a2; color: white;
+    transform: scale(.94); box-shadow: inset 0 2px 5px #39220988;
+}
+#joystick { position: relative; width: 112px; height: 112px; border: 2px solid #aab7b980; border-radius: 50%; background: #15242c80; pointer-events: auto; touch-action: none; }
 #joystick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); border-radius: 50%; border: 1px solid var(--gold); background: #a5b7c29c; pointer-events: none; }
 #notification { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); max-width: 85%; text-align: center; color: #ffe0a1; text-shadow: 0 2px 4px #000; }
 #loading-screen { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse, #263d42, #101820); text-align: center; padding: 20px; }
@@ -131,4 +147,10 @@ html, body {
 #minimap.overview {
     position: fixed; inset: 0; margin: auto; z-index: 80;
     width: min(86vw, 154vh); height: min(43vw, 77vh);
+}
+
+@media (orientation: landscape) and (max-height: 345px) {
+    #movement-controls { bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; }
+    #modifiers { gap: 4px; }
+    #modifiers button { height: 26px; }
 }

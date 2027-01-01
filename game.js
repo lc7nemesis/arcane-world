@@ -1,9 +1,10 @@
+import {bindModifiers} from './modules/modifiers.js';
 import {createReaction} from './modules/reaction.js';
 import {createAim,createBodyTarget} from './modules/melee.js';
 import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
 import {buildRuins,hitsRuins} from './modules/plainRuins.js';
-import {hitsSentinel,pave,spawnZ} from './modules/sentinel.js';
+import {hitsSentinel,pave,spawnZ,station} from './modules/sentinel.js';
 import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,farBank, worldEnd as LENGTH } from './modules/passage.js';
 import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
 import { createDryGround, dryStart, mapEnd as nearBank } from './modules/outerGround.js';
@@ -11,10 +12,10 @@ import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/f
 import { forestAssets, forestDetail, plantTile } from './modules/forest.js';
 import { carvings, roadYaw } from './modules/monuments.js';
 import { createExchange } from './modules/exchange.js';
-import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
+import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.40.0 — Floresta Planície
+// Arcane World V2.41.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -358,7 +359,7 @@ for(let i=0;i<=440;i++){
  const z=i*100/220;roadLine.push(worldPoint(center(z),0,z));
 }
 for(let z=201;z<=nearBank;z++)roadLine.push(worldPoint(center(z),0,z));
-const upAxis=new THREE.Vector3(0,1,0),startingPaving=[];
+const upAxis=new THREE.Vector3(0,1,0);
 let initialScenery,roadBedMat,skyTex;
 function prepareValley(){
  if(initialScenery)return;
@@ -387,7 +388,7 @@ const dummy=new THREE.Object3D();
 
 for(let startRow=0;startRow<400;startRow+=40){
  const cobbles=new THREE.InstancedMesh(cobbleGeo,cobbleMat,400);
- startingPaving.push(cobbles);
+
  let ci=0;
 for(let j=startRow;j<startRow+40;j++){const z=j*.5+.25;for(let i=0;i<10;i++){const x=center(z)+(i-4.5)*.88;dummy.position.set(x+(rr()-.5)*.035,height(x,z)+.19+rr()*.012,z);dummy.scale.set(.84+rr()*.025,.17,.46+rr()*.018);dummy.rotation.set(-Math.atan2(base(z+.25)-base(z-.25),.5),Math.atan2(center(z+.25)-center(z-.25),.5)+(rr()-.5)*.025,0);dummy.updateMatrix();cobbles.setMatrixAt(ci,dummy.matrix);cobbles.setColorAt(ci++,new THREE.Color().setScalar(.78+rr()*.22));}}cobbles.receiveShadow=true;scene.add(cobbles);
 }
@@ -473,10 +474,11 @@ for(const g of protectedSites){
  }
 }
  freezeScenery(initialScenery);
- placeEquipment();
+
 }
 const playerFrame=new THREE.Group();scene.add(playerFrame);playerFrame.add(player);
 
+const modifiers=bindModifiers(document.querySelector("#modifiers"));
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
 function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;joy.set((e.clientX-b.left-b.width/2)/radius,(e.clientY-b.top-b.height/2)/radius);if(joy.length()>1)joy.normalize();knob.style.transform=`translate(-50%, -50%) translate(${joy.x*radius}px,${joy.y*radius}px)`;}
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
@@ -780,7 +782,9 @@ const bridgeResources={
    yield* buildRuins(THREE,plainGroup,crossingAssets,mineral);
    const horizon=buildHorizon(THREE,plainGroup,crossingAssets);
    buildFoothills(THREE,plainGroup,crossingAssets,horizon);
+   yield* placeEquipment();
    attachLandscape(plainGroup);
+   scene.add(arsenal);
    showTrainingPartner();
   }else{
    // The first crossing now includes texture preparation. Share the
@@ -795,6 +799,7 @@ const bridgeResources={
  release(region){
   if(region===2){
    if(partner){targets.delete(partner);partnerFrame.removeFromParent();}
+   arsenal.removeFromParent();
    if(plainGroup)disposeAssembly(plainGroup);
    plainGroup=null;
   }else{
@@ -1127,18 +1132,18 @@ const pickupButton=document.getElementById('pickup');
 // A matching model can reuse the exact support transform of the vacated spot.
 function returnToGround(previous,entry){
  const {model}=previous;
- initialScenery.add(model);
+ arsenal.add(model);
  if(previous.item===entry.item){
   model.position.copy(entry.model.position);
   model.quaternion.copy(entry.model.quaternion);
   model.scale.copy(entry.model.scale);
  }else{
   const {x,y,z}=entry.position;
-  layOnPaving(THREE,model,startingPaving,x,y,z,-1.05);
+  layOnPaving(THREE,model,plainGroup.children[0].geometry,x,y,z,0);
  }
 }
 const exchange=createExchange(pickups,actions,receive,returnToGround);
-const pickupPosition=()=>libraryRoom || activeRegion!==0 ? null : player.position;
+const pickupPosition=()=>libraryRoom || activeRegion!==2 || !arsenal.parent ? null : player.position;
 let offer=null;
 function refreshPickup(){
  const position=pickupPosition();
@@ -1239,32 +1244,22 @@ const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().nor
 function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of [lightRight,lightUp]){const v=p.dot(axis);lightAnchor.addScaledVector(axis,Math.round(v/texel)*texel-v);}sun.target.position.copy(lightAnchor);sun.position.copy(lightAnchor).add(lightOffset);}
 // The outdoor sun and scenery are static between pose, visibility and region changes.
 // Grass moves in the shader but only receives shadows. Dust never casts them.
-// Add after freezing the static region so the weapon can move to an actor.
-function placeEquipment(){
- function spawn(item,x,z,yaw,radius,source){
-  const y=groundY(x,z);
-  const model=source ? source.clone() : worldItem(item,initialScenery);
-  if(source){
-   // Share baked geometry and materials, but keep independent scene nodes.
-   if(source.userData.grip)model.userData.grip=source.userData.grip;
-   initialScenery.add(model);
-  }
-  layOnPaving(THREE,model,startingPaving,x,y,z,yaw);
-  pickups.add(item,model,{x,y,z},radius);
-  return model;
+// Keep the same nine objects across unloads. Exchanges move nodes between
+// this group and the actor, outside the disposable landscape assembly.
+const arsenal=new THREE.Group();
+rigidExit(arsenal);
+const stations=['sword','axe','colossal','twinblade','scythe','trident','shield','greatShield','bracer'];
+let placed=0;
+function* placeEquipment(){
+ while(placed<stations.length){
+  // Facing the monument (+Z), left is +X in logical map space.
+  const x=bridgeAxis+10+4*placed,z=station,y=groundY(x,z);
+  const item=stations[placed],model=worldItem(item,arsenal);
+  layOnPaving(THREE,model,plainGroup.children[0].geometry,x,y,z,0);
+  pickups.add(item,model,{x,y,z},1.85);
+  placed++;
+  yield;
  }
- spawn('sword',center(12)+1.55,15.25,-1.05,1.95);
- const shield=spawn('shield',center(12)-1.45,14.75,.45,1.85);
- // New offensive test models occupy successive stations on the right.
- let station=0;
- for(const [item,definition] of equipment){
-  if(item==='sword'||definition.category!==ATTACK)continue;
-  const z=19.25+4*station++;
-  spawn(item,center(z)+1.55,z,1.1,1.85);
- }
- spawn('greatShield',center(23.25)-1.45,23.25,-.52,1.85);
- spawn('bracer',center(27.25)-1.45,27.25,-.68,1.85);
- spawn('shield',center(19.25)-1.45,19.25,-.4,1.85,shield);
 }
 
 sun.shadow.autoUpdate=false;
@@ -1309,6 +1304,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.40.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.41.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
