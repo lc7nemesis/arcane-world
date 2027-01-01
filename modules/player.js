@@ -2,7 +2,8 @@ import { createShieldRig } from './shield.js';
 import { DEFENSE, createLoadout, equipment } from './equipment.js';
 import { bakeJoint, createHuman } from './human.js';
 import { createSpine } from './spine.js';
-import { createHitDetector, poseAction } from './actions.js';
+import { createMelee } from './melee.js';
+import { poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
@@ -28,7 +29,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   }
   const articulate=createSpine(THREE,rig);
   const gait=createGait(THREE,rig);
-  const detect=createHitDetector(THREE,elbows,feet);
+  const detect=createMelee(THREE,rig);
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     equipped=select(action?.item);
@@ -60,7 +61,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
     if(equipped && action.wielded)equipped.detect(action,targets,onHit);
-    else if(action.impact && targets.size)detect(action.strike,targets,onHit);
+    else detect(action,targets,onHit);
   }
   function receive(item,model){
     if(equipment.get(item).category===DEFENSE)return fitShield(item,model);
@@ -68,5 +69,44 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     equipped.storage.place(0,false);
   }
   const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
-  return {player,legs,arms,cape,joints,animate,detect,resolve,worldItem,receive,defenseSurface};
+  return {player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface};
+}
+
+// The practice partner has a fixed pose. Keep the skeleton and skinned
+// clothing intact, but draw rigid parts together by finish, not by joint.
+export function batchStationaryActor(T,root){
+  root.updateWorldMatrix(true,true);
+  const inverse=root.matrixWorld.clone().invert(),groups=new Map();
+  root.traverseVisible(node=>{
+    if(!node.isMesh||node.isSkinnedMesh)return;
+    const material=node.material;
+    if(!groups.has(material))groups.set(material,[]);
+    groups.get(material).push(node);
+  });
+  for(const [material,parts] of groups){
+    if(parts.length<2)continue;
+    const g=new T.BufferGeometry(),indices=[];
+    const count=parts.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
+    for(const name of ['position','normal','color','uv']){
+      const attr=parts[0].geometry.attributes[name];
+      if(attr)g.setAttribute(name,new T.BufferAttribute(
+        new attr.array.constructor(count*attr.itemSize),attr.itemSize,attr.normalized));
+    }
+    let offset=0;
+    for(const part of parts){
+      const source=part.geometry;
+      source.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
+      for(const [name,attr] of Object.entries(g.attributes)){
+        attr.array.set(source.attributes[name].array,offset*attr.itemSize);
+      }
+      for(const i of source.index.array)indices.push(i+offset);
+      offset+=source.attributes.position.count;
+      part.removeFromParent();
+      source.dispose();
+    }
+    g.setIndex(indices);
+    const batch=new T.Mesh(g,material);
+    batch.castShadow=batch.receiveShadow=true;
+    root.add(batch);
+  }
 }

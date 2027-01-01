@@ -1,3 +1,4 @@
+import {createAim,createBodyTarget} from './modules/melee.js';
 import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
 import {buildRuins,hitsRuins} from './modules/plainRuins.js';
@@ -12,10 +13,10 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.38.2 — Floresta Planície
+// Arcane World V2.39.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
-import { createPlayer } from "./modules/player.js";
+import { createPlayer, batchStationaryActor } from "./modules/player.js";
 import { createHUD } from "./modules/hud.js";
 const loading = document.querySelector('#loading-screen');
 const portrait = matchMedia('(orientation: portrait)');
@@ -175,6 +176,7 @@ function groundY(x,z){
 function free(x,z){
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
+  if(z>=farBank&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<.63)return false;
   if(z>=farBank&&hitsSentinel(dx,z,bodyRadius))return false;
   if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,dx,z,bodyRadius))return false;
   if(hitsAnchor(dx,z,bodyRadius)||!crossing.permits(z))return false;
@@ -778,6 +780,7 @@ const bridgeResources={
    const horizon=buildHorizon(THREE,plainGroup,crossingAssets);
    buildFoothills(THREE,plainGroup,crossingAssets,horizon);
    attachLandscape(plainGroup);
+   showTrainingPartner();
   }else{
    // The first crossing now includes texture preparation. Share the
    // frame budget across material and terrain batches, including retries.
@@ -790,6 +793,7 @@ const bridgeResources={
  },
  release(region){
   if(region===2){
+   if(partner){targets.delete(partner);partnerFrame.removeFromParent();}
    if(plainGroup)disposeAssembly(plainGroup);
    plainGroup=null;
   }else{
@@ -1071,9 +1075,27 @@ function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind===
 function libraryFree(x,z){const forge=libraryRoom?.userData.kind==='forge';return (forge?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<18.2)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
 const actions=createActions();
 const targets=new Set();
-const onContact=(target,strike)=>target.onHit(strike);
+const aim=createAim(),weaponTargets=new Set();
+const partnerFrame=new THREE.Group();
+let partner;
+function showTrainingPartner(){
+ if(!partner){
+  const actor=createPlayer(THREE,partnerFrame,mat,mesh,surface,skin,boots);
+  const x=bridgeAxis-3,z=spawnZ+4;
+  actor.player.position.set(x,groundY(x,z),z);
+  actor.player.rotation.y=Math.atan2(3,-4);
+  batchStationaryActor(THREE,actor.player);
+  rigidExit(partnerFrame);
+  partnerFrame.updateMatrixWorld(true);
+  partner=createBodyTarget(THREE,actor.rig);
+  partner.sample();
+ }
+ scene.add(partnerFrame);
+ targets.add(partner);
+}
+const onContact=(target,strike,region)=>notify('Acerto • '+region);
 function resolveStrike(){
- resolve(actions,targets,onContact);
+ resolve(actions,actions.wielded?weaponTargets:targets,onContact);
 }
 const equipButton=document.getElementById('equip');
 const weaponIcon=equipButton.querySelector('path');
@@ -1157,7 +1179,12 @@ equipButton.addEventListener('click',()=>{
  equipButton.setAttribute('aria-pressed',String(actions.mode==='draw'));
 });
 function requestAction(name){
- if(!libraryBusy && !portrait.matches && !document.hidden)actions[name]();
+ if(libraryBusy||portrait.matches||document.hidden)return;
+ const strike=actions.nextStrike;
+ if(!actions[name]()||name!=='attack'||actions.wielded)return;
+ const input=movementInput();
+ const heading=yaw+(input.length()>deadZone?Math.atan2(-input.x,input.y):0);
+ aim.request(player.position,heading,strike,targets);
 }
 for(const name of ['jump','attack']){
  const control=document.getElementById(name);
@@ -1178,6 +1205,7 @@ addEventListener('keydown',event=>{
 function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  actions.update(dt,p,floor);
+ player.rotation.y=aim.facing(p,yaw,actions,targets);
  animate(dt,p.x-oldX,p.z-oldZ,yaw,actions);
  const result=exchange.update(pickupPosition());
  if(result===null)refreshPickup();
@@ -1260,6 +1288,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.38.2';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.39.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

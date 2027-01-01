@@ -71,6 +71,10 @@ export function createActions() {
       elapsed = state.progress = 0;
       return true;
     },
+    get nextStrike(){
+      const order=shieldHeld&&!wielded?equipment.get(state.leftItem).style.sequence:null;
+      return order?order[next]:next;
+    },
     attack() {
       if (state.mode === 'ready') {
         startStrike(0);
@@ -155,7 +159,7 @@ export function createActions() {
     guard.engage(carry);
     state.mode = 'attack';
     const sequence=shieldHeld && !wielded ? equipment.get(state.leftItem).style.sequence : null;
-    state.strike = sequence ? sequence[next] : next;
+    state.strike = state.nextStrike;
     state.sequence++;
     next = (next+1)%(sequence?.length ?? state.style.duration.length);
     elapsed = carry;
@@ -163,23 +167,6 @@ export function createActions() {
     queued = false;
   }
   return state;
-}
-
-// One world-space query per strike. Targets supply bounding spheres in the
-// current scene. Responses (damage, parries, etc.) belong to the caller.
-export function createHitDetector(T, elbows, feet) {
-  const volume = new T.Sphere();
-  return function detect(strike, targets, onHit) {
-    const kick = strike >= 2;
-    const limb = (kick ? feet : elbows)[strike%2];
-    volume.radius = kick ? .19 : .14;
-    if (kick) volume.center.set(0,-.05,.12);
-    else volume.center.set(0,-.32,0);
-    limb.localToWorld(volume.center);
-    for (const target of targets) {
-      if (volume.intersectsSphere(target.bounds)) onHit(target,strike);
-    }
-  };
 }
 
 const smooth = x => {
