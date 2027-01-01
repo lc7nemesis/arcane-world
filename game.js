@@ -1,4 +1,4 @@
-import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, farBank, worldEnd as LENGTH } from './modules/passage.js';
+import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,spawnZ,farBank, worldEnd as LENGTH } from './modules/passage.js';
 import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
 import { createDryGround, dryStart, mapEnd as nearBank } from './modules/outerGround.js';
 import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
@@ -8,7 +8,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.33.3 — Floresta Planície
+// Arcane World V2.34.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -139,7 +139,7 @@ function createCinematicFilters(){
 let cinematicFilters=null;try{cinematicFilters=createCinematicFilters();}catch(e){console.warn('Arcane: filters unavailable',e);}
 
 const STEP=100;
-let activeRegion=0,insideGate=false;
+let activeRegion=1,insideGate=false;
 const inGate=z=>z>=GATE_START&&z<GATE_END;
 // Logical distance stays continuous; the rendered road turns 90 degrees right.
 const originalCenter=z=>13*Math.sin(z*.024)+5*Math.sin(z*.045);
@@ -165,7 +165,7 @@ const hitPoint=new THREE.Vector3();
 function localHit(c,x,z,pad=0){if(x<c.world.min.x-pad||x>c.world.max.x+pad||z<c.world.min.z-pad||z>c.world.max.z+pad)return false;const v=hitPoint.set(x,(c.world.min.y+c.world.max.y)*.5,z).applyMatrix4(c.inv);const e=c.inv.elements,px=pad*Math.hypot(e[0],e[8]),pz=pad*Math.hypot(e[2],e[10]);return v.x>=c.b.min.x-px&&v.x<=c.b.max.x+px&&v.z>=c.b.min.z-pz&&v.z<=c.b.max.z+pz;}
 const bridgeLevel=height(bridgeAxis,nearBank);
 function groundY(x,z){
- if(z>=farBank)return plainY(bridgeLevel,x-bridgeAxis,z);
+ if(z>=farBank)return insidePlain(x-bridgeAxis,z)?plainY(bridgeLevel,x-bridgeAxis,z):-Infinity;
  if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
 function free(x,z){
@@ -174,7 +174,11 @@ function free(x,z){
   if(hitsAnchor(dx,z,bodyRadius)||!crossing.permits(z))return false;
   if(z>nearBank-bodyRadius&&z<farBank+bodyRadius&&Math.abs(dx)>railX-bodyRadius-.08)return false;
  }
- if(z>215&&forgeClear(x,z)<18.4)return false;if(z>215&&Math.hypot(x-libraryPlot.x,z-libraryZ)<17.8)return false;if(z<200){const v=worldPoint(x,0,z);for(const m of massifCollisions){if(((v.x-m.x)/(m.rx+.34))**2+((v.z-m.z)/(m.rz+.34))**2<1.12)return false;}}if(z>=199.4&&z<=215.6&&Math.abs(x-center(z))>4.45)return false;if(z<0||z>LENGTH||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;const y=groundY(x,z);if(y-player.position.y>(actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
+ if(z>215&&forgeClear(x,z)<18.4)return false;if(z>215&&Math.hypot(x-libraryPlot.x,z-libraryZ)<17.8)return false;if(z<200){const v=worldPoint(x,0,z);for(const m of massifCollisions){if(((v.x-m.x)/(m.rx+.34))**2+((v.z-m.z)/(m.rz+.34))**2<1.12)return false;}}if(z>=199.4&&z<=215.6&&Math.abs(x-center(z))>4.45)return false;
+ if(z>=farBank){
+  if(!insidePlain(x-bridgeAxis,z,bodyRadius))return false;
+ }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
+ const y=groundY(x,z);if(y-player.position.y>(actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -202,7 +206,6 @@ function freezeScenery(root){
  root.updateMatrixWorld(true);
  root.traverse(o=>{o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;});
 }
-function makeChunk(k){return finishSteps(chunkSteps(k));}
 function finishSteps(task){
  let step;
  do{step=task.next();}while(!step.done);
@@ -262,8 +265,8 @@ function dropChunk(i){
  if(chunk){releaseChunk(i,chunk.group);chunks.delete(i);}
 }
 const regionChunks=[[0,1],[2,3,4]];
-let initialized=false;
-const cave=cavePassage({
+const caveResources={
+ initialRegion:activeRegion,
  schedule:callback=>requestAnimationFrame(callback),
  *load(region){
   if(region===1){
@@ -294,14 +297,11 @@ const cave=cavePassage({
   if(region===1)releaseExteriors();
  },
  failed(error){console.error('Cave streaming failed',error);notify('Falha na passagem. Volte pela estrada e tente novamente.');}
-});
+};
+const cave=cavePassage(caveResources);
 function updateChunks(dt=1/30){
  const z=player.position.z;
  insideGate=inGate(z);
- if(!initialized){
-  for(const k of regionChunks[0])chunks.set(k,makeChunk(k));
-  initialized=true;
- }
  if(activeRegion!==2)cave.update(z,dt);
  updatePassage(player.position);
 }
@@ -448,7 +448,7 @@ const gateGround=strip(200,215,60,24,()=>5.15,groundMat);gateGround.visible=true
 // Static procedural sky texture: no additional cloud geometry or render pass.
 const skyCanvas=document.createElement('canvas');skyCanvas.width=1024;skyCanvas.height=512;const sc=skyCanvas.getContext('2d');const im=sc.createImageData(1024,512);for(let y=0;y<512;y++)for(let x=0;x<1024;x++){const u=x/1024,v=y/512,ang=u*Math.PI*2;const xx=Math.cos(ang)*4,zz=Math.sin(ang)*4;const h=Math.max(0,1-Math.abs(v-.5)*2);const cloud=THREE.MathUtils.smoothstep(noise2(xx+v*8,zz+v*5)*.52+noise2(xx*3+v*16,zz*3)*.30+noise2(xx*9+v*31,zz*9)*.18,.34,.61)*Math.sin(Math.PI*v)**2;const i=(y*1024+x)*4;im.data[i]=100+65*h+cloud*85;im.data[i+1]=139+42*h+cloud*66;im.data[i+2]=177+15*h+cloud*48;im.data[i+3]=255;}sc.putImageData(im,0,0);const skyTex=new THREE.CanvasTexture(skyCanvas);skyTex.colorSpace=THREE.SRGBColorSpace;skyTex.mapping=THREE.EquirectangularReflectionMapping;scene.background=skyTex;
 const playerFrame=new THREE.Group();scene.add(playerFrame);playerFrame.add(player);
-player.position.set(center(12),base(12),12);player.rotation.y=0;
+
 const joystick=document.querySelector('#joystick'),knob=document.querySelector('#joystick-knob'),joy=new THREE.Vector2();let pid=null;
 function moveJoy(e){const b=joystick.getBoundingClientRect(),radius=b.width*.32;joy.set((e.clientX-b.left-b.width/2)/radius,(e.clientY-b.top-b.height/2)/radius);if(joy.length()>1)joy.normalize();knob.style.transform=`translate(-50%, -50%) translate(${joy.x*radius}px,${joy.y*radius}px)`;}
 joystick.addEventListener('pointerdown',e=>{if(pid!==null)return;pid=e.pointerId;joystick.setPointerCapture(pid);moveJoy(e);});joystick.addEventListener('pointermove',e=>{if(e.pointerId===pid)moveJoy(e);});function reset(e){if(e.pointerId!==pid)return;pid=null;joy.set(0,0);knob.style.transform='translate(-50%, -50%)';}for(const event of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(event,reset);
@@ -594,7 +594,16 @@ function minimap(){
  if(mapX===pos.x && mapZ===pos.z)return;
  mapX=pos.x;mapZ=pos.z;
  const p=worldPoint(pos.x,0,pos.z,mapOrigin);
- mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=Math.min(LENGTH,player.position.z+(i-40)*2);const q=worldPoint(center(z),0,z,mapSample);const x=80+(q.x-p.x)*.7,y=80-(q.z-p.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);if(z===LENGTH)break;}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / '+LENGTH+' m',8,150);}
+ mc.fillStyle='#30353a';mc.fillRect(0,0,160,160);
+ if(pos.z>=farBank-115){
+  // The exit rotates local +Z onto world +X, and local +X down the map.
+  const edge=worldPoint(bridgeAxis-plainWidth/2,0,farBank,mapSample);
+  const x=80+(edge.x-p.x)*.7,y=80-(edge.z-p.z)*.7;
+  mc.fillStyle='#716958';mc.strokeStyle='#c6b798';mc.lineWidth=1;
+  mc.fillRect(x,y,(LENGTH-farBank)*.7,plainWidth*.7);
+  mc.strokeRect(x,y,(LENGTH-farBank)*.7,plainWidth*.7);
+ }
+ mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();for(let i=0;i<=80;i++){const z=Math.min(farBank,Math.min(pos.z,farBank)+(i-40)*2);const q=worldPoint(center(z),0,z,mapSample);const x=80+(q.x-p.x)*.7,y=80-(q.z-p.z)*.7;i?mc.lineTo(x,y):mc.moveTo(x,y);if(z===farBank)break;}mc.stroke();mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(80,80,4,0,Math.PI*2);mc.fill();mc.font='11px Arial';mc.fillText(Math.round(player.position.z)+' / '+LENGTH+' m',8,150);}
 // Local windblown dust: pooled soft sprites, no external textures.
 const dustRandom=rng(213781),dustCanvas=document.createElement('canvas');
 dustCanvas.width=dustCanvas.height=128;
@@ -1135,8 +1144,8 @@ freezeScenery(initialScenery);
   pickups.add(item,model,{x,y,z},radius);
   return model;
  }
- spawn('sword',player.position.x+1.55,player.position.z+3.25,-1.05,1.95);
- const shield=spawn('shield',player.position.x-1.45,player.position.z+2.75,.45,1.85);
+ spawn('sword',center(12)+1.55,15.25,-1.05,1.95);
+ const shield=spawn('shield',center(12)-1.45,14.75,.45,1.85);
  // New offensive test models occupy successive stations on the right.
  let station=0;
  for(const [item,definition] of equipment){
@@ -1181,6 +1190,20 @@ function frame(now){if(portrait.matches||document.hidden){clock.getDelta();retur
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.33.3';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+// Build the forest bank before enabling movement. Keep the original
+// equipment stations in region zero and leave the far bank to streaming.
+initialScenery.visible=false;
+let sliceStart=performance.now();
+for(const _ of caveResources.load(activeRegion)){
+ if(performance.now()-sliceStart>12){
+  await new Promise(requestAnimationFrame);
+  sliceStart=performance.now();
+ }
+}
+caveResources.activate(activeRegion);
+player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
+player.rotation.y=yaw=0;
+updatePassage(player.position);
+document.querySelector('#version').textContent='V2.34.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

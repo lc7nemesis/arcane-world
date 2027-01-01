@@ -1,4 +1,4 @@
-import {nearBank,farBank,worldEnd,deckY,plainY,railX} from './passage.js';
+import {nearBank,farBank,plainWidth,worldEnd,deckY,plainY,railX} from './passage.js';
 
 // Only these assemblies own their geometry. Maps and materials belong to
 // the world and stay alive across crossings.
@@ -33,8 +33,8 @@ function surface(T,parent,material,cols,rows,point,reverse=false){
 
 export function* buildPlain(T,group,{axis,level,ground}){
   for(let row=farBank;row<worldEnd;row+=25){
-    surface(T,group,ground,80,10,(i,j)=>{
-      const x=i*4-160,z=row+j*2.5;
+    surface(T,group,ground,60,10,(i,j)=>{
+      const x=(i/60-.5)*plainWidth,z=row+j*2.5;
       return [axis+x,plainY(level,x,z),z,x/8,z/8,.83+.04*Math.sin(x*.4+z*.18)];
     });
     yield;
@@ -66,7 +66,7 @@ export function buildBridge(T,group,{axis,level,terrain,rock,masonry,wood,rope,r
   for(const bank of [nearBank,farBank]){
     const near=bank===nearBank,sign=near?-1:1;
     surface(T,group,rock,160,32,(i,j)=>{
-      const x=i*2-160,top=near?terrain(axis+x,bank):level;
+      const x=near?i*2-160:(i/160-.5)*plainWidth,top=near?terrain(axis+x,bank):level;
       const ridge=noise(i*.31,j*.079),grain=random();
       const depth=j*2.85;
       const lip=j===0?0:Math.min(1,depth/12)*(1.4+ridge*6+grain*1.12+Math.sin(j*.84)*1.2);

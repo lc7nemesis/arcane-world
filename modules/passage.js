@@ -1,6 +1,7 @@
 import {mapEnd} from './outerGround.js';
 
-export const nearBank=mapEnd,farBank=nearBank+100,worldEnd=farBank+150;
+export const nearBank=mapEnd,farBank=nearBank+100,plainWidth=150,plainLength=100;
+export const worldEnd=farBank+plainLength,spawnZ=nearBank-12;
 export const railX=2.85;
 const middle=(nearBank+farBank)/2;
 const unit=t=>Math.max(0,Math.min(1,t));
@@ -16,6 +17,10 @@ export function deckY(level,z){
 // Outside the boards there is no ground for either the actor or the camera.
 export function bridgeFloor(level,dx,z){
   return Math.abs(dx)<=3 ? deckY(level,z) : -Infinity;
+}
+
+export function insidePlain(dx,z,pad=0){
+  return Math.abs(dx)<=plainWidth/2-pad && z>=farBank && z<=worldEnd-pad;
 }
 
 export function plainY(level,x,z){
@@ -92,8 +97,8 @@ export function caveDarkness(z){
 
 // Retain both banks around the midpoint so reversing never needs a second
 // build. If streaming runs late, extend the blackout, never stop the actor.
-export function cavePassage({load,schedule,release,activate,failed}){
-  let region=0,job=null,ready=false,dark=0,fault=false;
+export function cavePassage({load,schedule,release,activate,failed,initialRegion=0}){
+  let region=initialRegion,job=null,ready=false,dark=0,fault=false;
   return {
     get region(){return region;},
     get darkness(){return dark;},
