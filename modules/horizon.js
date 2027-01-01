@@ -66,6 +66,7 @@ export function buildHorizon(T,group,{axis,level,noise,masonry}){
   const mesh=new T.Mesh(g,material);
   mesh.name='Village horizon';
   group.add(mesh);
+  return mesh;
 }
 
 function normalLight(n,i){

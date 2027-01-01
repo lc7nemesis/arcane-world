@@ -1,3 +1,4 @@
+import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
 import {buildRuins,hitsRuins} from './modules/plainRuins.js';
 import {hitsSentinel,pave} from './modules/sentinel.js';
@@ -11,7 +12,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.38.0 — Floresta Planície
+// Arcane World V2.38.1 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -534,6 +535,7 @@ function cameraBlocked(x,y,z){
   }
   return false;
  }
+ if(z>=farBank&&!insidePlain(x-bridgeAxis,z,.2))return true;
  if(z>=farBank&&hitsSentinel(x-bridgeAxis,z,.23))return true;
  if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,x-bridgeAxis,z,.23,y-.23))return true;
  if(z>nearBank-1 && hitsAnchor(x-bridgeAxis,z,.23)&&y<bridgeLevel+4.55)return true;
@@ -754,7 +756,8 @@ const crossing=passage({
    pave(THREE,plainGroup.children[0],rng);yield;
    const mineral=yield* heritageArt.sentinel(plainGroup,crossingAssets);yield;
    yield* buildRuins(THREE,plainGroup,crossingAssets,mineral);
-   buildHorizon(THREE,plainGroup,crossingAssets);
+   const horizon=buildHorizon(THREE,plainGroup,crossingAssets);
+   buildFoothills(THREE,plainGroup,crossingAssets,horizon);
    attachLandscape(plainGroup);
   }else{
    for(const k of [4,3,2]){
@@ -1238,6 +1241,6 @@ caveResources.activate(activeRegion);
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.38.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.38.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
