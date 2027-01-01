@@ -1,16 +1,18 @@
-// Render assets only. Tree placement and collision volumes retain the original
-// seed stream. The understorey has its own stream so it can't move a tree.
-// The new leader adds ~2.5% to the crown envelope at the old stem height.
-const heightScale=.731;
+import {forestStart,forestEnd,libraryZ,forgeZ} from './forestLayout.js';
+
+// Plant and canopy palettes follow the same low-frequency moisture field.
+// Calibrated against the full crown height of the compact seed distribution.
+const heightScale=.577;
 const tau=2*Math.PI;
 
 export function plantClear(x,z,radius,world){
-  const {center,forgeClear,forgeX,hutReserve,hutSites}=world;
-  const path=center(z),library=center(425)+31;
-  if(z<215+radius || z>615-radius || Math.abs(x-path)<4.6+radius ||
-    forgeClear(x,z)<25+radius || Math.hypot(x-library,z-425)<24+radius ||
-    (Math.abs(z-570)<4+radius && x>path && x<forgeX()) ||
-    (Math.abs(z-425)<5+radius && x>path && x<library) ||
+  const {center,forgeClear,hutReserve,hutSites,forest}=world;
+  const path=center(z);
+  if(z<forestStart+radius || z>forestEnd-radius || forest.margin(x,z)<radius ||
+    Math.abs(x-path)<4.6+radius || forgeClear(x,z)<19+radius ||
+    Math.hypot(x-forest.libraryX,z-libraryZ)<18.2+radius ||
+    (Math.abs(z-forgeZ)<4+radius && x>path && x<forest.forgeX) ||
+    (Math.abs(z-libraryZ)<4+radius && x>path && x<forest.libraryX) ||
     hutReserve(x,z,radius))return false;
   for(const h of hutSites){
     if(Math.abs(z-h.z)<2+radius && (x-path)*h.side>0 && (x-h.x)*h.side<0)return false;
@@ -101,7 +103,7 @@ function foliage(T,kind,far,r){
   }else if(kind==='grass'){
     for(let i=0;i<(far?4:9);i++){
       const a=i*2.4,d=.04+r()*.17,x=d*Math.cos(a),z=d*Math.sin(a);
-      const w=(far ? .105:.051)*(.65+r()*.6),h=.24+r()*.36;
+      const w=(far ? .105:.051)*(.65+r()*.6),h=.27+r()*.36;
       const k=positions.length/3,dx=Math.cos(a),dz=Math.sin(a);
       point(x-dz*w,-.048,z+dx*w,.49,0,0);
       point(x+dz*w,-.048,z-dx*w,.55,1,0);
@@ -198,7 +200,7 @@ export function forestDetail(mesh,distanceSq){
 }
 
 export function plantTile(T,group,k,tile,world,assets,collide){
-  const {rng,center,height,noise2,forgeClear,forgeX,hutReserve}=world;
+  const {rng,center,noise2,forest}=world;
   const seed=21500+k*4+tile,z0=k*100+15+tile*25;
   const r=rng(seed),trees=[];
   const stems=[],wood=[],twigs=[],crown=[],plants=assets.plants;
@@ -216,17 +218,25 @@ export function plantTile(T,group,k,tile,world,assets,collide){
     o.quaternion.setFromUnitVectors(up,delta.normalize());
     place(list,color);
   }
-  for(let i=0;i<15;i++){
-    const z=z0+2+r()*21,x=center(z)+(r()<.5?-1:1)*(8+r()*52);
-    if(z<223||forgeClear(x,z)<25||(Math.abs(z-570)<4&&x>center(z)&&x<forgeX())||
-      Math.hypot(x-center(425)-31,z-425)<24||(Math.abs(z-425)<5&&x>center(z)&&x<center(425)+31)||
-      hutReserve(x,z,5)||trees.some(t=>Math.hypot(t.x-x,t.z-z)<5)||noise2(x*.025,z*.025)<.28)continue;
-    const y=height(x,z),original=8+r()*12,w=.38+r()*.58,h=original*heightScale;
+  // Two metres of border per tile guarantee separation across load boundaries.
+  for(let i=0;i<108&&trees.length<13;i++){
+    const z=z0+2.1+r()*20.8;
+    const x=forest.axis(z)+(r()*2-1)*(forest.width(z)-1);
+    const moisture=noise2(x*.054,z*.054);
+    if(z<forestStart+5||moisture<.24||!plantClear(x,z,2.55,world)||
+       trees.some(t=>Math.hypot(t.x-x,t.z-z)<5.6-1.65*moisture))continue;
+    const y=sample(x,z),original=8+r()*12,w=.32+r()*.45,h=original*heightScale;
+    // Reserve the broadest crown envelope around roofs and masonry.
+    const reachXZ=5.35;
+    if(world.forgeClear(x,z)<18.5+reachXZ ||
+       Math.max(Math.abs(x-forest.libraryX),Math.abs(z-libraryZ))<18+reachXZ ||
+       world.hutReserve(x,z,reachXZ-.5))continue;
+    const hue=.185+.166*moisture;
     trees.push({x,z,w});
-    collide(x,y,z,w,original);
+    collide(x,y,z,w,h);
     const tone=new T.Color().setHSL(.072+.04*noise2(x,z),.12,.74+.16*noise2(z,x));
     const a=new T.Vector3(x,y-.12,z);
-    // Consume the original four bend samples for lean and silhouette variation.
+    // Rotate the fluting and vary the lean independently for each stem.
     const yaw=tau*r(),lean=.9+r()*.2,reach=.9+r()*.2,twist=(r()-.5)*.44;
     o.position.copy(a);
     o.scale.set(w*lean,h*.937,w*reach);
@@ -241,20 +251,20 @@ export function plantTile(T,group,k,tile,world,assets,collide){
       o.position.x+=h*(j-.5)*.108;
       o.position.y-=j*h*.072;
       o.rotation.set(.19-j*.43,i+j*2.3,.28-j*.59);
-      o.scale.set(.201*h,.14*h,.188*h);
-      place(crown,new T.Color().setHSL(.229+.043*noise2(x,z),.51,.36-j*.037));
+      o.scale.set(.245*h,.163*h,.233*h);
+      place(crown,new T.Color().setHSL(hue+.012,.54,.39-j*.041));
     }
     for(let j=0;j<6;j++){
       const angle=j*1.047+r()*.5+twist,dx=Math.cos(angle),dz=Math.sin(angle);
-      const rx=x+dx*w*2.5,rz=z+dz*w*2.5;
-      const rootY=height(rx,rz);
-      const mid=new T.Vector3(x+dx*w*1.2,(y+rootY)*.5+.15,z+dz*w*1.2);
+      const rx=x+dx*w*2.68,rz=z+dz*w*2.68;
+      const rootY=sample(rx,rz);
+      const mid=new T.Vector3(x+dx*w*1.34,(y+rootY)*.5+.15,z+dz*w*1.34);
       const root=new T.Vector3(rx,rootY-.12,rz);
-      limb(wood,a.clone().add(new T.Vector3(0,.85,0)),mid,w*.41,tone);
+      limb(wood,a.clone().add(new T.Vector3(0,.85,0)),mid,w*.46,tone);
       limb(wood,mid,root,w*.235,tone);
       const start=socket(.395+r()*.269);
-      const elbow=start.clone().add(new T.Vector3(dx*h*.145,h*.13,dz*h*.145));
-      const tip=elbow.clone().add(new T.Vector3(dx*h*.135,h*(.05+r()*.12),dz*h*.135));
+      const elbow=start.clone().add(new T.Vector3(dx*h*.17,h*.13,dz*h*.17));
+      const tip=elbow.clone().add(new T.Vector3(dx*h*.16,h*(.05+r()*.12),dz*h*.16));
       limb(wood,start,elbow,w*.36,tone);limb(wood,elbow,tip,w*.22,tone);
       for(let q=0;q<3;q++){
         const end=tip.clone().add(new T.Vector3((r()-.5)*h*.19,r()*h*.11,(r()-.5)*h*.19));
@@ -265,8 +275,8 @@ export function plantTile(T,group,k,tile,world,assets,collide){
         }
         o.position.copy(end);
         o.rotation.set((r()-.5)*1.1,r()*tau,(r()-.5)*1.1);
-        o.scale.set(h*(.17+r()*.07),h*(.085+r()*.055),h*(.17+r()*.07));
-        place(crown,new T.Color().setHSL(.22+r()*.075,.43+r()*.19,.25+r()*.15));
+        o.scale.set(h*(.214+r()*.09),h*(.1+r()*.06),h*(.214+r()*.09));
+        place(crown,new T.Color().setHSL(hue-.026+r()*.052,.41+r()*.24,.205+r()*.208));
       }
     }
   }
@@ -274,21 +284,21 @@ export function plantTile(T,group,k,tile,world,assets,collide){
   const scatter=rng(seed+71000);
   const tint=new T.Color();
   function patch(cx,cz,count,radius,shade){
-    const hue=.201+.091*noise2(cx*.09,cz*.09);
+    const hue=.165+.196*noise2(cx*.067,cz*.067);
     for(let i=0;i<count;i++){
       const a=scatter()*tau,d=radius*Math.sqrt(scatter());
       const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
       if(z<z0||z>=z0+25)continue;
       const v=scatter(),size=.65+scatter()*.81;
-      const moss=shade&&v<.17,fern=v>.93,shrub=!moss&&!fern&&v>.89;
+      const moss=shade&&v<.17,fern=v>.905,shrub=!moss&&!fern&&v>.846;
       const kind=fern?'fern':shrub||moss?'shrub':'grass';
       const width=size*(moss?1.13:shrub?1.03:.94);
-      if(!plantClear(x,z,width*(kind==='grass' ? .46:.8),world))continue;
+      if(!plantClear(x,z,width*(kind==='grass' ? .61:.89),world))continue;
       tint.setHSL(hue+(scatter()-.5)*.035,.41+.19*scatter(),
         (.26+.145*scatter())*(moss ? .74:shade ? .89:1));
       o.position.set(x,sample(x,z)-.015,z);
       o.rotation.set(0,tau*scatter(),0);
-      o.scale.set(width,size*(moss ? .105:shrub?1.21:.97),width);
+      o.scale.set(width,size*(moss ? .136:shrub?1.49:1.32),width);
       const data=plants[kind],index=data.count++;
       if(index*16===data.transforms.length){
         const transforms=new Float32Array(index*32),colors=new Float32Array(index*6);
@@ -300,18 +310,18 @@ export function plantTile(T,group,k,tile,world,assets,collide){
       tint.toArray(data.colors,index*3);
     }
   }
-  for(let i=0;i<280;i++){
-    const z=z0+scatter()*25,x=center(z)+(scatter()<.5?-1:1)*(6+scatter()*59);
+  for(let i=0;i<235;i++){
+    const z=z0+scatter()*25,x=forest.axis(z)+(scatter()*2-1)*forest.width(z);
     const density=noise2(.082*x,.082*z);
-    if(density>.21)patch(x,z,4+Math.floor(10*density),1.1+scatter()*2.5,density>.69);
+    if(density>.18)patch(x,z,6+Math.floor(14*density),1.1+scatter()*2.5,density>.69);
   }
-  for(const tree of trees)patch(tree.x,tree.z,38,tree.w+2.55,true);
+  for(const tree of trees)patch(tree.x,tree.z,52,tree.w+2.55,true);
   for(const side of [-1,1])for(let j=0;j<20;j++){
     const z=z0+scatter()*25;
     patch(center(z)+side*(5.2+scatter()*2.25),12,1.81,false);
   }
   // Stone shoulders of the forest portal and rubble around ruined huts.
-  if(z0===215)for(const s of [-1,1])for(let j=0;j<9;j++)
+  if(z0===forestStart)for(const s of [-1,1])for(let j=0;j<9;j++)
     patch(center(217)+s*(6+j*1.6),216.6,13,1.4,true);
   for(const hut of world.hutSites)if(hut.ruin&&hut.z>z0-6&&hut.z<z0+31)
     for(const s of [-1,1])patch(hut.x,hut.z+s*(hut.w/2+2.6),32,2,true);
@@ -335,7 +345,7 @@ export function plantTile(T,group,k,tile,world,assets,collide){
     const box=m.boundingBox.clone();
     m.geometry=geometry[0];m.computeBoundingBox();m.boundingBox.union(box);
     m.boundingSphere=m.boundingBox.getBoundingSphere(new T.Sphere());
-    const range=tree?11:8;
+    const range=tree?9:7;
     m.userData.forest={geometry,full,reduced:count,far:false,
       enter:range**2,exit:(range+4)**2,limit:tree?73:61};
     group.add(m);

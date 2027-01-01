@@ -1,10 +1,11 @@
+import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
 import { forestAssets, forestDetail, plantTile } from './modules/forest.js';
 import { carvings, roadYaw } from './modules/monuments.js';
 import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.30.0 — Floresta Planície
+// Arcane World V2.31.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -140,7 +141,7 @@ const inGate=z=>z>=GATE_START&&z<GATE_END;
 // Logical distance stays continuous; the rendered road turns 90 degrees right.
 const originalCenter=z=>13*Math.sin(z*.024)+5*Math.sin(z*.045);
 const bendRadius=48,bendStart=200-Math.PI*bendRadius/2,gateX=originalCenter(bendStart);
-const center=z=>z<bendStart?originalCenter(z):z<=215?gateX:gateX+(originalCenter(z)-originalCenter(215))*THREE.MathUtils.smoothstep(z,215,260);
+const originalRoad=z=>z<bendStart?originalCenter(z):z<=215?gateX:gateX+(originalCenter(z)-originalCenter(215))*THREE.MathUtils.smoothstep(z,215,260);
 function turnAngle(z){return THREE.MathUtils.clamp((z-bendStart)/bendRadius,0,Math.PI/2);}
 function worldPoint(x,y,z,out=new THREE.Vector3()){if(z<=bendStart)return out.set(x,y,z);const a=turnAngle(z),d=x-gateX,extra=Math.max(0,z-200);return out.set(gateX+bendRadius*(1-Math.cos(a))+d*Math.cos(a)+extra,y,bendStart+bendRadius*Math.sin(a)-d*Math.sin(a));}
 function rigidExit(o){o.rotation.y=Math.PI/2;o.position.set(gateX+bendRadius-200,0,bendStart+bendRadius+gateX);}
@@ -149,16 +150,17 @@ const forestBlend=z=>THREE.MathUtils.smoothstep(z,200,235);
 const width=z=>THREE.MathUtils.lerp(34+10*Math.sin(z*.023+.8),57+13*Math.sin(z*.017),forestBlend(z));
 const base=z=>2.8*Math.sin(z*.021)+1.2*Math.sin(z*.046);
 function rockNoise(x,z){let sum=0,a=.55,f=.025;const wx=(noise2(x*.031,z*.031)-.5)*13,wz=(noise2(x*.031+71,z*.031)-.5)*13;for(let i=0;i<7;i++){sum+=a*(2*noise2((x+wx)*f+17*i,(z+wz)*f-9*i)-1);a*=.48;f*=2.08;}return sum;}
-const FORGE_Z=570;
-const forgeX=()=>center(FORGE_Z)+27;
+const forest=forestLayout(originalRoad,width);
+const center=forest.road;
+const forgeX=()=>forest.forgeX;
 function forgeClear(x,z){return Math.max(Math.abs(x-forgeX()),Math.abs(z-FORGE_Z));}
-function height(x,z){const d=Math.abs(x-center(z));const shoulder=THREE.MathUtils.smoothstep(d,4.5,14);const noise=shoulder===0?0:rockNoise(x,z);const old=base(z)+shoulder*(2.6*noise+1.8*Math.sin(x*.075+z*.032)+.7*Math.sin(z*.12-x*.08));const flat=.65*Math.sin(z*.025)+shoulder*(.65*noise+.45*Math.sin(x*.08+z*.04));const q=THREE.MathUtils.lerp(old,flat,forestBlend(z));const clearing=1-THREE.MathUtils.smoothstep(Math.hypot(x-center(425)-31,z-425),17,23);return THREE.MathUtils.lerp(THREE.MathUtils.lerp(q,.65*Math.sin(425*.025),clearing),.65*Math.sin(FORGE_Z*.025),1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24));}
+function height(x,z){const d=Math.abs(x-center(z));const shoulder=THREE.MathUtils.smoothstep(d,4.5,14);const noise=shoulder===0?0:rockNoise(x,z);const old=base(z)+shoulder*(2.6*noise+1.8*Math.sin(x*.075+z*.032)+.7*Math.sin(z*.12-x*.08));const flat=.65*Math.sin(z*.025)+shoulder*(.65*noise+.45*Math.sin(x*.08+z*.04));const q=THREE.MathUtils.lerp(old,flat,forestBlend(z));const clearing=1-THREE.MathUtils.smoothstep(Math.hypot(x-forest.libraryX,z-libraryZ),17,23);return THREE.MathUtils.lerp(THREE.MathUtils.lerp(q,.65*Math.sin(libraryZ*.025),clearing),.65*Math.sin(FORGE_Z*.025),1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24));}
 const solids=[], floors=[], massifCollisions=[];const bodyRadius=.34, stepHeight=.48;
 function collider(o,walkable=false){o.updateWorldMatrix(true,false);if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,inv=o.matrixWorld.clone().invert();const world=new THREE.Box3().copy(b).applyMatrix4(o.matrixWorld);const c={inv,b,world,object:o};(walkable?floors:solids).push(c);}
 const hitPoint=new THREE.Vector3();
 function localHit(c,x,z,pad=0){if(x<c.world.min.x-pad||x>c.world.max.x+pad||z<c.world.min.z-pad||z>c.world.max.z+pad)return false;const v=hitPoint.set(x,(c.world.min.y+c.world.max.y)*.5,z).applyMatrix4(c.inv);const e=c.inv.elements,px=pad*Math.hypot(e[0],e[8]),pz=pad*Math.hypot(e[2],e[10]);return v.x>=c.b.min.x-px&&v.x<=c.b.max.x+px&&v.z>=c.b.min.z-pz&&v.z<=c.b.max.z+pz;}
 function groundY(x,z){let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
-function free(x,z){if(z>215&&forgeClear(x,z)<18.4)return false;if(z>215&&Math.hypot(x-libraryPlot.x,z-425)<17.8)return false;if(z<200){const v=worldPoint(x,0,z);for(const m of massifCollisions){if(((v.x-m.x)/(m.rx+.34))**2+((v.z-m.z)/(m.rz+.34))**2<1.12)return false;}}if(z>=204.0&&z<=205.1&&x-center(z)<.55)return false;if(z>=209.0&&z<=210.1&&x-center(z)>-.55)return false;if(z>=199.4&&z<=215.6&&Math.abs(x-center(z))>4.45)return false;if(insideGate&&!gateReady&&((player.position.z<207.5&&z>=210)||(player.position.z>=207.5&&z<=205)))return false;if(insideGate&&!inGate(z)){const target=z<GATE_START?0:1;if(activeRegion!==target||!gateReady){gateTarget=target;return false;}}if(z<0||z>LENGTH||Math.abs(x-center(z))>=width(z)-2)return false;const y=groundY(x,z);if(y-player.position.y>(actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
+function free(x,z){if(z>215&&forgeClear(x,z)<18.4)return false;if(z>215&&Math.hypot(x-libraryPlot.x,z-libraryZ)<17.8)return false;if(z<200){const v=worldPoint(x,0,z);for(const m of massifCollisions){if(((v.x-m.x)/(m.rx+.34))**2+((v.z-m.z)/(m.rz+.34))**2<1.12)return false;}}if(z>=204.0&&z<=205.1&&x-center(z)<.55)return false;if(z>=209.0&&z<=210.1&&x-center(z)>-.55)return false;if(z>=199.4&&z<=215.6&&Math.abs(x-center(z))>4.45)return false;if(insideGate&&!gateReady&&((player.position.z<207.5&&z>=210)||(player.position.z>=207.5&&z<=205)))return false;if(insideGate&&!inGate(z)){const target=z<GATE_START?0:1;if(activeRegion!==target||!gateReady){gateTarget=target;return false;}}if(z<0||z>LENGTH||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;const y=groundY(x,z);if(y-player.position.y>(actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+2.15&&localHit(c,x,z,bodyRadius))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -188,7 +190,7 @@ function freezeScenery(root){
 function makeChunk(k){
  sun.shadow.needsUpdate=true;
  const fogMeshes=[];
- const group=new THREE.Group(),z=k*STEP+(k>=2?15:0);if(k<2)group.add(strip(z,z+STEP,100,100,q=>q<bendStart?45:42,groundMat),strip(z,z+STEP,220,40,()=>4.5,roadBedMat,true));else {for(let j=0;j<4;j++){const tile=new THREE.Group();for(let a=0;a<8;a++)tile.add(forestGround(z+j*25,-160+a*40));populateForest(tile,k,j);buildHuts(tile,k,j);group.add(tile);
+ const group=new THREE.Group(),z=k*STEP+(k>=2?15:0);if(k<2)group.add(strip(z,z+STEP,100,100,q=>q<bendStart?45:42,groundMat),strip(z,z+STEP,220,40,()=>4.5,roadBedMat,true));else {for(let j=0;j<4;j++){const tile=new THREE.Group();for(let a=0;a<8;a++)tile.add(forestGround(z+j*25,-160+a*40));if(inForest(z+j*25)){populateForest(tile,k,j);buildHuts(tile,k,j);}group.add(tile);
  }}
  if(k<2)group.traverse(o=>{if(o.isMesh)warpGeometry(o.geometry);});
  else rigidExit(group);
@@ -311,7 +313,7 @@ const scarCanvas=document.createElement('canvas');scarCanvas.width=scarCanvas.he
 // Sparse curved foliage, arranged in small clusters away from the road.
 const leafPos=[],leafColors=[];for(const [z,side] of [[18,1],[52,-1],[103,1],[176,-1]]){for(let i=0;i<18;i++){const zz=z+(hr()-.5)*8,x=center(zz)+side*(7+hr()*4),y=height(x,zz);for(let j=0;j<7;j++){const a=hr()*6.28,h=.2+hr()*.45,w=.035+hr()*.035;for(let k=0;k<4;k++){const t=k/4,u=(k+1)/4;const v=(q,b)=>[x+Math.cos(a)*q*q*h*.65+Math.sin(a)*b*w*(1-q),y+q*h,z+Math.sin(a)*q*q*h*.65-Math.cos(a)*b*w*(1-q)+(zz-z)];for(const pt of [v(t,-1),v(t,1),v(u,1),v(t,-1),v(u,1),v(u,-1)]){leafPos.push(...pt);leafColors.push(.42+.18*t,.55+.2*t,.25+.12*t);}}}}}const leafGeo=new THREE.BufferGeometry();leafGeo.setAttribute('position',new THREE.Float32BufferAttribute(leafPos,3));leafGeo.setAttribute('color',new THREE.Float32BufferAttribute(leafColors,3));leafGeo.computeVertexNormals();const foliage=new THREE.Mesh(leafGeo,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.95}));foliage.receiveShadow=true;heritage.add(foliage);
 // Distant silhouette, purely scenic, anchored on the existing backdrop.
-const citadel=new THREE.Group();citadel.position.set(center(305)+130,height(center(305)+130,305)-4,305);heritage.add(citadel);block(citadel,0,4,0,35,8,18);for(const x of [-15,0,15]){mesh(new THREE.CylinderGeometry(4,4.6,24,16),masonry,citadel,x,12,0);mesh(new THREE.ConeGeometry(5,9,12),masonry,citadel,x,28,0);}for(let i=0;i<9;i++)block(citadel,(i-4)*3.7,9,8,2,2,2);citadel.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+const citadel=new THREE.Group();citadel.position.set(originalRoad(305)+130,height(originalRoad(305)+130,305)-4,305);heritage.add(citadel);block(citadel,0,4,0,35,8,18);for(const x of [-15,0,15]){mesh(new THREE.CylinderGeometry(4,4.6,24,16),masonry,citadel,x,12,0);mesh(new THREE.ConeGeometry(5,9,12),masonry,citadel,x,28,0);}for(let i=0;i<9;i++)block(citadel,(i-4)*3.7,9,8,2,2,2);citadel.traverse(o=>{if(o.isMesh)o.castShadow=false;});
 
 const initialScenery=new THREE.Group();for(const o of [...scene.children])if(!initialBefore.has(o))initialScenery.add(o);scene.add(initialScenery);scene.add(backdrop);
 // Transform authored objects while retaining logical collision coordinates.
@@ -446,7 +448,7 @@ function cameraBlocked(x,y,z){
   if(Math.abs(side)>4.55 || (Math.abs(z-204.55)<.82 && side<.55) ||
      (Math.abs(z-209.55)<.82 && side>-.55))return true;
  }
- if(z>215 && (forgeClear(x,z)<18.3 || Math.hypot(x-libraryPlot.x,z-425)<17.7))return true;
+ if(z>215 && (forgeClear(x,z)<18.3 || Math.hypot(x-libraryPlot.x,z-libraryZ)<17.7))return true;
  if(z<200){
   const v=worldPoint(x,0,z,mountainPoint);
   for(const m of massifCollisions){
@@ -535,7 +537,7 @@ function updateDust(dt){
 
 // Forest: single terrain surface, vertex-blended soil and grass; no road overlay.
 const forestMaterial=groundMat.clone();
-function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=0;j<=n;j++){const z=z0+j;for(let i=0;i<=m;i++){const x=center(z)+x0+i/m*40;const d=Math.abs(x-center(z));const a=THREE.MathUtils.smoothstep(d,3.1+noise2(x*.3,z*.3),6.5);const t=forestBlend(z);const clear=1-THREE.MathUtils.smoothstep(Math.hypot(x-center(425)-31,z-425),17,23);const green=a*t*(1-Math.max(clear,1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24))*.8);const v=.85+.24*noise2(x*.2,z*.2);p.push(x,height(x,z),z);uv.push(x/8,z/8);col.push(v*(.95-.47*green),v*(.82+.20*green),v*(.65-.36*green));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,forestMaterial);mesh.receiveShadow=true;return mesh;}
+function forestGround(z0,x0){const p=[],uv=[],col=[],idx=[],n=25,m=20;for(let j=0;j<=n;j++){const z=z0+j,roadX=center(z);for(let i=0;i<=m;i++){const x=roadX+x0+i/m*40;const d=Math.abs(x-roadX);const a=THREE.MathUtils.smoothstep(d,3.1+noise2(x*.3,z*.3),6.5);const t=forestBlend(z);const clear=1-THREE.MathUtils.smoothstep(Math.hypot(x-forest.libraryX,z-libraryZ),17,23);const green=a*t*(inForest(z)&&forest.access(x,z) ? .12 : 1)*(1-Math.max(clear,1-THREE.MathUtils.smoothstep(forgeClear(x,z),19,24))*.8);const v=.85+.24*noise2(x*.2,z*.2);p.push(x,height(x,z),z);uv.push(x/8,z/8);col.push(v*(.95-.47*green),v*(.82+.20*green),v*(.65-.36*green));if(i<m&&j<n){const k=j*(m+1)+i;idx.push(k,k+m+1,k+1,k+1,k+m+1,k+m+2);}}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const mesh=new THREE.Mesh(g,forestMaterial);mesh.receiveShadow=true;return mesh;}
 // Procedural bark, tapered curved limbs and individual folded leaves.
 const barkCanvas=document.createElement('canvas');barkCanvas.width=barkCanvas.height=1024;
 const bc=barkCanvas.getContext('2d'),br=rng(21601);bc.fillStyle='#74634c';bc.fillRect(0,0,1024,1024);
@@ -554,7 +556,7 @@ const forestWind={value:0};
 const vegetation=forestAssets(THREE,rng,bark,forestWind);
 
 // Forest heritage: shared procedural surfaces and exterior-only buildings.
-const hutSites=[[267,-1,6.8,5.6,0],[291,-1,5.8,5,1],[336,1,7.4,6,0],[365,1,6.1,5.2,1],[472,-1,6.5,5.4,0],[521,1,7.1,5.8,0],[559,-1,6.4,5.6,1]].map(([z,side,w,d,ruin],i)=>({z,x:center(z)+side*(15+i%2*3),side,w,d,ruin,i}));
+const hutSites=forest.huts;
 function hutReserve(x,z,pad=0){return hutSites.some(h=>Math.abs(x-h.x)<h.d/2+1.3+pad&&Math.abs(z-h.z)<h.w/2+1.3+pad);}
 let hutMats;
 function hutMaterials(){if(hutMats)return hutMats;function surface(seed,straw){const r=rng(seed),c=document.createElement('canvas');c.width=c.height=2048;const g=c.getContext('2d');g.fillStyle=straw?'#8c7545':'#594435';g.fillRect(0,0,2048,2048);for(let i=0;i<24000;i++){const x=r()*2048,y=r()*2048,v=straw?95+r()*95:45+r()*65;g.strokeStyle=`rgba(${v+20},${v+7},${v-15},${.12+r()*.4})`;g.lineWidth=1+r()*5;g.beginPath();g.moveTo(x,y);g.lineTo(x+(r()-.5)*(straw?12:25),y+15+r()*(straw?100:360));g.stroke();}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return pbrSurface(new THREE.MeshStandardMaterial({map:t,roughness:.95}),2,.94,0,null,2048);}
@@ -594,7 +596,7 @@ for(const [mat,items] of batches){const o=new THREE.InstancedMesh(unit,mat,items
 const proxy=new THREE.Mesh(new THREE.BoxGeometry(w+.35,H+1,d+.35));proxy.position.set(h.x,g.position.y+H/2,h.z);proxy.rotation.y=g.rotation.y;collider(proxy);solids[solids.length-1].chunk=k;proxy.geometry.dispose();
 }}
 
-const forestWorld={rng,center,height,noise2,forgeClear,forgeX,hutReserve,hutSites};
+const forestWorld={rng,center,noise2,forgeClear,hutReserve,hutSites,forest};
 function populateForest(group,k,tile){
  plantTile(THREE,group,k,tile,forestWorld,vegetation,(x,y,z,w,h)=>{
   const proxy=new THREE.Mesh(trunkProxy,bark);
@@ -653,7 +655,7 @@ function updateForestFog(dt){forestWind.value+=dt;const z=player.position.z,t=ac
  }
 }
 // Reserved library plot: front local +Z faces the closest road point.
-const libraryPlot={x:center(425)+31,z:425,radius:17,yaw:Math.atan2(center(425)-(center(425)+31),0)};
+const libraryPlot={x:forest.libraryX,z:libraryZ,radius:17,yaw:-Math.PI/2};
 
 function interiorFloor(room,marble){
  const n=1024,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(marble?5911:5912);
@@ -788,7 +790,7 @@ function batchExterior(root){
   root.add(batch);
  }
 }
-function libraryOutside(){if(libraryExterior)return libraryExterior;const g=new THREE.Group();rigidExit(g);const root=new THREE.Group();root.position.set(libraryPlot.x,height(libraryPlot.x,425),425);root.rotation.y=libraryPlot.yaw;g.add(root);const marble=interiorFloor(g,true),gold=new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null}),wood=hutMaterials().dark;const B=(m,x,y,z,w,h,d)=>mesh(new THREE.BoxGeometry(w,h,d),m,root,x,y,z);const C=(m,x,y,z,r,h)=>mesh(new THREE.CylinderGeometry(r,r,h,64),m,root,x,y,z);C(marble,0,.05,0,17.4,.45);C(marble,0,6.5,0,15.6,12.5);C(gold,0,12.8,0,16.1,.55);const dome=mesh(new THREE.SphereGeometry(1,64,32,0,Math.PI*2,0,Math.PI/2),gold,root,0,13,0);dome.scale.set(16,8.5,16);C(gold,0,21.7,0,.65,1.1);for(let i=0;i<16;i++){const a=i*Math.PI/8,x=Math.sin(a)*16.3,z=Math.cos(a)*16.3;if(i===0)continue;C(marble,x,6.2,z,.52,11.7);C(gold,x,.55,z,.8,.55);C(gold,x,12,z,.8,.55);}B(marble,0,4,15.2,6.5,8,1.6);for(const k of [-1,1]){B(wood,k*1.45,3.5,16.08,2.85,6.6,.32);B(gold,k*2.85,3.5,16.3,.15,6.7,.12);for(let j=0;j<4;j++)B(gold,k*1.45,1+j*1.6,16.3,2.8,.12,.13);B(gold,k*.25,3.3,16.4,.16,.55,.16);}B(gold,0,7,16.2,6.2,.35,.6);for(let i=0;i<3;i++)B(marble,0,.06+i*.08,18-i*.6,7,.16,1.1);batchExterior(root);freezeScenery(g);libraryExterior=g;return g;}
+function libraryOutside(){if(libraryExterior)return libraryExterior;const g=new THREE.Group();rigidExit(g);const root=new THREE.Group();root.position.set(libraryPlot.x,height(libraryPlot.x,libraryZ),libraryZ);root.rotation.y=libraryPlot.yaw;g.add(root);const marble=interiorFloor(g,true),gold=new THREE.MeshStandardMaterial({color:0xd7a640,metalness:.78,roughness:.29,envMap:cinematicProbe?.texture||null}),wood=hutMaterials().dark;const B=(m,x,y,z,w,h,d)=>mesh(new THREE.BoxGeometry(w,h,d),m,root,x,y,z);const C=(m,x,y,z,r,h)=>mesh(new THREE.CylinderGeometry(r,r,h,64),m,root,x,y,z);C(marble,0,.05,0,17.4,.45);C(marble,0,6.5,0,15.6,12.5);C(gold,0,12.8,0,16.1,.55);const dome=mesh(new THREE.SphereGeometry(1,64,32,0,Math.PI*2,0,Math.PI/2),gold,root,0,13,0);dome.scale.set(16,8.5,16);C(gold,0,21.7,0,.65,1.1);for(let i=0;i<16;i++){const a=i*Math.PI/8,x=Math.sin(a)*16.3,z=Math.cos(a)*16.3;if(i===0)continue;C(marble,x,6.2,z,.52,11.7);C(gold,x,.55,z,.8,.55);C(gold,x,12,z,.8,.55);}B(marble,0,4,15.2,6.5,8,1.6);for(const k of [-1,1]){B(wood,k*1.45,3.5,16.08,2.85,6.6,.32);B(gold,k*2.85,3.5,16.3,.15,6.7,.12);for(let j=0;j<4;j++)B(gold,k*1.45,1+j*1.6,16.3,2.8,.12,.13);B(gold,k*.25,3.3,16.4,.16,.55,.16);}B(gold,0,7,16.2,6.2,.35,.6);for(let i=0;i<3;i++)B(marble,0,.06+i*.08,18-i*.6,7,.16,1.1);batchExterior(root);freezeScenery(g);libraryExterior=g;return g;}
 let forgeExterior=null;
 function forgeOutside(){if(forgeExterior)return forgeExterior;const g=new THREE.Group();rigidExit(g);const root=new THREE.Group();root.position.set(forgeX(),height(forgeX(),FORGE_Z),FORGE_Z);root.rotation.y=-Math.PI/2;g.add(root);const stone=interiorFloor(g,false),dark=stone.clone();dark.color.set(0x777078);const gold=new THREE.MeshStandardMaterial({color:0xb68a49,metalness:.75,roughness:.35,envMap:cinematicProbe?.texture||null});const B=(m,x,y,z,w,h,d)=>mesh(new THREE.BoxGeometry(w,h,d),m,root,x,y,z);B(stone,0,-.2,0,36,.8,36);B(dark,0,6,0,34,12,34);B(stone,0,12.3,0,36,.8,36);B(gold,0,11.5,0,34.4,.24,34.4);for(const k of [-1,1])for(const t of [-14,-7,7,14]){B(stone,t,5.7,k*17.2,1.5,11.4,1.5);B(stone,k*17.2,5.7,t,1.5,11.4,1.5);B(gold,t,10.9,k*17.3,1.9,.4,1.8);B(gold,k*17.3,10.9,t,1.8,.4,1.9);}B(stone,0,4.5,17.1,10,9,1.1);for(const k of [-1,1]){B(dark,k*2,3.8,17.8,3.9,7.5,.4);B(gold,k*4.1,3.8,18,.24,7.8,.3);for(let j=0;j<4;j++)B(gold,k*2,1+j*1.8,18,3.9,.14,.2);B(gold,k*.35,3.5,18.1,.2,.7,.25);}B(gold,0,7.8,18,8.5,.4,.5);for(const x of [-10,0,10]){B(dark,x,15,-9,3,5,3);B(gold,x,17.4,-9,3.4,.4,3.4);}batchExterior(root);freezeScenery(g);forgeExterior=g;return g;}
 function nearForge(){const p=player.position;return activeRegion===1&&Math.abs(p.z-FORGE_Z)<3.5&&Math.abs(p.x-(forgeX()-20))<2.8;}
@@ -798,7 +800,7 @@ function resetLib(){motor.reset();resetView();keys.clear();joy.set(0,0);pid=null
 function libraryAction(){if(actions.mode!=="ready")return;resetLib();if(!libraryRoom){libraryReturn={p:player.position.clone(),yaw,pitch};libraryRoom=nearForge()?buildForge():buildLibrary();enhanceInterior(libraryRoom);libraryRoom.add(player);player.position.set(0,0,libraryRoom.userData.kind==='forge'?26:15.8);yaw=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else if(libraryRoom.userData.kind!=='forge'&&Math.hypot(player.position.x,player.position.z)<3.6){libraryBusy=true;bookPanel.style.display='block';}else{const room=libraryRoom;playerFrame.add(player);player.position.copy(libraryReturn.p);yaw=libraryReturn.yaw;pitch=libraryReturn.pitch;libraryRoom=null;room.userData.eclipseMirror?.dispose();const gs=new Set(),ms=new Set();room.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());room.userData.floorTextures?.forEach(t=>t.dispose());document.querySelector('#minimap').style.visibility='';}libraryButton.style.display='none';}
 libraryButton.onclick=libraryAction;
 let previousAction="";
-function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind==='forge',read=libraryRoom&&!forge&&Math.hypot(p.x,p.z)<3.6;const near=libraryRoom?(read||p.z>(forge?24:15)&&Math.abs(p.x)<3):nearForge()||activeRegion===1&&Math.abs(p.z-425)<3.5&&Math.abs(p.x-(libraryPlot.x-19))<2.8;const display=near && actions.mode==='ready'?'block':'none';
+function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind==='forge',read=libraryRoom&&!forge&&Math.hypot(p.x,p.z)<3.6;const near=libraryRoom?(read||p.z>(forge?24:15)&&Math.abs(p.x)<3):nearForge()||activeRegion===1&&Math.abs(p.z-libraryZ)<3.5&&Math.abs(p.x-(libraryPlot.x-19))<2.8;const display=near && actions.mode==='ready'?'block':'none';
  if(libraryButton.style.display!==display)libraryButton.style.display=display;
  if(!near)return;
  const action=libraryRoom?(read?'Ler Livro da Eternidade':forge?'Sair da forja':'Sair da biblioteca'):nearForge()?'Entrar na Forja':'Entrar na Biblioteca Sagrada';
@@ -986,10 +988,10 @@ function updateShadowCache(){
   }
  }
 }
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks();if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-425)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
+function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks();if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
 if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
-document.querySelector('#version').textContent='V2.30.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.31.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
