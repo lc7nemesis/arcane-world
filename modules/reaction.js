@@ -38,7 +38,7 @@ export function createReaction(rig){
       if(broken)shift[1].goal-=.055*force;
       return;
     }
-    hit(event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity);
+    hit(event.kick?2:event.modifier?0:strike,region,direction.x,direction.y,direction.z,type,intensity);
   }
   function hit(strike,region,x,y,z,type='contusão',power){
     // World sweep -> map coordinates -> actor's anatomical axes.

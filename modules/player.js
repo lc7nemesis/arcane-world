@@ -55,14 +55,13 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     wrist.rotation.set(0,0,0);
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
-    if(!handling && action && !action.variant && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    if(!handling && action && (!action.motion||action.motion.kick) && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
-    if(action?.variant)rig.alternate.finish();
+    if(action?.motion&&!action.motion.kick)rig.alternate.finish();
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.leftItem)shield.animate(dt,action);
     if(action?.block)poseDefense(rig,action);
-    if(action?.variant)rig.alternate.pivot();
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){

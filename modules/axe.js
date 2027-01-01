@@ -74,62 +74,39 @@ const harness={
   wide:[[-.94,.19,.28],[-.51,.64,.59],[-.82,.35,.47]]
 };
 export const warAxe={
-  id:'warAxe',duration:[.77,.73,.89,.83],active:[.37,.665],
+  id:'warAxe',
   storage:{...backSword,draw:.97,sheathe:1.12,
     create:(...args)=>createBackMount(...args,harness)},
   pose:createAxePose,
   surfaces:(T,model)=>bladeSamples(T,model,edgeStart,edgeEnd,-.255)
 };
 
-// Arm bearings and elevations in actor space. Pelvis leads the shoulders,
-// then the hand changes direction while the heavy head is still trailing.
-const cuts=[
-  {from:-1.23,to:1.45,high:.18,low:.04,roll:-1.54,turn:1,drop:0},
-  {from:1.08,to:-1.46,high:.06,low:.23,roll:1.51,turn:-1,drop:0},
-  {from:-.37,to:.18,high:1.21,low:-.59,roll:0,turn:.44,drop:1},
-  {from:-1.06,to:1.19,high:.89,low:-.47,roll:-.81,turn:1,drop:.78}
-];
 const mix=(a,b,f)=>a+(b-a)*f;
-const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 
 function createAxePose(T,rig,wrist){
   const {arms,elbows,hips,chest,player}=rig;
   const frame=new T.Quaternion(),angles=new T.Euler();
-  let yaw,pitch,bend,roll,flex,guard,load,twist,drive;
+  let yaw,pitch,bend,roll,flex,guard;
   return {
     prepare(action,g,idle,sway,breath,transfer,run,time){
-      const t=action.mode==='attack'?action.progress:0;
-      const cut=cuts[action.strike] ?? cuts[0];
       const step=rig.strideTwist,pulse=Math.sin(3.45*time+.8);
       const air=action.mode==='air'?Math.sin(Math.PI*action.progress):0;
       const shield=action.shieldCarry || 0;
       guard=g;
-      load=ease(t/.32)*(1-ease((t-.69)/.31));
-      const swing=ease((t-.315)/.39);
-      const reach=Math.sin(Math.PI*swing);
-      const pivot=load*cut.turn*(2*ease((t-.21)/.38)-1);
-      twist=load*cut.turn*(2*ease((t-.263)/.405)-1);
-      drive=load*ease((t-.32)/.29);
-      const sink=g*(.082+.012*pulse-.009*breath)+.07*load+.065*drive;
+      const sink=g*(.082+.012*pulse-.009*breath);
       hips.position.y-=sink;
       chest.position.y-=sink;
-      hips.position.x+=(.4+.6*idle)*(.086*pivot-.032*load)+g*(.023*sway-.017*transfer);
-      hips.position.z+=idle*(.142*drive-.049*load);
-      hips.rotation.y+=.26*g+.61*pivot;
-      chest.rotation.y+=.37*g+1.04*twist;
-      chest.rotation.x+=g*(.165+.034*pulse)+.12*load+.23*drive+cut.drop*(.53*drive-.24*load);
-      chest.rotation.z+=.061*g*sway+.24*twist-.12*cut.drop*load;
+      hips.position.x+=g*(.023*sway-.017*transfer);
+      hips.rotation.y+=.26*g;
+      chest.rotation.y+=.37*g;
+      chest.rotation.x+=g*(.165+.034*pulse);
+      chest.rotation.z+=.061*g*sway;
 
       yaw=mix(-.49-.15*run,-.13-.19*shield+.06*sway,g);
       pitch=mix(-.77+.14*step+.27*air,-.09+.05*pulse-.064*step,g);
       bend=mix(.64+.29*run+.14*step,1.29+.085*sway,g);
       roll=mix(-.56,-.39,g);
       flex=mix(.65,.21,g);
-      yaw=mix(yaw,mix(cut.from,cut.to,swing),load);
-      pitch=mix(pitch,mix(cut.high,cut.low,swing)+.11*reach,load);
-      bend=mix(bend,1.14-.88*reach-.31*swing,load);
-      roll=mix(roll,cut.roll,load);
-      flex=mix(flex,.31+.68*ease((t-.405)/.25)-.23*ease((t-.68)/.18),load);
     },
     finish(){
       const arm=arms[0];
@@ -139,9 +116,9 @@ function createAxePose(T,rig,wrist){
       elbows[0].rotation.set(-bend,roll,0,'XYZ');
       wrist.rotation.x=flex;
       const free=arms[1].rotation;
-      free.x=mix(free.x,-.64,guard)+.81*twist-.32*load;
-      free.z+=.32*guard+.72*load+.16*drive;
-      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.38,guard)-.78*load;
+      free.x=mix(free.x,-.64,guard);
+      free.z+=.32*guard;
+      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.38,guard);
     }
   };
 }

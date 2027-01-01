@@ -96,32 +96,22 @@ function surfaces(T,weapon){
     return bladeSamples(T,weapon,start,z,-previous,.034,-d,i);
   });
 }
-const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
 export const scythe={
   label:'foice de guerra colossal',model,
   icon:'M4 22 15 4M11 3Q21 3 22 16Q18 9 10 8Z',
   style:{
-    id:'scythe',duration:[.91,.88,1.12,.98],active:[.322,.758],
+    id:'scythe',
     storage:{...backSword,draw:1.09,sheathe:1.19,create:(...args)=>createBackMount(...args,harness)},
     pose:createPose,surfaces,
     shieldTuck:(i,t)=>ease(t/.166)*(1-ease((t-.79)/.21))
   }
 };
 
-// Authored bearings, elevation, elbow bend, roll and wrist flexion at
-// windup, interception and braking. The hook passes the hand during braking.
-const hooks=[
-  [[-1.38,.23,.95,-1.08,-.17],[.22,.32,.28,-1.79,-.24],[.98,.49,.69,-1.81,-.16]],
-  [[.94,.46,1.02,1.24,-.09],[-.31,.16,.29,1.48,.26],[-1.57,.12,.68,1.18,.45]],
-  [[-1.07,1.02,1.13,-.42,-.14],[-.36,.37,.32,-.68,.18],[.46,-.29,.28,-.49,.32]],
-  [[-1.45,-.32,.66,-.91,.34],[-.48,.09,.27,-1.06,.16],[.78,.85,1.02,-.74,-.13]]
-];
-
 function createPose(T,rig,wrist){
   const {arms,elbows,player,chest,hips}=rig;
   const local=new T.Quaternion(),angles=new T.Euler(),pose=new Float64Array(5);
-  let guard,load,twist,pull;
+  let guard;
   return {
     prepare(action,g,idle,sway,breath,transfer,run,time){
       guard=g;
@@ -132,35 +122,14 @@ function createPose(T,rig,wrist){
       pose[2]=mix(.67+.13*step+.17*run,.91+.08*sway,g);
       pose[3]=mix(-.51+.1*step,-.36+.09*sway,g);
       pose[4]=mix(.08+.073*step,-.08,g);
-      const i=action.strike,t=action.mode==='attack'?action.progress:0;
-      const down=i===2,up=i===3,side=i===1?-1:1;
-      load=ease(t/.287)*(1-ease((t-.753)/.247));
-      pull=down?load*ease((t-.566)/.193):0;
-      const pivot=side*load*(2*ease((t-.19)/.411)-1);
-      twist=side*load*(2*ease((t-.247)/.417)-1)-.48*pull;
-      const cast=load*ease((t-.278)/.325);
-      const bow=down ? .32*cast-.19*load : up ? .23*load-.53*cast : 0;
-      const sink=g*(.083+.014*rock-.01*breath)+.084*load+.038*cast+.16*bow-.05*pull;
+      const sink=g*(.083+.014*rock-.01*breath);
       hips.position.y-=sink;
       chest.position.y-=sink;
-      hips.position.x+=g*(.032*sway-.018*transfer)+(.47+.53*idle)*(.092*pivot-.048*pull);
-      hips.position.z+=idle*(.161*cast-.063*load-.167*pull);
-      hips.rotation.y+=.28*g+.65*pivot-.37*pull;
-      chest.rotation.y+=.38*g+1.09*twist;
-      chest.rotation.x+=g*(.15+.043*rock)+.134*load+.205*cast+bow-.39*pull;
-      chest.rotation.z+=.059*g*sway+.257*twist-.14*pull;
-      if(!load)return;
-      const [start,through,stop]=hooks[i];
-      for(let j=0;j<5;j++){
-        const u=ease((t-.282-(j>=3 ? .052 : 0))/(down ? .294 : .403));
-        const middle=2*through[j]-.5*(start[j]+stop[j]);
-        pose[j]=mix(pose[j],mix(mix(start[j],middle,u),mix(middle,stop[j],u),u),load);
-      }
-      // Reel the curved edge back with the elbow and pelvis together.
-      pose[0]-=.72*pull;
-      pose[1]+=.41*pull;
-      pose[2]+=1.02*pull;
-      pose[4]-=.46*pull;
+      hips.position.x+=g*(.032*sway-.018*transfer);
+      hips.rotation.y+=.28*g;
+      chest.rotation.y+=.38*g;
+      chest.rotation.x+=g*(.15+.043*rock);
+      chest.rotation.z+=.059*g*sway;
     },
     finish(){
       const arm=arms[0];
@@ -170,9 +139,11 @@ function createPose(T,rig,wrist){
       elbows[0].rotation.set(-pose[2],pose[3],0,'XYZ');
       wrist.rotation.x=pose[4];
       const free=arms[1].rotation;
-      free.x=mix(free.x,-.61,guard)+.76*twist-.34*load+.44*pull;
-      free.z+=.33*guard+.8*load;
-      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.39,guard)-.81*load;
+      free.x=mix(free.x,-.61,guard);
+      free.z+=.33*guard;
+      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.39,guard);
     }
   };
 }
+
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);

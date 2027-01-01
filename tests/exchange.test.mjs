@@ -146,7 +146,7 @@ test('colossal sword uses the offensive slot and remains stored until manually d
   assert.ok(actor.toggleGrip());
   actor.update(1.2,position,0);
   assert.equal(actor.style.id,'colossal');
-  for(const i of [0,1,2,3,0]){
+  for(const i of [0,1,2,0,1]){
     assert.ok(actor.attack());
     assert.equal(actor.strike,i);
     actor.update(1,position,0);
@@ -164,7 +164,7 @@ test('colossal sword uses the offensive slot and remains stored until manually d
   assert.equal(actor.possession(DEFENSE),defense);
 });
 
-test('twinblade stays on the back for bare strikes and cycles both ends under manual control',()=>{
+test('twinblade stays on the back for bare strikes and varies thrust height under manual control',()=>{
   const {actor,exchange,request,add,world}=setup();
   const twin=add('twinblade');
   assert.equal(exchange.offer(twin).command,'ADQUIRIR');
@@ -186,7 +186,7 @@ test('twinblade stays on the back for bare strikes and cycles both ends under ma
   for(let frame=0;frame<180 && actor.mode==='attack';frame++){
     if(actor.impact && order.at(-1)!==actor.sequence){
       order.push(actor.sequence);
-      assert.equal(actor.strike,(order.length-1)%4);
+      assert.equal(actor.strike,(order.length-1)%3);
     }
     if(actor.progress>.87 && order.length<5)actor.attack();
     actor.update(1/30,position,0);
@@ -225,10 +225,10 @@ for(const item of ['scythe','trident'])for(const held of [false,true]){
     assert.ok(actor.toggleGrip());
     actor.update(1.2,position,0);
     assert.equal(actor.style.id,item);
-    for(const index of [0,1,2,3,0]){
+    for(const index of [0,1,2,0,1]){
       assert.ok(actor.attack());
       assert.equal(actor.strike,index);
-      actor.update(actor.style.duration[index],position,0);
+      actor.update(actor.duration,position,0);
     }
     actor.update(6,position,0);
     assert.equal(actor.wielded,true);
@@ -260,7 +260,7 @@ for(const weapon of ['sword','axe','colossal','twinblade','scythe','trident']){
     const offensive=actor.possession(ATTACK);
     actor.toggleShield();
     actor.update(1.3,position,0);
-    for(const strike of [0,1,2,3]){
+    for(const strike of [0,1,2,0]){
       assert.ok(actor.attack());
       assert.equal(actor.strike,strike);
       actor.update(1.4,position,0);
@@ -294,8 +294,8 @@ test('great shield leaves the right fist and both kicks available',()=>{
   assert.ok(request(add('greatShield')));
   assert.ok(actor.toggleShield());
   actor.update(1.2,position,0);
-  for(const index of [0,2,3,0]){
-    assert.ok(actor.attack());
+  for(const [key,index] of [[null,0],['R1',2],['R2',3],['L2',0]]){
+    assert.ok(actor.attack(key));
     assert.equal(actor.strike,index);
     actor.update(1,position,0);
   }
@@ -333,7 +333,7 @@ for(const weapon of ['sword','axe','colossal','twinblade','scythe','trident']){
     }
     assert.ok(actor.toggleShield());
     actor.update(1,position,0);
-    for(const index of [0,1,2,3,0]){
+    for(const index of [0,1,2,0,1]){
       assert.ok(actor.attack());
       assert.equal(actor.strike,index);
       actor.update(1.4,position,0);
@@ -356,7 +356,7 @@ test('bracer leaves both punches and kicks available, worn or stored',()=>{
       actor.update(1,position,0);
     }
     for(const index of [0,1,2,3]){
-      assert.ok(actor.attack());
+      assert.ok(actor.attack(index>=2?'R1':null));
       assert.equal(actor.strike,index);
       actor.update(1,position,0);
       assert.equal(actor.shieldHeld,worn);

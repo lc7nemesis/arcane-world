@@ -27,8 +27,9 @@ export function createDefense(actor,action,reaction){
       if(threat){
         action.engage();
         // Meet a hook on the incoming side. Straight thrusts stay centred.
-        const side=attack.variant?.index===1 || attack.variant?.type==='perfuração'
-          ? 0 : attack.strike%2&&!attack.variant ? -1 : 1;
+        const lateral=attack.motion?.key==='L1'||attack.motion?.key==='L2'||attack.motion?.key==='R1';
+        const side=attack.wielded?(lateral?(attack.reverse?-1:1):0):
+          (attack.motion?.key==='L1'||attack.motion?.key==='R2'?(attack.strike%2?-1:1):0);
         action.guardSide+=(side-action.guardSide)*Math.min(1,dt*15);
       }
       lift=threat?Math.min(1,lift+dt/.105):Math.max(0,lift-dt/.19);

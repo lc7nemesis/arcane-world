@@ -3,7 +3,7 @@ import { guardInfluence } from './guard.js';
 
 const radius=.247, face=.109;
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-export const lightShield={draw:.65,store:.76,sequence:[0,2,3]};
+export const lightShield={draw:.65,store:.76};
 
 // +X points out of the shield, +Z runs along the grip through the fingers.
 export function createShield(T,parent,mat,mesh){
@@ -181,11 +181,11 @@ export function createShieldRig(T,rig,model,mat,mesh,bake,style=lightShield){
         .applyQuaternion(hips.quaternion).add(hips.position);
       const cross=action.wielded ? .32 : .38;
       const lift=Math.sin(Math.PI*draw);
-      const brace=attack && action.wielded && action.strike%2 ? Math.sin(Math.PI*Math.min(1,action.progress/.42))**2 : 0;
+      const brace=attack && action.wielded && action.reverse ? Math.sin(Math.PI*Math.min(1,action.progress/.42))**2 : 0;
       const ready=attack || action.mode==='draw' || action.mode==='sheathe' ? action.guard : g;
       const block=action.block||0;
       const gx=.42+(.205*(action.guardSide||0)-.225)*block-.18*ready+cross*force+.14*lift+.085*air+.08*brace;
-      const tuck=attack && action.wielded ? action.style.shieldTuck?.(action.strike,action.progress) ?? 0 : 0;
+      const tuck=attack && action.wielded ? action.style.shieldTuck?.(action,action.progress) ?? 0 : 0;
       const gy=hips.position.y+.128*block-.32*tuck+.078+.43*ready+.025*sway*ready+.035*step+.10*air;
       const gz=.295-.016*block-.13*tuck+.17*ready-.15*force+.042*step-.07*brace;
       target.lerp(axis.set(gx,gy,gz),draw);

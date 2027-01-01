@@ -118,7 +118,7 @@ function motion(T,rig,dock,model,target,foreQ,solve,attach){
       const sweep=Math.sin(Math.PI*phase);
       foreQ.identity();
       for(let joint=arm.parent;joint!==rig.player;joint=joint.parent)foreQ.premultiply(joint.quaternion);
-      const low=action.item==='trident' && action.strike===2;
+      const low=action.item==='trident' && action.motion?.key==='R1';
       angles.set(low ? .57 : .64+.5*sweep,-.21,low ? .38 : .82+.16*sweep);
       q.setFromEuler(angles).premultiply(foreQ.invert());
       arm.quaternion.slerp(q,tuck);

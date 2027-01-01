@@ -27,15 +27,15 @@ for(const fps of [20,30,60]){
     let buffered=0;
     for(let frame=0;frame<fps*4;frame++){
       actions.update(1/fps,p,0);
-      if(actions.impact) contacts.push(actions.strike);
+      if(actions.impact&&contacts.length<actions.sequence) contacts.push(actions.strike);
       if(actions.mode==='ready')break;
-      if(buffered<4 && actions.progress>=.7 && buffered===actions.strike){
+      if(buffered<4 && actions.progress>=.7 && buffered===actions.sequence-1){
         assert.ok(actions.attack());
         assert.equal(actions.attack(),false);
         buffered++;
       }
     }
-    assert.deepEqual(contacts,[0,1,2,3,0]);
+    assert.deepEqual(contacts,[0,1,0,1,0]);
     assert.equal(actions.mode,'ready');
   });
 }

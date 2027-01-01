@@ -1,3 +1,4 @@
+import {alternative} from '../modules/alternatives.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createActions} from '../modules/actions.js';
@@ -32,7 +33,7 @@ for(const fps of [20,30,60])test('sword combo, active intervals and guard timeou
   a.update(oneHand.storage.draw,p,0);
   a.attack();
   let buffered=0;
-  const [start,end]=oneHand.active;
+  const [start,end]=a.motion.active;
   for(let i=0;i<fps*5 && a.mode!=='ready';i++){
     const previous=a.progress;
     a.update(1/fps,p,0);
@@ -46,7 +47,7 @@ for(const fps of [20,30,60])test('sword combo, active intervals and guard timeou
       buffered++;
     }
   }
-  assert.deepEqual(order,[0,1,2,3,0]);
+  assert.deepEqual(order,[0,1,2,0,1]);
   assert.equal(a.guard,1);
   for(let i=0;i<fps*4;i++)a.update(1/fps,p,0);
   assert.equal(a.guard,1);
@@ -63,13 +64,9 @@ test('ascending cut rejects early taps and accepts the next tap inside the buffe
   actor.acquire('sword');
   actor.toggleGrip();
   actor.update(oneHand.storage.draw,p,0);
-  for(const duration of oneHand.duration.slice(0,3)){
-    actor.attack();
-    actor.update(duration,p,0);
-  }
-  actor.attack();
-  assert.equal(actor.strike,3);
-  actor.update(.44,p,0);
+  actor.attack('L2');
+  assert.equal(actor.motion.key,'L2');
+  actor.update(actor.duration-.25,p,0);
   assert.equal(actor.attack(),false);
   actor.update(.04,p,0);
   assert.equal(actor.attack(),true);
@@ -83,9 +80,9 @@ test('stored sword allows the entire unarmed sequence without drawing',()=>{
   for(let i=0;i<4;i++){
     assert.ok(a.attack());
     assert.equal(a.mode,'attack');
-    assert.equal(a.strike,i);
+    assert.equal(a.strike,i%2);
     assert.equal(a.toggleGrip(),false);
-    a.update(unarmed.duration[i],p,0);
+    a.update(a.duration,p,0);
     assert.equal(a.carry,0);
     assert.equal(a.style,unarmed);
   }
@@ -138,7 +135,7 @@ test('handling preserves the original combat timeout and grip through jumps',()=
   assert.equal(a.carry,0);
 });
 
-test('axe stays stored for bare strikes and cycles four heavier cuts only after drawing',()=>{
+test('axe stays stored for bare strikes and uses heavier frontal attacks only after drawing',()=>{
   const actor=createActions(),p={y:0};
   assert.ok(actor.acquire('axe'));
   assert.ok(actor.attack());
@@ -148,10 +145,10 @@ test('axe stays stored for bare strikes and cycles four heavier cuts only after 
   assert.ok(actor.toggleGrip());
   actor.update(1.2,p,0);
   assert.equal(actor.style.id,'warAxe');
-  for(const i of [0,1,2,3,0]){
+  for(const i of [0,1,2,0,1]){
     assert.ok(actor.attack());
     assert.equal(actor.strike,i);
-    assert.ok(actor.style.duration[i]>oneHand.duration[i]);
+    assert.ok(actor.duration>alternative('sword',null).duration);
     actor.update(1,p,0);
   }
   actor.update(6,p,0);

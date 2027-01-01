@@ -17,7 +17,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.45.0 — Floresta Planície
+// Arcane World V2.46.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -1244,7 +1244,7 @@ function requestAction(name){
  if(name!=='attack'){actions[name]();return;}
  if(modifiers.size>1)return;
  const key=modifiers.size?modifiers.values().next().value:null;
- const strike=key?0:actions.nextStrike;
+ const strike=!actions.wielded&&(key==='R1'||key==='R2')?2:actions.nextStrike;
  if(!actions.attack(key)||libraryRoom||lock.target)return;
  const input=movementInput();
  const heading=yaw+(input.length()>deadZone?Math.atan2(-input.x,input.y):0);
@@ -1346,6 +1346,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.45.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.46.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

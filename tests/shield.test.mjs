@@ -42,7 +42,7 @@ for(const fps of [20,30,60]){
         a.acquire('sword');
         a.toggleGrip();tick(a);
       }
-      const order=[],sequence=sword?[0,1,2,3,0]:[0,2,3,0];
+      const order=[],sequence=sword?[0,1,2,0,1]:[0,0,0,0];
       a.attack();
       while(a.mode==='attack' && a.sequence<=sequence.length){
         if(order.length<a.sequence)order.push(a.strike);
@@ -66,7 +66,7 @@ for(const fps of [20,30,60]){
 test('stored shield preserves unarmed combo and can be acquired by another actor independently',()=>{
   const a=createActions(),b=createActions();
   a.acquire('shield');
-  for(const strike of [0,1,2,3]){
+  for(const strike of [0,1,0,1]){
     a.attack();
     assert.equal(a.strike,strike);
     a.update(.65,{y:0},0);

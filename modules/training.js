@@ -15,7 +15,7 @@ export const trainingRange=8;
 
 function incoming(action,distance){
   if(action.mode!=='attack'||distance>(action.wielded?3.15:1.75))return false;
-  const active=action.variant?.active??action.style.active;
+  const active=action.motion?.active;
   return action.progress<(active?active[1]:action.strike<2?.59:.64);
 }
 
@@ -30,8 +30,8 @@ export function createTraining(actor,target){
     if(alternate){
       // Use openings for a heavy blow, a quick reply after a swing,
       // and a rising strike in close quarters. Avoid repeating a variant.
-      const preferred=other.staggered||other.shieldHeld?'L1':
-        other.mode==='attack'?'R1':distance<.92?'R2':null;
+      const preferred=other.staggered||other.shieldHeld?'R2':
+        other.mode==='attack'?'R1':distance<.92?'L2':null;
       // Draw from the unused variants so a permanent shield cannot starve
       // the other moves. Refill only after all four have been used.
       if(!remaining)remaining=options.length;

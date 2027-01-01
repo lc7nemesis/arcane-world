@@ -85,23 +85,22 @@ function surfaces(T,weapon){
   return points.flatMap(({id,y,heel,tip,width})=>
     bladeSamples(T,weapon,heel,tip,y,width*.79,y,id));
 }
-const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
 export const trident={
   label:'tridente colossal',model,
   icon:'M12 22V2M9 6l3-4 3 4M4 5v5q0 5 8 5t8-5V5M2 8l2-3 2 3M18 8l2-3 2 3',
   style:{
-    id:'trident',reach:points[0].tip,duration:[.79,.86,.99,1.07],active:[.35,.693],
+    id:'trident',reach:points[0].tip,
     storage:{...backSword,draw:1.08,sheathe:1.21,create:(...args)=>createBackMount(...args,rack)},
     surfaces,pose:createPose,
-    shieldTuck:(i,t)=>ease(t/.235)*(1-ease((t-.72)/.28))*(i===2 ? 1 : .64)
+    shieldTuck:({motion},t)=>ease(t/.235)*(1-ease((t-.72)/.28))*(motion.key==='R1' ? 1 : .64)
   }
 };
 
 function createPose(T,rig,wrist){
   const {arms,elbows,hips,chest,player}=rig;
   const frame=new T.Quaternion(),angles=new T.Euler();
-  let yaw,pitch,bend,roll,flex,g,load,turn,drive;
+  let yaw,pitch,bend,roll,flex,g;
   return {
     prepare(action,guard,idle,sway,breath,transfer,run,time){
       g=guard;
@@ -112,43 +111,14 @@ function createPose(T,rig,wrist){
       bend=mix(.62+.16*run+.11*step,.96+.074*sway,g);
       roll=mix(.92+.09*step,1.43+.044*sway,g);
       flex=mix(.59+.07*step,.54,g);
-      const t=action.mode==='attack'?action.progress:0;
-      const high=action.strike===1,sweep=action.strike===2,deep=action.strike===3;
-      // Load on the rear foot, push through the pelvis, then release the
-      // elbow. The long shaft decelerates after the shoulders start braking.
-      const wind=deep ? .35 : .289;
-      load=ease(t/wind)*(1-ease((t-.701)/.299));
-      const pivot=load*ease((t-wind+.108)/.31);
-      drive=load*ease((t-wind+.062)/.319);
-      const extension=ease((t-wind)/.314)*(1-ease((t-.65)/.31));
-      turn=(sweep ? 1.95 : 1.24)*drive-(sweep ? .98 : .57)*load;
-      const sink=g*(.078+.012*pulse-.009*breath)+load*(high ? .147 : .078)
-        +drive*(deep ? .08 : high ? -.105 : .02);
+      const sink=g*(.078+.012*pulse-.009*breath);
       hips.position.y-=sink;
       chest.position.y-=sink;
-      hips.position.z+=idle*((deep ? .263 : .153)*pivot-.07*load);
-      hips.position.x+=g*(.025*sway-.016*transfer)+(.52+.48*idle)*(.099*pivot-.055*load);
-      hips.rotation.y+=.26*g+(sweep ? .63 : .45)*(2*pivot-load);
-      chest.rotation.y+=.36*g+turn;
-      chest.rotation.x+=g*(.139+.035*pulse)+.076*load+drive*(deep ? .48 : high ? -.162 : .218);
-      chest.rotation.z+=.055*g*sway+.16*turn-.084*drive;
-      if(!load)return;
-      if(sweep){
-        const arc=ease((t-.29)/.419);
-        // Retract the shoulder before pronating back to the forward guard.
-        const returnArm=ease((t-.677)/.174);
-        yaw=mix(yaw,-1.28+2.38*arc-1.59*returnArm,load);
-        pitch=mix(pitch,.22+.33*arc+.112*Math.sin(Math.PI*arc),load);
-        bend=mix(bend,.87-.58*Math.sin(Math.PI*arc),load);
-        roll=mix(roll,-1.19-.68*arc,ease(t/.287)*(1-ease((t-.764)/.236)));
-        flex=mix(flex,-.17+.183*arc,load);
-      }else{
-        yaw=mix(yaw,-.93,load)+extension*(deep ? .695 : .69);
-        pitch=mix(pitch,high ? -.41 : -.103,load)+extension*(high ? .82 : deep ? .068 : .152);
-        bend=mix(bend,deep ? 1.63 : 1.37,load)-extension*(deep ? 1.48 : 1.16);
-        roll=mix(roll,high ? 1.81 : 1.43,load)-extension*(high ? .53 : -.08);
-        flex=mix(flex,.482,load)+.28*extension;
-      }
+      hips.position.x+=g*(.025*sway-.016*transfer);
+      hips.rotation.y+=.26*g;
+      chest.rotation.y+=.36*g;
+      chest.rotation.x+=g*(.139+.035*pulse);
+      chest.rotation.z+=.055*g*sway;
     },
     finish(){
       const arm=arms[0];
@@ -158,9 +128,11 @@ function createPose(T,rig,wrist){
       elbows[0].rotation.set(-bend,roll,0,'XYZ');
       wrist.rotation.x=flex;
       const free=arms[1].rotation;
-      free.x=mix(free.x,-.57,g)+.75*turn-.2*load;
-      free.z+=.31*g+.62*load+.18*drive;
-      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.42,g)-.78*load;
+      free.x=mix(free.x,-.57,g);
+      free.z+=.31*g;
+      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.42,g);
     }
   };
 }
+
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);

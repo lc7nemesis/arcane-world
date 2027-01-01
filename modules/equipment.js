@@ -9,11 +9,11 @@ import { createShield, lightShield } from './shield.js';
 import { backSword } from './storage.js';
 import { createSword, bladeSamples, createSwordPose } from './sword.js';
 
-// Items supply geometry. Styles supply motion, timing and contact policy.
+// Items supply geometry. Styles supply guard poses and contact surfaces.
 // The action clock, pose solver and hit history are private to each actor.
-export const unarmed = { id:'unarmed', duration:[.43,.43,.59,.59] };
+export const unarmed = { id:'unarmed' };
 export const oneHand = {
-  id:'oneHand', storage:backSword, duration:[.64,.62,.73,.69], active:[.33,.64],
+  id:'oneHand', storage:backSword,
   pose:createSwordPose, surfaces:bladeSamples
 };
 export const ATTACK='ATAQUE', DEFENSE='DEFESA';

@@ -73,29 +73,6 @@ export function createSpine(T,rig) {
   // Distribute the relative turn, with independent curvature between targets.
   const delta=new T.Quaternion(), middle=new T.Quaternion(), top=new T.Quaternion();
   const bend=new T.Euler();
-  // Sample the authored hook in pelvis space, without updating the scene.
-  // Re-aim the bent arm after the shoulder moves, retaining its elbow plane.
-  const target=new T.Vector3(), direction=new T.Vector3();
-  const correction=new T.Quaternion(), inverse=new T.Quaternion();
-  const chain=arms.map((arm,i)=>[arm,shoulders[i],thorax,abdomen,lumbar]);
-  function hookTarget(i){
-    target.set(0,-.32,0).applyQuaternion(rig.elbows[i].quaternion)
-      .add(rig.elbows[i].position);
-    for(const joint of chain[i])target.applyQuaternion(joint.quaternion).add(joint.position);
-  }
-  function aimHook(i){
-    const path=chain[i];
-    for(let k=path.length-1;k>=0;k--){
-      const joint=path[k];
-      target.sub(joint.position).applyQuaternion(inverse.copy(joint.quaternion).invert());
-    }
-    const elbow=rig.elbows[i];
-    const angle=-2*Math.acos(Math.min(Math.cos(.12),target.length()/.64));
-    elbow.rotation.x=angle;
-    direction.set(0,-.32,0).applyQuaternion(elbow.quaternion).add(elbow.position).normalize();
-    arms[i].quaternion.multiply(correction.setFromUnitVectors(direction,target.normalize()));
-  }
-
   // Apply cumulative rotations in character axes. The pelvis already turns
   // under the kicking leg, so a local roll alone would drift into forward flexion.
   const base=new T.Quaternion(), adjusted=new T.Quaternion(), parent=new T.Quaternion();
@@ -121,13 +98,12 @@ export function createSpine(T,rig) {
     const sway=guard*Math.sin(clock*3.45+.27*Math.sin(clock*1.37));
     const rock=guard*Math.sin(clock*3.45+.94);
 
-    const attack=!rig.style && action?.mode==='attack' && !action.variant;
+    const attack=action?.motion?.kick;
     const swing=rig.strideTwist;
     const side=attack ? (action.strike%2?1:-1) : 0;
     const t=attack?action.progress:0;
     const pulse=Math.sin(Math.PI*t)**2;
-    const punch=attack && action.strike<2;
-    const force=(punch?1:-1)*pulse;
+    const force=-pulse;
     const twist=side*pulse*Math.sin((t-.38)*Math.PI*2);
 
     chest.rotation.x+=.047*rock+.018*rig.strideBounce+.04*force;
@@ -146,8 +122,8 @@ export function createSpine(T,rig) {
     lumbar.position.y=levels[1]-levels[0]+chest.position.y-hips.position.y-.14;
 
     // Let the clavicle cross neutral near full reach, then follow through.
-    const shoulderBeat=punch ? pulse*Math.sin((t-.48)*Math.PI*2) : pulse;
-    const reach=(punch ? .15 : -.086)*side*shoulderBeat;
+    const shoulderBeat=pulse;
+    const reach=-.086*side*shoulderBeat;
     for(let i=0;i<2;i++){
       const sign=i?1:-1;
       shoulders[i].rotation.set(0,-reach-.055*swing+.056*sway,
@@ -158,12 +134,12 @@ export function createSpine(T,rig) {
     head.rotation.z+=.65*lean-.038*sway;
     if(attack && t>0 && t<1){
       const i=action.strike%2;
-      if(punch)hookTarget(i);
-      const extension=punch ? 0 : kickExtension(t);
+
+      const extension=kickExtension(t);
       const sweep=side*pulse*Math.sin((t-.36)*Math.PI*2);
-      const pitch=punch ? .155*pulse : -.19*extension-.05*pulse;
-      const yawOffset=punch ? -.29*sweep : -.11*sweep;
-      const roll=punch ? .145*sweep : side*(.32*extension+.085*pulse);
+      const pitch=-.19*extension-.05*pulse;
+      const yawOffset=-.11*sweep;
+      const roll=side*(.32*extension+.085*pulse);
       base.copy(hips.quaternion);
       parent.copy(base);
       curve(lumbar,pitch*.43,yawOffset*.55,roll*.41);
@@ -172,8 +148,7 @@ export function createSpine(T,rig) {
       head.rotation.x-=pitch*.51;
       head.rotation.y-=yawOffset*.54;
       head.rotation.z-=roll*.48;
-      if(punch)aimHook(i);
-      else {
+      {
         shoulders[i].rotation.z+=side*.14*extension;
         shoulders[1-i].rotation.y+=side*.16*extension;
       }

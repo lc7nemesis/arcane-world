@@ -9,7 +9,7 @@ const anticipation = .1;
 const recovery = .19;
 
 export function createActions(initialGrip=[]) {
-  let next = 0, queued = false, elapsed = 0, velocity = 0;
+  let fist=0,foot=0,height=0,reverse=false, queued = false, elapsed = 0, velocity = 0;
   const guard = createGuard();
   // Ownership, handling progress and completed grip have separate lifetimes.
   const possessions=new Map();
@@ -51,11 +51,9 @@ export function createActions(initialGrip=[]) {
       if(state.mode!=='ready' || !category || state.possession(category)?.item!==item)return false;
       possessions.delete(category);
       if(category===DEFENSE){
-        if(shieldHeld && !wielded)next=0;
         shieldHeld=false;
         state.shieldCarry=0;
       }else{
-        if(wielded)next=0;
         wielded=false;
         state.carry=0;
         state.impact=false;
@@ -77,22 +75,20 @@ export function createActions(initialGrip=[]) {
       elapsed = state.progress = 0;
       return true;
     },
-    get nextStrike(){
-      const order=shieldHeld&&!wielded?equipment.get(state.leftItem).style.sequence:null;
-      return order?order[next]:next;
-    },
-    variant:null,
-    get duration(){return state.variant?.duration ?? state.style.duration[state.strike];},
+    get nextStrike(){return wielded?height:state.freeFist;},
+    get freeFist(){return shieldHeld&&state.leftItem!=='bracer'?0:fist;},
+    motion:null,reverse:false,
+    get variant(){return state.motion?.key?state.motion:null;},
+    get duration(){return state.motion?.duration??0;},
     attack(key=null) {
       if(state.staggered)return false;
-      const variant=key===null?null:alternative(wielded?state.item:null,key);
-      if(key!==null&&!variant)return false;
-      if (state.mode === 'ready') {
-        startStrike(0,variant);
-        return true;
+      const motion=alternative(wielded?state.item:null,key);
+      if(!motion)return false;
+      if(state.mode==='ready')startStrike(0,motion);
+      else {
+        if(state.mode!=='attack'||queued||state.duration-elapsed>.22)return false;
+        queued=motion;
       }
-      if (state.mode !== 'attack' || queued || state.duration-elapsed > .22) return false;
-      queued = {variant};
       return true;
     },
     update(dt, position, floor) {
@@ -107,7 +103,6 @@ export function createActions(initialGrip=[]) {
           shieldHeld=!shieldHeld;
           state.shieldCarry=Number(shieldHeld);
           state.mode='ready';
-          if(!wielded)next=0;
         }
         return;
       }
@@ -122,7 +117,6 @@ export function createActions(initialGrip=[]) {
           state.carry=Number(wielded);
           state.progress=1;
           state.mode='ready';
-          next=0;
         }
         return;
       }
@@ -131,12 +125,11 @@ export function createActions(initialGrip=[]) {
         const length = state.duration;
         const previous = state.progress;
         state.progress = Math.min(1, elapsed/length);
-        const window=state.variant?.active??state.style.active;
-        state.impact = window ? previous<window[1] && state.progress>=window[0]
-          : previous < .48 && state.progress >= .48;
+        const window=state.motion.active;
+        state.impact=previous<window[1] && state.progress>=window[0];
         if (elapsed >= length) {
-          if (queued) startStrike(elapsed-length,queued.variant);
-          else {state.mode='ready';state.variant=null;}
+          if (queued) startStrike(elapsed-length,queued);
+          else {state.mode='ready';state.motion=null;}
         }
       }
       if (state.mode === 'push') {
@@ -166,14 +159,29 @@ export function createActions(initialGrip=[]) {
       }
     }
   };
-  function startStrike(carry,variant) {
+  function startStrike(carry,motion) {
     guard.engage(carry);
-    state.mode = 'attack';
-    const sequence=shieldHeld && !wielded ? equipment.get(state.leftItem).style.sequence : null;
-    state.variant=variant;
-    state.strike = variant ? variant.index : state.nextStrike;
+    state.mode='attack';
+    state.motion=motion;
     state.sequence++;
-    if(!variant)next = (next+1)%(sequence?.length ?? state.style.duration.length);
+    state.reverse=false;
+    // Advance only the channel that actually executes, never a rejected tap.
+    if(wielded){
+      state.strike=0;
+      if(!motion.key){
+        state.strike=height;
+        height=(height+1)%3;
+      }else if(motion.key==='R1'){
+        state.reverse=reverse;
+        reverse=!reverse;
+      }
+    }else if(motion.kick){
+      state.strike=2+foot;
+      foot=1-foot;
+    }else{
+      state.strike=state.freeFist;
+      fist=1-state.strike;
+    }
     elapsed = carry;
     state.progress = carry/state.duration;
     queued = false;
@@ -204,56 +212,6 @@ function arc(joint, weight, elevation, bearing, twist) {
   r.z *= 1-weight;
   joint.rotateY(twist*weight);
   joint.rotateOnWorldAxis(vertical,bearing*weight);
-}
-
-// Move the pelvis before solving both legs. The opposite foot takes a small
-// step at rest. While traveling the gait already supplies the foot targets.
-export function preparePunch({hips,chest,head}, strike, t, idle) {
-  const side = strike === 0 ? -1 : 1;
-  const load = pulse(t,0,.215,.23,.445);
-  const drive = pulse(t,.18,.445,.49,.98);
-  const turn = pulse(t,.293,.622,.633,.94);
-  const follow = pulse(t,.29,.56,.58,.94);
-  const shift = side*(.053*load-.065*drive)*idle;
-  const drop = .058*load+.037*drive+.019*pulse(t,0,.18,.76,1);
-  const advance = (.103*drive-.031*load)*idle;
-  const lean = .07*load+.12*turn+.078*follow;
-  const twist = side*(.35*load-.81*turn);
-
-  hips.position.x += shift;
-  hips.position.y -= drop;
-  hips.position.z = advance;
-  hips.rotation.y += side*(.235*load-.48*drive)*(.42+.58*idle);
-  chest.position.x += shift;
-  chest.position.y -= drop;
-  chest.position.z += advance;
-  chest.rotation.y += twist;
-  chest.rotation.x += lean;
-  chest.rotation.z += side*(.057*drive-.036*load);
-  head.rotation.y -= .8*twist;
-  head.rotation.x -= .68*lean;
-  head.rotation.z -= side*.022*turn;
-  return pulse(t,0,.27,.71,1);
-}
-
-function punchArms({arms,elbows,cape}, i, t) {
-  const side = i ? 1 : -1;
-  const lift = pulse(t,.025,.28,.635,.985);
-  const sweep = pulse(t,.328,.66,.67,.96);
-  const recoil = pulse(t,.55,.715,.735,.985);
-  // A bent elbow leads out wide. The fist crosses the target at .48,
-  // follows through, then folds close before the shoulder opens again.
-  arc(arms[i],lift,1.17+.55*sweep-.58*recoil,
-      side*(1.43-1.51*sweep),-side*(.84+.59*sweep-.87*recoil));
-  const elbow=elbows[i].rotation;
-  elbow.x += (-1.55+.39*pulse(t,.26,.46,.51,.67)-.38*recoil-elbow.x)*lift;
-
-  const guard = pulse(t,0,.24,.66,1);
-  const other = arms[1-i].rotation, opposite = elbows[1-i].rotation;
-  other.x += (-.58+.29*sweep-other.x)*guard;
-  other.z -= side*(.18+.15*sweep)*guard;
-  opposite.x += (-1.91-.15*sweep-opposite.x)*guard;
-  cape.rotation.z += side*(.032*lift-.105*pulse(t,.28,.61,.64,1));
 }
 
 // Load the support leg before solving either ankle. In motion the gait
@@ -289,16 +247,17 @@ export const kickExtension = t => pulse(t,.265,.46,.53,.733);
 
 // Use joint angles for the raised leg. The ground solver assumes an ankle
 // below the hip and would flip the knee when the foot crosses hip height.
-function finishKick({legs,knees,feet,arms,elbows,cape},i,t) {
+function finishKick({hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
   const side=i ? 1 : -1;
   const lift=pulse(t,.105,.305,.695,.945);
   const sweep=pulse(t,.303,.638,.65,.94);
   const whip=kickExtension(t);
   const fold=pulse(t,.55,.704,.728,.92);
-  // The knee opens first. Turn the shin into a lateral cutting plane,
-  // allowing the boot to trail the thigh until just before contact.
-  arc(legs[i],lift,1.46+.72*whip+.15*sweep,
-      side*(1.24-1.39*sweep),-side*(.55+.72*sweep-.6*fold));
+  // Aim in character space so pelvic rotation cannot bend a front kick
+  // into a sweep. The high kick opens laterally before crossing the centre.
+  const yaw=high?side*(1.38-2.42*sweep):-side*.07;
+  arc(legs[i],lift,high?1.64+1.07*whip:1.49+.57*whip,
+    yaw-hips.rotation.y,high?-side*(.78+.35*sweep-.51*fold):0);
   const knee=knees[i].rotation;
   knee.x += (1.65-1.31*whip+.23*fold-knee.x)*lift;
   const boot=feet[i].rotation;
@@ -324,8 +283,8 @@ export function poseAction(rig, state) {
   const t = state.progress;
   let lower = 0;
   if (state.mode === 'attack') {
-    if (state.strike < 2) return punchArms(rig,state.strike,t);
-    return finishKick(rig,state.strike%2,t);
+    if(state.motion.kick)finishKick(rig,state.strike%2,t,state.motion.key==='R2');
+    return;
   } else {
     const push = state.mode === 'push' ? smooth(t) : 0;
     const air = state.mode === 'air' ? pulse(t,0,.28,.55,1) : 0;

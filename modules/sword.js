@@ -84,53 +84,34 @@ export function bladeSamples(T,weapon,startZ=heel,endZ=tip,edgeY=0,r=.035,endY=e
   return samples;
 }
 
-const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const mix=(a,b,t)=>a+(b-a)*t;
 
 // Drive the pelvis before foot IK, then aim the sword arm relative to the
 // animated clavicle. Angles describe the forearm in character space.
 export function createSwordPose(T,rig,wrist){
-  const {player,hips,chest,arms,elbows,cape}=rig;
+  const {player,hips,chest,arms,elbows}=rig;
   const frame=new T.Quaternion(),orientation=new T.Quaternion(),angles=new T.Euler();
-  let yaw,elevation,bend,roll,flex,load,travel,weight,guard,step,air;
+  let yaw,elevation,bend,roll,flex,guard,step,air;
   return {
     prepare(action,g,idle,sway,breath,transfer,run,time){
       guard=g;
-      const attack=action.mode==='attack';
-      const t=attack?action.progress:0;
-      const diagonal=action.strike>=2;
-      const side=action.strike%2 ? -1 : 1;
-      const lift=diagonal ? side : 0;
-      load=ease(t/.29)*(1-ease((t-.69)/.31));
-      const drive=ease((t-.22)/.4);
-      const cut=ease((t-.285)/.385);
-      travel=(2*drive-1)*load*side;
-      weight=Math.sin(Math.PI*t)**2;
       step=rig.strideTwist;
       const pulse=Math.sin(time*3.45+.7);
-      const shift=g*(.03*idle*sway-.014*transfer)+(.071*travel-.028*weight)*(.38+.62*idle);
-      const dip=g*(.067-.008*breath+.012*pulse)+.074*load+.028*weight;
+      const shift=g*(.03*idle*sway-.014*transfer);
+      const dip=g*(.067-.008*breath+.012*pulse);
       hips.position.x+=shift;
-      hips.position.z+=idle*(.095*weight-.028*load);
       hips.position.y-=dip;
-      hips.rotation.y+=.23*g+.56*travel;
+      hips.rotation.y+=.23*g;
       chest.position.y-=dip;
-      chest.rotation.y+=.31*g+.96*side*load*(2*ease((t-.25)/.43)-1);
-      chest.rotation.x+=g*(.106+.042*pulse)+.13*load+.245*weight+.21*lift*travel*side;
-      chest.rotation.z+=.053*g*sway+.22*travel-.13*lift*weight;
+      chest.rotation.y+=.31*g;
+      chest.rotation.x+=g*(.106+.042*pulse);
+      chest.rotation.z+=.053*g*sway;
       air=action.mode==='air'?Math.sin(Math.PI*action.progress):0;
       yaw=mix(-.32-.14*run-.24*air,.29+.05*sway,g);
       elevation=mix(-1.02+.17*step-.07*run+.32*air,-.24+.05*pulse-.09*step,g);
       bend=mix(.47+.29*run+.12*step,1.16+.09*sway,g);
       roll=mix(-.66-.09*run,-.27,g);
       flex=mix(.56,.12,g);
-      // The hand overtakes the hips, followed by the edge. Brake at the
-      // far side with a bending elbow before folding back into guard.
-      yaw=mix(yaw,side*(-1.22+2.52*cut),load);
-      elevation=mix(elevation,.035+.085*cut+lift*(.74-1.39*cut)+(lift<0 ? .47*(1-cut) : 0),load);
-      bend=mix(bend,1.04-.78*Math.sin(Math.PI*cut)+.11*cut,load);
-      roll=mix(roll,-side*(Math.PI/2-.68*lift),load);
-      flex=mix(flex,.47+.34*weight,load);
     },
     finish(){
       const arm=arms[0],elbow=elbows[0];
@@ -141,10 +122,9 @@ export function createSwordPose(T,rig,wrist){
       elbow.rotation.set(-bend,roll,0,'XYZ');
       wrist.rotation.x=flex;
       const off=arms[1].rotation;
-      off.x=mix(off.x,-.57+.12*step,guard)+.76*travel-.18*weight;
-      off.z+=.24*guard+.65*load+.22*air;
-      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.53,guard)-.48*load-.46*weight;
-      cape.rotation.z-=.13*travel;
+      off.x=mix(off.x,-.57+.12*step,guard);
+      off.z+=.24*guard+.22*air;
+      elbows[1].rotation.x=mix(elbows[1].rotation.x,-1.53,guard);
     }
   };
 }

@@ -121,7 +121,7 @@ function motion(T,rig,dock,model,target,foreQ,solve,attach){
     // Leave the heavy board closer to guard during thrusts, bare strikes
     // and exploration. Long hooks and reverse swings need more room.
     const close=!action.wielded ||
-      (action.item==='trident' && action.strike!==2);
+      (action.item==='trident' && !action.motion?.key);
 
     const force=attack ? ease(action.progress/.26)*(1-ease((action.progress-.74)/.26)) : 0;
     const tuck=force*(close ? .36 : action.item==='sword' ? .78 : 1);
@@ -163,5 +163,5 @@ function brace(rig,weight,idle,sway){
 
 export const greatShield={
   label:'escudo grande medieval',model,
-  style:{draw:1.08,store:1.16,sequence:[0,2,3],brace,mount,motion,surface}
+  style:{draw:1.08,store:1.16,brace,mount,motion,surface}
 };

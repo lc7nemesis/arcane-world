@@ -41,7 +41,7 @@ test('independent initial grips use the standard shield and break recovery',()=>
 });
 
 for(const fps of [20,30,60]){
-  test('eight distinct colossal attacks use player timing at '+fps+' Hz',()=>{
+  test('eight successive colossal attacks use player timing at '+fps+' Hz',()=>{
     const {player,action,train}=setup();
     const opponent={position:{x:0,y:0,z:5},action:createActions([{item:'shield'}])};
     const step=()=>train(1/fps,opponent,(actor,x,z)=>{
@@ -61,6 +61,6 @@ for(const fps of [20,30,60]){
       while(action.sequence===i&&frames<fps*2){step();frames++;}
       assert.ok(frames/fps>=duration-1e-8&&frames/fps<=duration+1/fps+1e-8);
     }
-    assert.equal(seen.size,8);
+    assert.deepEqual(seen,new Set([0,1,2,'L1','L2','R1','R2']));
   });
 }
