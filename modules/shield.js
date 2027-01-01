@@ -189,6 +189,10 @@ export function createShieldRig(T,rig,model,mat,mesh,bake,style=lightShield){
       const gy=hips.position.y+.128*block-.32*tuck+.078+.43*ready+.025*sway*ready+.035*step+.10*air;
       const gz=.295-.016*block-.13*tuck+.17*ready-.15*force+.042*step-.07*brace;
       target.lerp(axis.set(gx,gy,gz),draw);
+      const compact=action.closed||0,drive=action.drive||0;
+      target.x+=.038*compact-.16*drive;
+      target.y+=.045*compact-.064*drive;
+      target.z-=.064*compact+.088*(action.shove?action.evasion:0)-.37*drive;
       const reach=ease(t/.36);
       solve(reach,draw*(.27+.73*ready-.58*force),dt);
       if(t<.37)attach(dock,false);

@@ -1,5 +1,5 @@
 import {balanceArms} from './manual.js';
-import {poseDefense} from './defense.js';
+import {createDefensePose} from './defense.js';
 import {createAlternativePose} from './alternatives.js';
 import { createShieldRig } from './shield.js';
 import { DEFENSE, createLoadout, equipment } from './equipment.js';
@@ -32,6 +32,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   }
   const articulate=createSpine(THREE,rig);
   rig.alternate=createAlternativePose(THREE,rig,wrist);
+  const poseDefense=createDefensePose(THREE,rig,wrist);
   const gait=createGait(THREE,rig);
   const detect=createMelee(THREE,rig);
   // Cache the interrupted pose once, before the procedural solvers reset it.
@@ -75,7 +76,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.evasion)balanceArms(rig,action);
     if(action?.leftItem)shield.animate(dt,action);
-    if(action?.block)poseDefense(rig,action);
+    if(action?.block||action?.shove||action?.closed)poseDefense(action);
     if(recover){
       const weight=1-THREE.MathUtils.smoothstep(action.progress,0,.86);
       hips.position.lerp(pelvis,weight);
@@ -92,7 +93,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     equipped.storage.place(0,false);
   }
   const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
-  return {player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
+  return {weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // One joint per rigid piece keeps the material batches articulated.

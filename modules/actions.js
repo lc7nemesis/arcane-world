@@ -96,6 +96,7 @@ export function createActions(initialGrip=[]) {
     get variant(){return state.motion?.key?state.motion:null;},
     get duration(){return state.motion?.duration??0;},
     attack(key=null) {
+      if(state.closed>0)return false;
       if(state.staggered||state.manual)return false;
       const motion=alternative(wielded?state.item:null,key);
       if(!motion)return false;

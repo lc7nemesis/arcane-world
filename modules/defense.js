@@ -25,7 +25,7 @@ export function createDefense(actor,action,reaction){
       action.staggered=broken>0;
       manual.update(dt);
       eligible=(!action.manual||manual.guarding) && action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
-      const threat=eligible && attack?.mode==='attack' && inFront(actor,enemy)
+      const threat=eligible && (attack?.mode==='attack'||attack?.shove) && inFront(actor,enemy)
         && Math.hypot(actor.position.x-enemy.position.x,actor.position.z-enemy.position.z)
           <=(attack.wielded?3.15:1.75);
       if(eligible&&manual.guarding&&!threat)action.guardSide*=Math.max(0,1-12*dt);
@@ -37,8 +37,8 @@ export function createDefense(actor,action,reaction){
           (attack.motion?.key==='L1'||attack.motion?.key==='R2'?(attack.strike%2?-1:1):0);
         action.guardSide+=(side-action.guardSide)*Math.min(1,dt*15);
       }
-      lift=eligible&&(threat||manual.guarding)?Math.min(1,lift+dt/.105):Math.max(0,lift-dt/.19);
-      if(action.mode!=='ready')lift=0;
+      lift=threat||manual.guarding?Math.min(1,lift+dt/.105):Math.max(0,lift-dt/.19);
+      if(action.mode!=='ready'||action.shove)lift=0;
       action.block=smooth(lift);
     },
     canIntercept(attacker){
@@ -48,7 +48,9 @@ export function createDefense(actor,action,reaction){
     intercept(event){
       const kind=this.kind;
       event.defender=kind;
-      if(event.intensity>capacity[kind]){
+      const closed=manual.guarding?action.closed:0;
+      if(closed)action.defenseHooks?.spend?.('absorb',event.intensity*closed);
+      if(event.intensity>Math.min(1.44,capacity[kind]*(1+.15*closed))){
         event.outcome='break';
         broken=.88;
         action.staggered=true;
@@ -65,14 +67,15 @@ export function createCombatant(T,actor,action){
   const target=createBodyTarget(T,rig);
   const reaction=createReaction(rig),defense=createDefense(player,action,reaction);
   const probes=[];
-  function add(x,y,z,r,side){
+  const push=rig.push={samples:probes,count:0,forward:null};
+  function add(x,y,z,r,side,weapon){
     const i=count++;
     let box=probes[i];
     if(!box)box=probes[i]={from:new T.Vector3(),to:new T.Vector3()};
     box.label=side===0?'Braço direito':'Braço esquerdo';
     box.r=r;
     box.from.copy(box.to);
-    box.to.set(x,y,z).applyMatrix4(side===null?shield.matrixWorld:rig.elbows[side].matrixWorld);
+    box.to.set(x,y,z).applyMatrix4(weapon?weapon.matrixWorld:side===null?shield.matrixWorld:rig.elbows[side].matrixWorld);
     if(reset)box.from.copy(box.to);
   }
   let count=0,reset=true,shield,lastKind;
@@ -82,23 +85,32 @@ export function createCombatant(T,actor,action){
   target.reaction=reaction;
   target.defense=defense;
   target.guards=probes;
-  target.facing=new T.Vector3();
+  push.forward=target.facing=new T.Vector3();
   target.sample=()=>{
     sampleBody();
     target.facing.set(0,0,1).transformDirection(player.matrixWorld);
     count=0;
-    if(!action.block||action.mode!=='ready'){
+    push.count=0;
+    if((!action.shove&&!action.block)||action.mode!=='ready'){
       target.guardCount=0;
       lastKind=null;
       return;
     }
     const kind=defense.kind;
-    reset=lastKind!==kind;
-    lastKind=kind;
+    const shape=action.shove||(action.closed?(action.wielded&&!action.shieldHeld?action.item:action):kind);
+    reset=lastKind!==shape;
+    lastKind=shape;
     if(kind==='arms'||kind==='bracer'){
       const leftOnly=action.wielded||kind==='bracer';
       for(let side=leftOnly?1:0;side<2;side++){
-        for(let i=0;i<4;i++)add(0,-.06-.085*i,0,kind==='arms'?.099:.121,side);
+        if(action.shove&&kind==='arms')add(0,-.32,0,.094,side);
+        else for(let i=0;i<4;i++)add(0,-.06-.085*i,0,kind==='arms'?.099:.121,side);
+        if(action.closed&&!action.shove)add(0,-.36,0,.091,side);
+      }
+      if(action.closed&&action.wielded&&!action.shieldHeld&&!action.shove){
+        // Independent sweep history, shared blade geometry.
+        for(const sample of actor.weaponSamples())
+          add(0,sample.y,sample.z,sample.r,0,sample.bone);
       }
     }else{
       shield=actor.heldShield();
@@ -119,25 +131,66 @@ export function createCombatant(T,actor,action){
         }
       }
     }
-    target.guardCount=count;
+    if(action.shove)push.count=count;
+    target.guardCount=action.shove?0:count;
   };
   return target;
 }
 
-// Run after equipment IK, before contact sampling. Rigid gear follows its
-// parent bone. The shield poses use their existing grip solvers instead.
-export function poseDefense(rig,action){
-  const amount=action.block;
-  if(!amount||action.mode!=='ready')return;
-  const bracer=action.shieldHeld&&action.leftItem==='bracer';
-  if(action.shieldHeld&&!bracer)return;
-  for(let i=action.wielded||bracer?1:0;i<2;i++){
-    const arm=rig.arms[i].rotation,fore=rig.elbows[i].rotation;
-    const side=i?1:-1;
-    arm.x+=(-1.42-arm.x)*amount;
-    arm.y+=(-side*(bracer?.45:.27)+.37*action.guardSide-arm.y)*amount;
-    arm.z+=(side*.10-arm.z)*amount;
-    fore.x+=((bracer?-1.16:-1.39)-fore.x)*amount;
-    fore.y+=(side*.12-fore.y)*amount;
+// Aim relative to the actor rather than inheriting the full crouch and
+// shoulder twist. Preserve equipment sockets and the automatic guard pose.
+export function createDefensePose(T,rig,wrist){
+  const parent=new T.Quaternion(),goal=new T.Quaternion(),angles=new T.Euler();
+  function aim(i,amount,yaw,pitch,bend,roll){
+    const arm=rig.arms[i];
+    parent.identity();
+    for(let node=arm.parent;node!==rig.player;node=node.parent)parent.premultiply(node.quaternion);
+    goal.setFromEuler(angles.set(pitch,yaw,0,'YXZ')).premultiply(parent.invert());
+    arm.quaternion.slerp(goal,amount);
+    rig.elbows[i].quaternion.slerp(goal.setFromEuler(angles.set(-bend,roll,0)),amount);
   }
+  return function poseDefense(action){
+    if(action.mode!=='ready')return;
+    const plate=action.shieldHeld&&action.leftItem==='bracer';
+    const board=action.shieldHeld&&!plate;
+    const {closed,drive,block,guardSide}=action;
+    for(let i=0;i<2;i++){
+      const arm=rig.arms[i].rotation,fore=rig.elbows[i].rotation;
+      const side=i?1:-1;
+      if(!i&&action.wielded){
+        // Keep long shafts and the rear blade outside the left arm's path.
+        const long=action.item==='trident'||action.item==='scythe'||action.item==='twinblade';
+        if(closed&&!action.shieldHeld){
+          aim(0,closed,long?-.12:.22,-.94,1.03,long?.29:.43);
+          wrist.rotation.x*=1-closed;
+        }
+        arm.z-=.21*drive;
+        continue;
+      }
+      if(i&&board)continue; // shield IK owns this arm
+      if(action.shove){
+        if(!i&&action.shieldHeld){
+          arm.x+=.69*drive;
+          arm.z-=.38*drive;
+          fore.x-=.25*drive;
+        }else{
+          const extension=drive/Math.max(.001,action.evasion);
+          if(plate)aim(i,action.evasion,-.42,-.93-.51*extension,1.8-.84*extension,.23);
+          else aim(i,action.evasion,-side*.27,-.74-.63*extension,1.77-1.57*extension,side*.16);
+        }
+        continue;
+      }
+      if(!action.shieldHeld||plate&&i){
+        arm.x+=(-1.42-arm.x)*block;
+        arm.y+=(-side*(plate?.45:.27)+.37*guardSide-arm.y)*block;
+        arm.z+=(side*.10-arm.z)*block;
+        fore.x+=((plate?-1.16:-1.39)-fore.x)*block;
+        fore.y+=(side*.12-fore.y)*block;
+      }
+      if(closed){
+        if(plate&&i)aim(i,closed,-.58+.14*guardSide,-1.27,1.51,.36);
+        else aim(i,closed,-side*.4+.17*guardSide,-1.17,1.84,side*.15);
+      }
+    }
+  };
 }

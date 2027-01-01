@@ -124,6 +124,9 @@ for(const fps of [20,30,60]){
     assert.equal(action.sequence,0);
     opponent.action.update(.16,enemy.position,0);
     step();
+    // Let the closed guard lower before the first swing.
+    for(let i=0;i<Math.ceil(.14*fps)&&action.closed>0;i++)step();
+    if(!action.sequence)step();
     assert.equal(action.mode,'attack');
     assert.equal(defense.canIntercept(enemy),false);
     const seen=new Set();
@@ -166,4 +169,48 @@ test('training respects reactions, guard breaks and denied movement',async()=>{
   step();
   step();
   assert.equal(action.sequence,1);
+});
+
+test('repulsion needs frontal contact and counts overlapping palms only once',()=>{
+  const point=z=>({x:0,y:0,z});
+  const palm={from:point(.2),to:point(1.1),r:.09};
+  const pair=[{},{}];
+  const rig={player:actor(0),feet:pair,elbows:pair,
+    push:{samples:[palm,palm],count:2,forward:point(1)}};
+  const solve=createMelee({Vector3:class {}},rig);
+  const {action,defense:{manual}}=setup('shield');
+  const box=z=>({label:'Tronco',from:point(z),to:point(z),r:.16});
+  const other=createActions();
+  const target={position:point(1),action:other,regions:[box(.8)]};
+  const targets=new Set([target]);
+  function sweep(strength,resistance){
+    const events=[];
+    action.defenseHooks={strength:()=>strength};
+    other.defenseHooks={resistance:()=>resistance};
+    assert.ok(manual.press('R2'));
+    for(const t of [.15,.38,.5,.68]){
+      action.shoveTime=t;
+      solve(action,targets,(_,i,label,e)=>events.push(e));
+    }
+    manual.update(1);
+    assert.equal(action.sequence,0);
+    return events;
+  }
+  other.attack();
+  const hits=sweep(1,1);
+  assert.equal(hits.length,1);
+  const event=hits[0];
+  assert.equal(event.technique,'repulsion');
+  assert.equal(event.item,'shield');
+  assert.equal(event.lifeImpact,'low');
+  other.update(.03,target.position,0);
+  assert.equal(other.mode,'recover');
+  assert.ok(event.displacement>1);
+  assert.ok(sweep(.8,1)[0].displacement<event.displacement);
+  assert.equal(sweep(1,4)[0].displacement,0);
+  target.position.z=-1;
+  assert.equal(sweep(1,1).length,0);
+  target.position.z=3;
+  target.regions=[box(3)];
+  assert.equal(sweep(1,1).length,0);
 });

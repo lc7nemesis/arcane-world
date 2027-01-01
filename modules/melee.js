@@ -133,28 +133,37 @@ export function createMelee(T,rig){
   });
   let sequence=-1,previous=0;
   return function resolve(action,targets,report,weaponSamples){
-    const {strike,progress:t}=action;
-    const samples=action.wielded?weaponSamples:limbs[strike];
-    if(action.mode!=='attack'||!samples||!targets.size){sequence=-1;return;}
-    const window=action.motion?.active??null;
-    const open=window?.[0]??profile(strike).open;
-    const close=window?.[1]??profile(strike).close;
-    if(sequence!==action.sequence){
-      sequence=action.sequence;hit.clear();previous=t;
+    const {strike,shove}=action;
+    const t=shove?action.shoveTime:action.progress;
+    const samples=shove?rig.push.samples:action.wielded?weaponSamples:limbs[strike];
+    if((!shove&&action.mode!=='attack')||!samples||!targets.size){sequence=-1;return;}
+    const count=shove?rig.push.count:samples.length;
+    const window=action.motion?.active;
+    const open=shove ? .21 : window?.[0]??profile(strike).open;
+    const close=shove ? .54 : window?.[1]??profile(strike).close;
+    const serial=shove?-1-action.shoveId:action.sequence;
+    if(sequence!==serial){
+      sequence=serial;hit.clear();previous=t;
     }
     if(previous>=close)return;
-    for(const s of samples){
+    if(!shove)for(const s of samples){
       s.from.copy(s.to);
       s.to.set(0,s.y,s.z).applyMatrix4(s.bone.matrixWorld);
     }
     if(t>=open&&t>previous){
       const lo=Math.max(0,(open-previous)/(t-previous));
       const hi=Math.min(1,(close-previous)/(t-previous));
-      const seconds=(t-previous)*(action.motion?.duration??(strike<2?.43:.59));
+      const seconds=(t-previous)*(shove?.duration??action.motion?.duration??(strike<2?.43:.59));
       for(const target of targets){
         if(hit.has(target))continue;
         let earliest=Infinity,source,region;
-        for(const s of samples){
+        if(shove){
+          const p=rig.player.position,q=target.position;
+          const x=q.x-p.x,z=q.z-p.z,yaw=rig.player.rotation.y;
+          if(x*Math.sin(yaw)+z*Math.cos(yaw)<=.45*Math.hypot(x,z))continue;
+        }
+        for(let j=0;j<count;j++){
+          const s=samples[j];
           for(const box of target.regions){
             const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
             if(time<earliest){earliest=time;source=s;region=box;}
@@ -165,7 +174,8 @@ export function createMelee(T,rig){
         let intercepted=false;
         if(target.defense?.canIntercept(rig.player)){
           const facing=target.facing;
-          for(const s of samples){
+          for(let j=0;j<count;j++){
+            const s=samples[j];
             for(let i=0;i<target.guardCount;i++){
               const box=target.guards[i];
               const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
@@ -180,12 +190,31 @@ export function createMelee(T,rig){
         if(region){
           hit.add(target);
           const event=impact(action,source,region,earliest,seconds);
+          if(shove){
+            const strength=action.defenseHooks?.strength?.()??1;
+            const resistance=target.action?.defenseHooks?.resistance?.()??1;
+            const force=shove.force*Math.max(0,strength)/Math.max(.1,resistance);
+            event.intensity=Math.min(1.45,force*(.87+.18*Math.min(1,event.speed/3)));
+            event.item=action.shieldHeld?action.leftItem:null;
+            event.type='contusão';
+            event.modifier='R2';
+            event.surface=event.item??'palm';
+            event.technique='repulsion';
+            event.lifeImpact='low';
+            event.sequence=action.shoveId;
+            event.strike=0;
+            Object.assign(event.direction,rig.push.forward);
+          }
           event.outcome='direct';
           if(intercepted)target.defense.intercept(event);
+          if(shove){
+            const brace=event.outcome==='block'?(target.action.closed?1.34:1.04):.41;
+            event.displacement=Math.max(0,event.intensity-brace)*1.85;
+          }
           if(!intercepted)target.defense?.manual?.contact(event);
           target.action?.receiveImpact?.(event);
           target.reaction?.receive(event);
-          report(target,strike,event.region,event);
+          report(target,event.strike,event.region,event);
         }
       }
     }

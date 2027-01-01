@@ -140,12 +140,16 @@ function motion(T,rig,dock,model,target,foreQ,solve,attach){
     const y=hips.position.y+.132+.164*g+.028*step+.014*rock+.1*air;
     const z=.293-.025*block+.217*g-.951*tuck+.052*step;
     target.lerp(point.set(x,y,z),draw);
+    const compact=action.closed||0,drive=action.drive||0;
+    target.x-=.038*compact+.20*drive;
+    target.y+=.093*compact+.068*drive;
+    target.z-=.049*compact+.065*(action.shove?action.evasion:0)-.29*drive;
     target.x+=.42*lift;
     target.y+=.108*lift;
     solve(ease(t/.33),draw*(.26+.52*g-.59*force),dt);
     if(t<.34){attach(dock,false);return;}
     attach(elbows[1],true);
-    const facing=-.36-.91*g-.27*block+2.28*tuck;
+    const facing=-.36-.91*g-.27*block+2.28*tuck-.25*drive;
     const held=angles.set(-.038+.043*step,facing,.075+.053*rock+.08*air,'YXZ');
     pose.slerp(model.quaternion.setFromEuler(held),draw);
     model.quaternion.copy(foreQ).invert().multiply(pose);

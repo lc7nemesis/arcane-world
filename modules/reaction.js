@@ -16,6 +16,16 @@ export function createReaction(rig){
   const shift=['x','y','z'].map(key=>channel(hips.position,key));
   let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
   function receive(event){
+    react(event);
+    if(event.technique==='repulsion'){
+      const frame=player.parent.rotation.y,{x,z}=event.direction;
+      dx=event.displacement*(x*Math.cos(frame)-z*Math.sin(frame));
+      dz=event.displacement*(z*Math.cos(frame)+x*Math.sin(frame));
+      peak=Math.max(peak,.28);
+      duration=Math.max(duration,.47);
+    }
+  }
+  function react(event){
     const {strike,region,direction,type,intensity}=event;
     if(event.outcome==='block'||event.outcome==='break'){
       const broken=event.outcome==='break';
@@ -109,7 +119,12 @@ export function createReaction(rig){
     const travel=rise-before;
     if(travel>0&&tryStep){
       const p=player.position;
-      if(!tryStep(player,p.x+dx*travel,p.z+dz*travel))dx=dz=0;
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*travel/.065));
+      for(let i=0;i<steps;i++){
+        if(!tryStep(player,p.x+dx*travel/steps,p.z+dz*travel/steps)){
+          dx=dz=0;break;
+        }
+      }
     }
     for(const c of channels){
       c.base=c.object[c.key];

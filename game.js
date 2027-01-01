@@ -18,7 +18,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.48.0 — Floresta Planície
+// Arcane World V2.49.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -523,7 +523,7 @@ function movePlayer(dt,canEnter,floor){
  const radius=Math.hypot(x,z);
  const technique=actions.manual&&actions.manual!=='guard';
  if(technique)motor.reset();
- const scale=!technique&&radius>deadZone ? pace(radius,actions.manual?3.6:7)/radius*(actions.staggered?.24:1) : 0;
+ const scale=!technique&&radius>deadZone ? pace(radius,actions.manual?2.25:7)/radius*(actions.staggered?.24:1) : 0;
  const heading=lock.begin(player.position,yaw,actions,targets,motor);
  const s=Math.sin(heading), c=Math.cos(heading);
  const d=motor.advance(dt,(s*z-c*x)*scale,(c*z+s*x)*scale);
@@ -1163,8 +1163,8 @@ function updatePartner(dt){
     partner.action.mode==='ready'&&!partner.action.guard&&!partner.action.staggered)return;
  partner.train(dt,playerTarget,recoilStep);
  partnerFrame.updateMatrixWorld(true);
- if(actions.mode==='attack')partner.sample();
- if(partner.action.mode==='attack')playerTarget.sample();
+ if(actions.mode==='attack'||actions.shove||partner.action.shove)partner.sample();
+ if(partner.action.mode==='attack'||partner.action.shove||actions.shove)playerTarget.sample();
  if(partner.action.mode==='attack'||partner.reaction.active||partner.action.block||partner.action.manual)sun.shadow.needsUpdate=true;
 }
 function resolveStrike(){
@@ -1378,6 +1378,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.48.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.49.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

@@ -107,3 +107,24 @@ test('block absorbs less motion than a break and both poses recover',()=>{
   assert.ok(measure('block',.7)<measure('block',1.1));
   assert.ok(measure('block',1.1)<measure('break',1.3));
 });
+
+test('repulsion moves along the attack in short collision-checked steps',()=>{
+  for(const fps of [20,30,60]){
+    for(const limit of [.56,3]){
+      const {rig,reaction,step}=setup();
+      rig.player.parent.rotation.y=Math.PI/2;
+      reaction.receive({outcome:'direct',technique:'repulsion',displacement:1.6,
+        strike:0,region:'Tronco',direction:{x:1,y:0,z:0},type:'contusão',intensity:1.25});
+      for(let i=0;i<fps;i++)step(1/fps,({position:p},x,z)=>{
+        assert.ok(z>=p.z&&z-p.z<=.065001);
+        assert.ok(Math.abs(x)<1e-6);
+        if(z>limit)return false;
+        p.z=z;
+        return true;
+      });
+      const stop=Math.min(limit,1.6);
+      assert.ok(rig.player.position.z<=stop+1e-6&&rig.player.position.z>stop-.066);
+      assert.equal(reaction.active,false);
+    }
+  }
+});

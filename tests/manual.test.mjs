@@ -47,38 +47,49 @@ for(const fps of [20,30,60]){
 for(const item of [null,'shield','greatShield','bracer']){
   for(const armed of [false,true]){
     const gear=[item,armed?'colossal':null].filter(Boolean);
-    test('guard, break and timed reply with '+(gear.join(' + ')||'arms'),()=>{
+    test('closed guard, break and independent repulsion with '+(gear.join(' + ')||'arms'),()=>{
       const {manual,tick,defense,action,enemy,reaction}=setup(gear);
+      const costs=[];
+      action.defenseHooks={spend:(...args)=>costs.push(args)};
       assert.ok(manual.press());
-      defense.update(.13,0);
+      for(let i=0;i<60;i++)defense.update(1/30,2);
       assert.ok(defense.canIntercept(enemy));
+      assert.equal(action.closed,1);
+      assert.deepEqual(costs,[]);
+      const intensity=capacity[defense.kind]+.02;
+      const event={intensity};
+      defense.intercept(event);
+      assert.equal(event.outcome,'block');
+      assert.deepEqual(costs,[['absorb',intensity]]);
+      reaction.active=true;
+      tick(.2);
+      assert.equal(action.block,1);
+      reaction.active=false;
       manual.release();
+      assert.ok(!action.attack());
       defense.update(.25,0);
       assert.ok(!defense.canIntercept(enemy));
       assert.ok(manual.press('R2'));
-      tick(.13);
-      assert.ok(defense.canIntercept(enemy));
-      defense.intercept({intensity:capacity[defense.kind]});
-      reaction.active=true;
-      tick(.25);
-      assert.equal(action.sequence,0);
-      reaction.active=false;
-      tick(.04);
-      assert.equal(action.sequence,1);
-      assert.equal(action.wielded,armed);
+      assert.deepEqual(costs[1],['repulsion','high']);
+      tick(.24);
+      assert.ok(!defense.canIntercept(enemy));
+      assert.ok(action.drive>0&&!action.attack());
       assert.ok(!manual.press('L1'));
-      action.update(action.duration,{y:0},0);
-      assert.ok(manual.press('R2'));
-      tick(.1);
+      tick(.7);
+      assert.equal(action.sequence,0);
+      assert.equal(action.wielded,armed);
+      assert.equal(action.shove,null);
+      assert.ok(manual.press());
+      tick(.2);
       defense.intercept({intensity:1.45});
       assert.ok(defense.broken&&!action.manual);
       tick(.95);
-      assert.equal(action.sequence,1);
+      assert.equal(action.sequence,0);
     });
   }
 }
 
-test('missed timing and direct contact leave a vulnerable recovery',()=>{
+test('repulsion never queues an offensive attack even after contact',()=>{
   for(const direct of [true,false]){
     const {manual,action,defense,enemy,tick}=setup();
     assert.ok(!manual.press('L1+R1'));

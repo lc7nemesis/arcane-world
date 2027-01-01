@@ -29,8 +29,15 @@ export function createTraining(actor,target){
   const used=new Int32Array(5).fill(-10);
   let opening=false,retreat=0,flank=1,lastX,lastZ;
   const manual=target.defense.manual;
-  let watched=null,sequence=-1,decision=0,response=null;
-  function defend(other,distance){
+  let pushed=false,watched=null,sequence=-1,decision=0,response=null;
+  function defend(other,distance,aligned){
+    const crowded=zone(profileFor(action),distance)==='crowded';
+    const emergency=aligned&&distance<=1.33&&(crowded||distance<.94);
+    // Try once per crowding episode. A miss must not loop into more pushes.
+    if(distance>1.55)pushed=false;
+    if(emergency&&!pushed&&!action.manual&&(!incoming(other,distance)||decision>0)){
+      if(manual.press('R2')){pushed=true;return;}
+    }
     if(!incoming(other,distance)){
       manual.release();
       return;
@@ -43,7 +50,7 @@ export function createTraining(actor,target){
       // Mix tactics against repeated attacks, favour ducking under high arcs.
       const high=other.motion?.key===(other.wielded?'R1':'R2')||
         (!other.wielded&&other.motion?.key==='L1');
-      const crowded=zone(profileFor(action),distance)==='crowded';
+
       let best=-Infinity,choice=0;
       for(let i=0;i<options.length;i++){
         let score=Math.min(5,decision-used[i]);
@@ -51,16 +58,19 @@ export function createTraining(actor,target){
         if(i===1&&!high)score+=.24;
         if(i===2&&high)score+=.8;
         if(i===3&&crowded)score+=.38;
-        if(i===4&&other.motion.impulse<1.15)score+=.31;
+        if(i===4&&(!emergency||pushed))continue;
+        if(i===4&&emergency)score+=.31;
         if(score>best){best=score;choice=i;}
       }
       used[choice]=++decision;
       response=options[choice];
     }
     if(response===undefined||action.manual)return;
-    const until=(other.motion.active[0]-other.progress)*other.duration;
-    if(response==='R2'&&until>.105)return;
-    if(manual.press(response))response=undefined;
+    if(response==='R2'&&!emergency)return;
+    if(manual.press(response)){
+      if(response==='R2')pushed=true;
+      response=undefined;
+    }
   }
   return function train(dt,opponent,tryStep){
     const p=player.position,q=opponent.position;
@@ -72,8 +82,9 @@ export function createTraining(actor,target){
     target.reaction.restore();
     action.update(dt,p,p.y);
     if(action.mode==='ready'&&!target.reaction.active&&!action.staggered)
-      defend(opponent.action,distance);
-    manual.move(dt,tryStep);
+      defend(opponent.action,distance,
+        dx*Math.sin(player.rotation.y)+dz*Math.cos(player.rotation.y)>.87*distance);
+    manual.move(dt,tryStep,q);
     const ready=(!action.manual||action.manual==='guard')&&action.mode==='ready'&&!target.reaction.active&&!action.staggered;
     let moving=false;
     if(distance<=trainingRange&&distance>0){
@@ -98,7 +109,7 @@ export function createTraining(actor,target){
           const reposition=(press&&!intercept)||backing;
           if(reposition){
             const error=ideal-distance;
-            const speed=Math.min(backing?2.55:3.7,Math.sqrt(22*Math.abs(error)));
+            const speed=Math.min(action.manual?2.25:backing?2.55:3.7,Math.sqrt(22*Math.abs(error)));
             const forward=backing?-speed:speed;
             const side=backing?flank*1.18:0;
             const step=motor.advance(dt,forward*ux-side*uz,forward*uz+side*ux);
