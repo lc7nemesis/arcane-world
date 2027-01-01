@@ -1,4 +1,14 @@
+import {createActions} from './actions.js';
+import {strikeReach} from './melee.js';
 import {createMotor} from './locomotion.js';
+
+export function equipTrainingPartner(actor){
+  const gear=['colossal','shield'].map(item=>({item,model:actor.worldItem(item,actor.player)}));
+  const action=createActions(gear);
+  for(const {item,model} of gear)actor.receive(item,model);
+  actor.animate(1/30,0,0,actor.player.rotation.y,action);
+  return action;
+}
 
 // Keep pursuit local to the training encounter.
 export const trainingRange=8;
@@ -13,7 +23,7 @@ export function createTraining(actor,target){
   const {player}=actor,action=target.action;
   const motor=createMotor();
   const options=['R1','R2','L2','L1'];
-  let alternate=false,index=0,last=null;
+  let alternate=false,remaining=options.length,last=null;
 
   function attack(other,distance){
     let key=null;
@@ -22,12 +32,15 @@ export function createTraining(actor,target){
       // and a rising strike in close quarters. Avoid repeating a variant.
       const preferred=other.staggered||other.shieldHeld?'L1':
         other.mode==='attack'?'R1':distance<.92?'R2':null;
-      if(preferred&&preferred!==last)key=preferred;
-      else{
-        if(options[index]===last)index=(index+1)%options.length;
-        key=options[index];
-        index=(index+1)%options.length;
-      }
+      // Draw from the unused variants so a permanent shield cannot starve
+      // the other moves. Refill only after all four have been used.
+      if(!remaining)remaining=options.length;
+      const pick=options.indexOf(preferred);
+      const index=pick>=0&&pick<remaining&&preferred!==last?pick:
+        options[0]===last&&remaining>1?1:0;
+      key=options[index];
+      options[index]=options[--remaining];
+      options[remaining]=key;
     }
     if(action.attack(key)){
       if(key)last=key;
@@ -52,7 +65,10 @@ export function createTraining(actor,target){
         if(Math.abs(turn)<.35){
           const other=opponent.action;
           const shield=other.shieldHeld&&other.leftItem!=='bracer';
-          const spacing=shield?1.32:1.06;
+          // Approach inside the aim envelope. Only the swept blade can confirm a hit.
+          const spacing=action.wielded
+            ? strikeReach(action.nextStrike,action.item)*(shield?.83:.75)
+            : shield?1.32:1.06;
           if(distance>spacing+.06){
             const speed=Math.min(3.7,Math.sqrt(24*(distance-spacing)));
             const step=motor.advance(dt,speed*dx/distance,speed*dz/distance);

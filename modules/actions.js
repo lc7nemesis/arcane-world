@@ -8,7 +8,7 @@ const impulse = 7.4;
 const anticipation = .1;
 const recovery = .19;
 
-export function createActions() {
+export function createActions(initialGrip=[]) {
   let next = 0, queued = false, elapsed = 0, velocity = 0;
   const guard = createGuard();
   // Ownership, handling progress and completed grip have separate lifetimes.
@@ -178,6 +178,14 @@ export function createActions() {
     state.progress = carry/state.duration;
     queued = false;
   }
+  // Spawn only. Subsequent changes always use the normal grip animations.
+  for(const {item,model} of initialGrip){
+    if(!state.acquire(item,model))throw new Error('Invalid initial equipment: '+item);
+  }
+  wielded=possessions.has(ATTACK);
+  shieldHeld=possessions.has(DEFENSE);
+  state.carry=Number(wielded);
+  state.shieldCarry=Number(shieldHeld);
   return state;
 }
 

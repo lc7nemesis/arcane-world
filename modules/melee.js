@@ -9,7 +9,7 @@ const weapons={
   colossal:{reach:2.6,weight:1.24},twinblade:{reach:2.07,weight:1.03},
   scythe:{reach:2.26,weight:1.14},trident:{reach:2.64,weight:1.08}
 };
-const range=(strike,item)=>weapons[item]?.reach??profile(strike).reach;
+export const strikeReach=(strike,item)=>weapons[item]?.reach??profile(strike).reach;
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 
 export function selectOpponent(origin,heading,strike,targets,item){
@@ -18,7 +18,7 @@ export function selectOpponent(origin,heading,strike,targets,item){
   for(const target of targets){
     const p=target.position,dx=p.x-origin.x,dz=p.z-origin.z;
     const distance=Math.hypot(dx,dz);
-    if(!distance||distance>range(strike,item)||Math.abs(p.y-origin.y)>.6)continue;
+    if(!distance||distance>strikeReach(strike,item)||Math.abs(p.y-origin.y)>.6)continue;
     const dot=(dx*fx+dz*fz)/distance;
     if(dot>alignment||(dot===alignment&&distance<nearest)){
       best=target;alignment=dot;nearest=distance;
@@ -42,7 +42,7 @@ export function createAim(){
         turn=0;
         if(pending&&targets.has(pending)){
           const dx=pending.position.x-origin.x,dz=pending.position.z-origin.z;
-          if(Math.hypot(dx,dz)<=range(action.variant?0:action.strike,action.wielded&&action.item)){
+          if(Math.hypot(dx,dz)<=strikeReach(action.variant?0:action.strike,action.wielded&&action.item)){
             const delta=Math.atan2(dx,dz)-yaw;
             turn=Math.atan2(Math.sin(delta),Math.cos(delta));
           }

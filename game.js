@@ -1,7 +1,7 @@
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
 import {createCombatant} from './modules/defense.js';
-import {createTraining,trainingRange} from './modules/training.js';
+import {createTraining,equipTrainingPartner,trainingRange} from './modules/training.js';
 import {createAim} from './modules/melee.js';
 import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
@@ -17,7 +17,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.44.0 — Floresta Planície
+// Arcane World V2.45.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -1118,10 +1118,11 @@ function showTrainingPartner(){
   const x=bridgeAxis-3,z=spawnZ+4;
   actor.player.position.set(x,groundY(x,z),z);
   actor.player.rotation.y=Math.atan2(3,-4);
-  batchArticulatedActor(THREE,actor.player);
+  batchArticulatedActor(THREE,actor.player,actor.rig.sleeve);
+  const loadout=equipTrainingPartner(actor);
   rigidExit(partnerFrame);
   partnerFrame.updateMatrixWorld(true);
-  partner=createCombatant(THREE,actor,createActions());
+  partner=createCombatant(THREE,actor,loadout);
   partner.train=createTraining(actor,partner);
   partner.resolve=actor.resolve;
   partner.sample();
@@ -1345,6 +1346,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.44.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.45.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

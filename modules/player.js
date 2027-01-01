@@ -14,7 +14,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   // Pose target for gait, guard and actions. The spine resolves it per joint.
   const chest=new THREE.Object3D();
   player.scale.setScalar(1.15);
-  const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape};
+  const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
   function worldItem(item,parent){
     const model=equipment.get(item).model(THREE,parent,mat,mesh);
     bakeJoint(THREE,model,finishes);
@@ -78,11 +78,12 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
 }
 
 // One joint per rigid piece keeps the material batches articulated.
-export function batchArticulatedActor(T,root){
+export function batchArticulatedActor(T,root,sleeve){
   root.updateWorldMatrix(true,true);
   const inverse=root.matrixWorld.clone().invert(),groups=new Map();
   root.traverseVisible(node=>{
-    if(!node.isMesh||node.isSkinnedMesh)return;
+    // The right sleeve switches its draw range when the articulated fist takes over.
+    if(!node.isMesh||node.isSkinnedMesh||node.geometry===sleeve)return;
     const material=node.material;
     if(!groups.has(material))groups.set(material,[]);
     groups.get(material).push(node);
