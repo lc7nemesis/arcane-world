@@ -1,3 +1,4 @@
+import { trident } from './trident.js';
 import { scythe } from './scythe.js';
 import { twinblade } from './twinblade.js';
 import { colossal } from './colossal.js';
@@ -19,6 +20,7 @@ export const equipment = new Map([
   ['colossal', {category:ATTACK,...colossal}],
   ['twinblade', {category:ATTACK,...twinblade}],
   ['scythe', {category:ATTACK,...scythe}],
+  ['trident', {category:ATTACK,...trident}],
   ['sword', {category:ATTACK,label:'espada',style:oneHand, model:createSword}],
   ['shield', {category:DEFENSE,label:'escudo',style:lightShield, model:createShield}]
 ]);

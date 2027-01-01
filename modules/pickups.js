@@ -37,6 +37,7 @@ const footprints={
   colossal:{pivot:.73,span:1.86,thickness:x=>x<-.82 ? .049 : x<-.54 ? .044 : .018},
   twinblade:{pivot:0,span:2.18,thickness:x=>Math.abs(x)<.24 ? .048 : .021},
   axe:{pivot:.48,span:1.36,thickness:x=>x>.53 ? 0 : x>.26 && x<.38 ? .074 : x<-.63 ? .041 : .03},
+  trident:{pivot:.28,span:2.82,thickness:x=>x>.63 && x<.85 ? .06 : x<-1.28 ? .05 : .032},
   scythe:{pivot:.16,span:2.31,thickness:x=>x>.9 ? .062 : x<-1.05 ? .048 : .033}
 };
 
