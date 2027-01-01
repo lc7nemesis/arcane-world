@@ -1,3 +1,4 @@
+import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
 import {createCombatant} from './modules/defense.js';
 import {createTraining,trainingRange} from './modules/training.js';
@@ -16,7 +17,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.43.1 — Floresta Planície
+// Arcane World V2.44.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -498,7 +499,7 @@ function resetView(){
  distance=5.8;
  drag=null;
 }
-const motor=createMotor();
+const motor=createMotor(),lock=createLockOn(trainingRange);
 const input=new THREE.Vector2();
 function movementInput(){
  const x=joy.x+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
@@ -512,19 +513,25 @@ function movePlayer(dt,canEnter,floor){
  const {x,y:z}=movementInput();
  const radius=Math.hypot(x,z);
  const scale=radius>deadZone ? pace(radius)/radius*(actions.staggered?.24:1) : 0;
- const s=Math.sin(yaw), c=Math.cos(yaw);
+ const heading=lock.begin(player.position,yaw,actions,targets,motor);
+ const s=Math.sin(heading), c=Math.cos(heading);
  const d=motor.advance(dt,(s*z-c*x)*scale,(c*z+s*x)*scale);
+ lock.curve(d);
  const p=player.position, oldX=p.x, oldZ=p.z;
  player.rotation.y=yaw;
- const blockedX=d.x!==0 && !canEnter(p.x+d.x,p.z);
+ // A valid chord can have an invalid axis-aligned intermediate point.
+ const clear=lock.target&&d.x&&d.z&&canEnter(p.x+d.x,p.z+d.z);
+ const blockedX=!clear&&d.x!==0 && !canEnter(p.x+d.x,p.z);
  if(!blockedX)p.x+=d.x;
- const blockedZ=d.z!==0 && !canEnter(p.x,p.z+d.z);
+ const blockedZ=!clear&&d.z!==0 && !canEnter(p.x,p.z+d.z);
  if(!blockedZ)p.z+=d.z;
  motor.block(blockedX,blockedZ);
+ yaw=lock.face(p,yaw,dt);
  updateBody(dt,oldX,oldZ,floor ? floor(p.x,p.z) : 0);
  return radius>deadZone || p.x!==oldX || p.z!==oldZ;
 }
 function rotateView(dx,dy){
+ if(lock.target)return;
  if(first || hasMovementInput()){
   yaw-=dx*.006;
   pitch=THREE.MathUtils.clamp(pitch+dy*.004,first?-1.2:-.08,first?1.2:.65);
@@ -583,19 +590,26 @@ function cameraBlocked(x,y,z){
 }
 function placeCamera(dt,moving){
  const p=player.position;
- if(first){
+ const tracking=lock.camera(p,yaw,dt),weight=lock.blend;
+ if(first&&!weight){
+  player.visible=false;
   camera.position.copy(p);
   camera.position.y+=2.12;
   viewDirection.set(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
   camera.lookAt(focus.copy(camera.position).add(viewDirection));
   return;
  }
- follow(dt,moving);
- const angle=yaw+orbit, slope=Math.tan(THREE.MathUtils.clamp(pitch+tilt,-.08,.65));
+ follow(dt,moving||!!lock.target);
+ const angle=tracking+orbit;
+ const elevation=THREE.MathUtils.clamp(pitch+tilt,first?-1.2:-.08,first?1.2:.65);
+ const boomPitch=first?.24:elevation;
+ const slope=Math.tan(boomPitch+weight*(.42-.012*lock.span-boomPitch));
  viewDirection.set(Math.sin(angle),0,Math.cos(angle));
  focus.copy(p);
- focus.y+=1.85;
- const limit=libraryRoom?5.8:5.8-2.3*caveDarkness(p.z);
+ const baseHeight=first?2.12:1.85;
+ focus.y+=baseHeight+weight*(1.47-baseHeight);
+ const freeDistance=libraryRoom?5.8:5.8-2.3*caveDarkness(p.z);
+ const limit=freeDistance+weight*(4.35+.29*lock.span-freeDistance);
  nearby.length=0;
  if(!libraryRoom){
   const range=limit+.25;
@@ -615,9 +629,19 @@ function placeCamera(dt,moving){
   }
  }
  distance=Math.min(allowed, distance+(allowed-distance)*(1-Math.exp(-dt*9)));
- camera.position.copy(focus).addScaledVector(viewDirection,-distance);
- camera.position.y+=slope*distance;
- focus.addScaledVector(viewDirection,1.2);
+ const back=first?distance*weight:distance;
+ player.visible=!first||weight>.55;
+ camera.position.copy(focus).addScaledVector(viewDirection,-back);
+ // When a wall shortens the boom, gain height to keep the feet in view.
+ camera.position.y+=slope*back+weight*Math.max(0,2.9-distance)*(1+.08*lock.span);
+ const lead=1.2+weight*(.45*lock.span-1.2);
+ focus.addScaledVector(viewDirection,lead*(1-weight));
+ if(weight){
+  focus.x+=Math.sin(yaw)*lead*weight;
+  focus.z+=Math.cos(yaw)*lead*weight;
+  focus.y-=.29*weight;
+ }
+ if(first)focus.y-=Math.tan(elevation)*lead*(1-weight);
  if(libraryRoom)camera.lookAt(focus);
 }
 const button=document.createElement('button');button.textContent='Visão: terceira pessoa';button.style.cssText='position:fixed;left:8px;top:115px;z-index:1000;background:#303c39;color:white;border:1px solid #a98b50;padding:8px;border-radius:5px';document.body.append(button);button.onclick=()=>{resetView();first=!first;pitch=first?0:.24;player.visible=!first;button.textContent=first?'Visão: primeira pessoa':'Visão: terceira pessoa';};
@@ -1220,7 +1244,7 @@ function requestAction(name){
  if(modifiers.size>1)return;
  const key=modifiers.size?modifiers.values().next().value:null;
  const strike=key?0:actions.nextStrike;
- if(!actions.attack(key)||libraryRoom)return;
+ if(!actions.attack(key)||libraryRoom||lock.target)return;
  const input=movementInput();
  const heading=yaw+(input.length()>deadZone?Math.atan2(-input.x,input.y):0);
  aim.request(player.position,heading,strike,targets,actions.wielded&&actions.item);
@@ -1245,7 +1269,7 @@ function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  playerTarget.reaction.restore();
  actions.update(dt,p,floor);
- player.rotation.y=aim.facing(p,yaw,actions,targets);
+ player.rotation.y=lock.target?yaw:aim.facing(p,yaw,actions,targets);
  const enemy=!libraryRoom&&targets.has(partner)?partner:null;
  playerTarget.defense.update(dt,dt?Math.hypot(p.x-oldX,p.z-oldZ)/dt:0,enemy?.actor,enemy?.action);
  animate(dt,p.x-oldX,p.z-oldZ,yaw,actions);
@@ -1307,7 +1331,7 @@ function updateShadowCache(){
  }
 }
 function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
-if(first)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
+if(first&&!lock.blend)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
 stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
 let sliceStart=performance.now();
@@ -1321,6 +1345,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.43.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.44.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

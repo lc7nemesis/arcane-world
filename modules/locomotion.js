@@ -12,6 +12,11 @@ export function createMotor({ acceleration=34, braking=62, steering=52 }={}) {
   const step={x:0,z:0};
   return {
     reset(){ vx=vz=0; },
+    rotate(angle){
+      const c=Math.cos(angle),s=Math.sin(angle),x=vx;
+      vx=c*x+s*vz;
+      vz=c*vz-s*x;
+    },
     advance(dt,x,z){
       const ax=x-vx, az=z-vz;
       const delta=Math.hypot(ax,az);
