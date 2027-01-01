@@ -303,3 +303,63 @@ test('great shield leaves the right fist and both kicks available',()=>{
   assert.equal(actor.toggleShield(),false);
   assert.equal(actor.shieldHeld,true);
 });
+
+for(const weapon of ['sword','axe','colossal','twinblade','scythe','trident']){
+  test('bracer replaces either shield without changing '+weapon,()=>{
+    const {actor,add,exchange,request,world}=setup();
+    assert.ok(request(add(weapon)));
+    const offensive=actor.possession(ATTACK);
+    assert.ok(actor.toggleGrip());
+    actor.update(1.4,position,0);
+    const light=add('shield');
+    assert.ok(request(light));
+    for(const item of ['bracer','greatShield','bracer']){
+      const previous=actor.possession(DEFENSE);
+      assert.ok(actor.toggleShield());
+      actor.update(1.3,position,0);
+      const incoming=world.nearest(position) ?? add(item);
+      assert.equal(incoming.item,item);
+      assert.equal(exchange.offer(incoming).command,'TROCAR');
+      assert.ok(request(incoming));
+      assert.equal(actor.mode,'shield');
+      actor.update(1.3,position,0);
+      assert.ok(exchange.update(position));
+      assert.equal(actor.leftItem,item);
+      assert.equal(actor.shieldHeld,false);
+      assert.equal(actor.possession(ATTACK),offensive);
+      assert.equal(actor.wielded,true);
+      assert.equal(world.nearest(position).model,previous.model);
+      if(previous.item==='shield')world.take(world.nearest(position),position,()=>true);
+    }
+    assert.ok(actor.toggleShield());
+    actor.update(1,position,0);
+    for(const index of [0,1,2,3,0]){
+      assert.ok(actor.attack());
+      assert.equal(actor.strike,index);
+      actor.update(1.4,position,0);
+    }
+    actor.update(6,position,0);
+    assert.equal(actor.shieldHeld,true);
+    assert.equal(actor.wielded,true);
+  });
+}
+
+test('bracer leaves both punches and kicks available, worn or stored',()=>{
+  const {actor,add,request,exchange}=setup();
+  const bracer=add('bracer');
+  assert.equal(exchange.offer(bracer).command,'ADQUIRIR');
+  assert.ok(request(bracer));
+  for(const worn of [false,true,false]){
+    if(actor.shieldHeld!==worn){
+      assert.ok(actor.toggleShield());
+      assert.equal(actor.jump(),false);
+      actor.update(1,position,0);
+    }
+    for(const index of [0,1,2,3]){
+      assert.ok(actor.attack());
+      assert.equal(actor.strike,index);
+      actor.update(1,position,0);
+      assert.equal(actor.shieldHeld,worn);
+    }
+  }
+});
