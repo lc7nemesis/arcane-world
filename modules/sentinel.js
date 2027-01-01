@@ -8,16 +8,24 @@ export function hitsSentinel(dx,z,pad){
 
 // The paving uses the plain's own triangles. Keep the same positions,
 // normals and collision surface all the way from the threshold to the plinth.
-export function pave(T,strip,rng){
-  const g=strip.geometry,land=[],path=[],idx=g.index.array;
+export function groupPaving(g){
+  const land=[],path=[],idx=g.index.array,halfWidth=5;
   for(let i=0;i<idx.length;i+=6){
-    const x=g.attributes.uv.getX(idx[i])*8;
-    const dst=x>=-5&&x<5?path:land;
+    // Use opposite corners to classify each whole cell exactly once.
+    const a=idx[i],b=idx[i+4];
+    const x=(g.attributes.uv.getX(a)+g.attributes.uv.getX(b))*4;
+    const z=(g.attributes.position.getZ(a)+g.attributes.position.getZ(b))*.5;
+    const dst=Math.abs(x)<halfWidth||Math.abs(z-station)<halfWidth?path:land;
     for(let j=0;j<6;j++)dst.push(idx[i+j]);
   }
   g.setIndex(land.concat(path));
   g.addGroup(0,land.length,0);
   g.addGroup(land.length,path.length,1);
+}
+
+export function pave(T,strip,rng){
+  const g=strip.geometry;
+  groupPaving(g);
   const random=rng(8726),c=document.createElement('canvas');
   c.width=c.height=512;
   const ctx=c.getContext('2d'),pixels=ctx.createImageData(512,512);

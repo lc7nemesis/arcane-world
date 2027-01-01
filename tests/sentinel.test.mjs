@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {station,radius,hitsSentinel} from '../modules/sentinel.js';
+import {station,radius,hitsSentinel,groupPaving} from '../modules/sentinel.js';
 import {farBank} from '../modules/passage.js';
 
 test('the pedestal is centered twenty metres past the deck and can be circled',()=>{
@@ -14,5 +14,30 @@ test('the pedestal is centered twenty metres past the deck and can be circled',(
         assert.equal(hitsSentinel(r*Math.sin(a),station+r*Math.cos(a),pad),margin<0);
       }
     }
+  }
+});
+
+test('the ten-metre crosswalk spans both edges without duplicating the entrance cells',()=>{
+  const array=[],groups=[];
+  for(let j=0;j<10;j++)for(let i=0;i<60;i++){
+    const a=j*61+i,b=a+61;
+    array.push(a,b,a+1,b,b+1,a+1);
+  }
+  const g={
+    attributes:{
+      uv:{getX:i=>(i%61-30)*2.5/8},
+      position:{getZ:i=>farBank+Math.floor(i/61)*2.5}
+    },
+    index:{array},
+    setIndex(indices){this.index.array=indices;},
+    addGroup(start,count,material){groups.push([start,count,material]);}
+  };
+  groupPaving(g);
+  const paved=new Set();
+  for(let i=groups[1][0];i<g.index.array.length;i+=6)paved.add(g.index.array[i]);
+  assert.equal(g.index.array.length,array.length);
+  assert.equal(paved.size,60*4+4*6);
+  for(let j=0;j<10;j++)for(let i=0;i<60;i++){
+    assert.equal(paved.has(j*61+i),j>=6||(i>=28&&i<32));
   }
 });
