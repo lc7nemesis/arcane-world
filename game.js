@@ -14,7 +14,7 @@ import { createExchange } from './modules/exchange.js';
 import { ATTACK, DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.39.1 — Floresta Planície
+// Arcane World V2.40.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -1076,7 +1076,7 @@ function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind===
 function libraryFree(x,z){const forge=libraryRoom?.userData.kind==='forge';return (forge?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<18.2)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
 const actions=createActions();
 const targets=new Set();
-const aim=createAim(),weaponTargets=new Set();
+const aim=createAim();
 const partnerFrame=new THREE.Group();
 let partner;
 function showTrainingPartner(){
@@ -1095,9 +1095,8 @@ function showTrainingPartner(){
  scene.add(partnerFrame);
  targets.add(partner);
 }
-function onContact(target,strike,region,x,y,z){
- target.reaction?.hit(strike,region,x,y,z);
- notify('Acerto • '+region);
+function onContact(target,strike,region,event){
+ notify('Acerto • '+region+' • '+event.type);
 }
 function recoilStep(actor,x,z){
  const p=player.position;
@@ -1117,7 +1116,7 @@ function updatePartner(dt){
  if(!partner.reaction.active)partner.sample();
 }
 function resolveStrike(){
- resolve(actions,actions.wielded?weaponTargets:targets,onContact);
+ resolve(actions,targets,onContact);
 }
 const equipButton=document.getElementById('equip');
 const weaponIcon=equipButton.querySelector('path');
@@ -1203,10 +1202,10 @@ equipButton.addEventListener('click',()=>{
 function requestAction(name){
  if(libraryBusy||portrait.matches||document.hidden)return;
  const strike=actions.nextStrike;
- if(!actions[name]()||name!=='attack'||actions.wielded)return;
+ if(!actions[name]()||name!=='attack'||libraryRoom)return;
  const input=movementInput();
  const heading=yaw+(input.length()>deadZone?Math.atan2(-input.x,input.y):0);
- aim.request(player.position,heading,strike,targets);
+ aim.request(player.position,heading,strike,targets,actions.wielded&&actions.item);
 }
 for(const name of ['jump','attack']){
  const control=document.getElementById(name);
@@ -1233,7 +1232,7 @@ function updateBody(dt,oldX,oldZ,floor){
  if(result===null)refreshPickup();
  else completePickup(result);
 }
-function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const moving=movePlayer(dt,libraryFree);resolveStrike();placeCamera(dt,moving);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
+function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const moving=movePlayer(dt,libraryFree);placeCamera(dt,moving);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
 
 const clock=new THREE.Clock();let lastMap=0;renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
 const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().normalize(),lightRight=new THREE.Vector3(0,1,0).cross(lightAxis).normalize(),lightUp=lightAxis.clone().cross(lightRight),lightAnchor=new THREE.Vector3();
@@ -1310,6 +1309,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.39.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.40.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

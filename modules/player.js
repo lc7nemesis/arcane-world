@@ -60,8 +60,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   }
   animate(1/30,0,0,0);
   function resolve(action,targets,onHit){
-    if(equipped && action.wielded)equipped.detect(action,targets,onHit);
-    else detect(action,targets,onHit);
+    detect(action,targets,onHit,equipped?.samples);
   }
   function receive(item,model){
     if(equipment.get(item).category===DEFENSE)return fitShield(item,model);

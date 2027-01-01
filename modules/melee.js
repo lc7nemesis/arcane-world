@@ -3,15 +3,22 @@
 const punches={reach:1.24,open:.35,close:.59,radius:.09};
 const kicks={reach:1.39,open:.36,close:.64,radius:.115};
 const profile=strike=>strike<2?punches:kicks;
+// Assistance range and impulse tuning never determine whether a hit lands.
+const weapons={
+  sword:{reach:2.12,weight:.92},axe:{reach:1.99,weight:1.19},
+  colossal:{reach:2.6,weight:1.24},twinblade:{reach:2.07,weight:1.03},
+  scythe:{reach:2.26,weight:1.14},trident:{reach:2.64,weight:1.08}
+};
+const range=(strike,item)=>weapons[item]?.reach??profile(strike).reach;
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 
-export function selectOpponent(origin,heading,strike,targets){
+export function selectOpponent(origin,heading,strike,targets,item){
   const fx=Math.sin(heading),fz=Math.cos(heading);
   let best=null,alignment=.34,nearest=Infinity;
   for(const target of targets){
     const p=target.position,dx=p.x-origin.x,dz=p.z-origin.z;
     const distance=Math.hypot(dx,dz);
-    if(!distance||distance>profile(strike).reach||Math.abs(p.y-origin.y)>.6)continue;
+    if(!distance||distance>range(strike,item)||Math.abs(p.y-origin.y)>.6)continue;
     const dot=(dx*fx+dz*fz)/distance;
     if(dot>alignment||(dot===alignment&&distance<nearest)){
       best=target;alignment=dot;nearest=distance;
@@ -25,17 +32,17 @@ export function selectOpponent(origin,heading,strike,targets){
 export function createAim(){
   let pending=null,sequence=-1,turn=0;
   return {
-    request(origin,heading,strike,targets){
-      pending=selectOpponent(origin,heading,strike,targets);
+    request(origin,heading,strike,targets,item){
+      pending=selectOpponent(origin,heading,strike,targets,item);
     },
     facing(origin,yaw,action,targets){
-      if(action.mode!=='attack'||action.wielded)return yaw;
+      if(action.mode!=='attack')return yaw;
       if(sequence!==action.sequence){
         sequence=action.sequence;
         turn=0;
         if(pending&&targets.has(pending)){
           const dx=pending.position.x-origin.x,dz=pending.position.z-origin.z;
-          if(Math.hypot(dx,dz)<=profile(action.strike).reach){
+          if(Math.hypot(dx,dz)<=range(action.strike,action.wielded&&action.item)){
             const delta=Math.atan2(dx,dz)-yaw;
             turn=Math.atan2(Math.sin(delta),Math.cos(delta));
           }
@@ -43,7 +50,8 @@ export function createAim(){
         pending=null;
       }
       const t=action.progress;
-      return yaw+turn*smooth(t/.35)*smooth((1-t)/.32);
+      const wind=action.wielded?action.style.active[0]:.35;
+      return yaw+turn*smooth(t/wind)*smooth((1-t)/.32);
     }
   };
 }
@@ -93,31 +101,72 @@ export function createBodyTarget(T,rig){
   }};
 }
 
+// All vectors in the contact record are in world space. Only confirmed
+// contacts allocate a record, which the recipient can retain independently.
+function impact(action,sample,box,time,seconds){
+  const a=sample.from,b=sample.to,c=box.from,d=box.to;
+  const x=b.x-a.x-(d.x-c.x),y=b.y-a.y-(d.y-c.y),z=b.z-a.z-(d.z-c.z);
+  const distance=Math.hypot(x,y,z),speed=distance/seconds;
+  const nx=a.x-c.x+x*time,ny=a.y-c.y+y*time,nz=a.z-c.z+z*time;
+  const normal=Math.hypot(nx,ny,nz)||1;
+  const point={
+    x:c.x+(d.x-c.x)*time+nx/normal*box.r,
+    y:c.y+(d.y-c.y)*time+ny/normal*box.r,
+    z:c.z+(d.z-c.z)*time+nz/normal*box.r
+  };
+  const direction=distance>1e-7?{x:x/distance,y:y/distance,z:z/distance}
+    :{x:-nx/normal,y:-ny/normal,z:-nz/normal};
+  const item=action.wielded?action.item:null;
+  const type=!item?'contusão':item==='trident'&&action.strike!==2?'perfuração':'corte';
+  const weight=item?weapons[item].weight:action.strike>=2?1.27:1;
+  const intensity=Math.min(1.45,weight*(.63+.61*speed/(speed+6)));
+  return {item,strike:action.strike,sequence:action.sequence,surface:sample.id,
+    region:box.label,point,direction,speed,type,intensity};
+}
+
 export function createMelee(T,rig){
-  const from=new T.Vector3(),to=new T.Vector3(),hit=new Set();
+  const hit=new Set();
+  const limbs=Array.from({length:4},(_,i)=>{
+    const kick=i>=2;
+    return [{bone:(kick?rig.feet:rig.elbows)[i%2],y:kick?-.05:-.32,z:kick?.12:0,
+      r:profile(i).radius,id:i,from:new T.Vector3(),to:new T.Vector3()}];
+  });
   let sequence=-1,previous=0;
-  return function resolve(action,targets,report){
-    if(action.mode!=='attack'||action.wielded||!targets.size){sequence=-1;return;}
+  return function resolve(action,targets,report,weaponSamples){
     const {strike,progress:t}=action;
-    const kick=strike>=2,limb=(kick?rig.feet:rig.elbows)[strike%2];
-    const {open,close,radius}=profile(strike);
-    to.set(0,kick?-.05:-.32,kick?.12:0).applyMatrix4(limb.matrixWorld);
+    const samples=action.wielded?weaponSamples:limbs[strike];
+    if(action.mode!=='attack'||!samples||!targets.size){sequence=-1;return;}
+    const open=action.wielded?action.style.active[0]:profile(strike).open;
+    const close=action.wielded?action.style.active[1]:profile(strike).close;
     if(sequence!==action.sequence){
       sequence=action.sequence;hit.clear();previous=t;
     }
-    if(previous<close&&t>=open&&t>previous){
+    if(previous>=close)return;
+    for(const s of samples){
+      s.from.copy(s.to);
+      s.to.set(0,s.y,s.z).applyMatrix4(s.bone.matrixWorld);
+    }
+    if(t>=open&&t>previous){
       const lo=Math.max(0,(open-previous)/(t-previous));
       const hi=Math.min(1,(close-previous)/(t-previous));
+      const seconds=(t-previous)*(action.style?.duration[strike]??(strike<2?.43:.59));
       for(const target of targets){
         if(hit.has(target))continue;
-        let earliest=Infinity,region;
-        for(const box of target.regions){
-          const time=contactTime(from,to,box.from,box.to,radius+box.r,lo,hi);
-          if(time<earliest){earliest=time;region=box.label;}
+        let earliest=Infinity,source,region;
+        for(const s of samples){
+          for(const box of target.regions){
+            const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
+            if(time<earliest){earliest=time;source=s;region=box;}
+          }
         }
-        if(region){hit.add(target);report(target,strike,region,to.x-from.x,to.y-from.y,to.z-from.z);}
+        if(region){
+          hit.add(target);
+          const event=impact(action,source,region,earliest,seconds);
+          target.reaction?.receive(event);
+          report(target,strike,event.region,event);
+        }
       }
     }
-    from.copy(to);previous=t;
+    previous=t;
   };
 }

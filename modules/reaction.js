@@ -15,7 +15,11 @@ export function createReaction(rig){
   const thigh=legs.map(joint),knee=knees.map(joint),ankle=feet.map(joint);
   const shift=['x','y','z'].map(key=>channel(hips.position,key));
   let elapsed=0,duration=0,peak=0,applied=false,dx=0,dz=0;
-  function hit(strike,region,x,y,z){
+  function receive(event){
+    const {strike,region,direction,type,intensity}=event;
+    hit(strike,region,direction.x,direction.y,direction.z,type,intensity);
+  }
+  function hit(strike,region,x,y,z,type='contusão',power){
     // World sweep -> map coordinates -> actor's anatomical axes.
     const frame=player.parent.rotation.y;
     const length=Math.hypot(x,y,z)||1;
@@ -24,17 +28,24 @@ export function createReaction(rig){
     const yaw=player.rotation.y;
     const side=mx*Math.cos(yaw)-mz*Math.sin(yaw);
     const front=mz*Math.cos(yaw)+mx*Math.sin(yaw);
-    const kick=strike>=2,force=kick?1.32:1;
+    const kick=type==='contusão'&&strike>=2,force=power??(kick?1.32:1);
+    const cut=type==='corte',thrust=type==='perfuração';
     const cranial=region==='Cabeça',arm=region.startsWith('Braço'),leg=region.startsWith('Perna');
     const i=region.includes('esquerd')?1:0,sign=i?1:-1;
     for(const c of channels){c.start=c.value;c.goal=0;}
     elapsed=0;duration=kick?.54:.41;peak=kick?.118:.09;
-    const recoil=(kick?.094:.052)*(arm?.65:1);
+    // Cuts lead with rotation. Thrusts drive the torso back along the shaft.
+    if(power!==undefined){
+      duration=(cut?.39:thrust?.36:.32)+.105*force;
+      peak=(thrust?.06:cut?.072:.09)*Math.sqrt(force);
+    }
+    const push=power===undefined?(kick?.094:.052):force*(thrust?.079:cut?.042:kick?.071:.052);
+    const recoil=push*(arm?.65:1);
     dx=mx*recoil;dz=mz*recoil;
     const lean=force*(arm?.45:leg?.55:cranial?.65:1);
-    const pitch=lean*(.17*front-.09*y/length);
-    const twist=lean*(.19*side+(arm?-.12*sign*front:0));
-    const roll=lean*(-.16*side+(leg?sign*.13:0));
+    const pitch=lean*(thrust?1.24:1)*(.17*front-.09*y/length);
+    const twist=lean*(cut?1.55:thrust?.52:1)*(.19*side+(arm?-.12*sign*front:0));
+    const roll=lean*(cut?1.29:1)*(-.16*side+(leg?sign*.13:0));
     for(let j=0;j<3;j++){
       const weight=j===0?.24:j===1?.34:.42;
       spine[j][0].goal=pitch*weight;
@@ -86,5 +97,5 @@ export function createReaction(rig){
     }
     applied=elapsed<duration;
   }
-  return {hit,restore,advance,get active(){return elapsed<duration;}};
+  return {receive,hit,restore,advance,get active(){return elapsed<duration;}};
 }

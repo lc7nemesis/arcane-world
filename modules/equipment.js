@@ -7,14 +7,14 @@ import { colossal } from './colossal.js';
 import { createAxe, warAxe } from './axe.js';
 import { createShield, lightShield } from './shield.js';
 import { backSword } from './storage.js';
-import { createSword, createBladeSweep, createSwordPose } from './sword.js';
+import { createSword, bladeSamples, createSwordPose } from './sword.js';
 
 // Items supply geometry. Styles supply motion, timing and contact policy.
 // The action clock, pose solver and hit history are private to each actor.
 export const unarmed = { id:'unarmed', duration:[.43,.43,.59,.59] };
 export const oneHand = {
   id:'oneHand', storage:backSword, duration:[.64,.62,.73,.69], active:[.33,.64],
-  pose:createSwordPose, detector:createBladeSweep
+  pose:createSwordPose, surfaces:bladeSamples
 };
 export const ATTACK='ATAQUE', DEFENSE='DEFESA';
 export const equipment = new Map([
@@ -53,7 +53,7 @@ export function createLoadout(T,rig,wrist,mat,mesh,bake){
     }else bake(model);
     current={
       item,model,style,storage:style.storage.create(T,rig,wrist,model,mat,mesh,bake),
-      pose:style.pose(T,rig,wrist),detect:style.detector(T,model)
+      pose:style.pose(T,rig,wrist),samples:style.surfaces(T,model)
     };
     return current;
   };

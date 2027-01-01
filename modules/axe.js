@@ -1,6 +1,6 @@
 import { sculpt } from './sculpt.js';
 import { backSword, createBackMount } from './storage.js';
-import { createBladeSweep } from './sword.js';
+import { bladeSamples } from './sword.js';
 
 const edgeStart=.425, edgeEnd=.885;
 export function createAxe(T,parent,mat,mesh){
@@ -78,7 +78,7 @@ export const warAxe={
   storage:{...backSword,draw:.97,sheathe:1.12,
     create:(...args)=>createBackMount(...args,harness)},
   pose:createAxePose,
-  detector:(T,model)=>createBladeSweep(T,model,edgeStart,edgeEnd,-.255)
+  surfaces:(T,model)=>bladeSamples(T,model,edgeStart,edgeEnd,-.255)
 };
 
 // Arm bearings and elevations in actor space. Pelvis leads the shoulders,

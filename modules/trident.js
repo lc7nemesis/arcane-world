@@ -1,5 +1,5 @@
 import { sculpt } from './sculpt.js';
-import { forgeBlade, createBladeSweep } from './sword.js';
+import { forgeBlade, bladeSamples } from './sword.js';
 import { createBackMount, backSword } from './storage.js';
 
 // Local dimensions relative to the centre of the leather grip.
@@ -81,28 +81,9 @@ const rack={
 
 // Each tine keeps its own previous endpoints. A shared per-attack set
 // coalesces simultaneous and consecutive hits on the same actor.
-function detector(T,weapon){
-  const seen=new Set();
-  let sequence,report;
-  const probes=points.map(({id,y,heel,tip,width})=>{
-    const sweep=createBladeSweep(T,weapon,heel,tip,y,width*.79);
-    function contact(target,strike){
-      if(seen.has(target))return;
-      seen.add(target);
-      report(target,strike,id);
-    }
-    return (action,targets)=>sweep(action,targets,contact);
-  });
-  return (action,targets,onHit)=>{
-    if(action.sequence!==sequence || action.mode!=='attack'){
-      seen.clear();
-      sequence=action.sequence;
-    }
-    if(action.mode!=='attack')return;
-    report=onHit;
-    for(const probe of probes)probe(action,targets);
-    report=null;
-  };
+function surfaces(T,weapon){
+  return points.flatMap(({id,y,heel,tip,width})=>
+    bladeSamples(T,weapon,heel,tip,y,width*.79,y,id));
 }
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -112,7 +93,7 @@ export const trident={
   style:{
     id:'trident',reach:points[0].tip,duration:[.79,.86,.99,1.07],active:[.35,.693],
     storage:{...backSword,draw:1.08,sheathe:1.21,create:(...args)=>createBackMount(...args,rack)},
-    detector,pose:createPose,
+    surfaces,pose:createPose,
     shieldTuck:(i,t)=>ease(t/.235)*(1-ease((t-.72)/.28))*(i===2 ? 1 : .64)
   }
 };

@@ -75,3 +75,16 @@ test('successive impulses blend without stacking or altering subsequent animatio
   step(.6);
   assert.equal(rig.knees[1].rotation.x,.28);
 });
+
+test('equal-speed cuts twist, thrusts push and stronger impacts flex further',()=>{
+  function peak(type,intensity){
+    const {rig,bones,reaction,step}=setup();
+    reaction.receive({type,intensity,region:'Tronco',strike:0,direction:{x:.6,y:0,z:.8}});
+    step(.1,(actor,x,z)=>{actor.position.z=z;return true;});
+    return {twist:bones.thorax.rotation.y,push:rig.player.position.z,bend:rig.knees[0].rotation.x};
+  }
+  const cut=peak('corte',1),thrust=peak('perfuração',1);
+  assert.ok(cut.twist>thrust.twist);
+  assert.ok(thrust.push>cut.push);
+  assert.ok(peak('contusão',1.3).bend>peak('contusão',.8).bend);
+});

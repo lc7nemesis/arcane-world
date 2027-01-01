@@ -1,6 +1,6 @@
 import { sculpt } from './sculpt.js';
 import { createBackMount, backSword } from './storage.js';
-import { createBladeSweep } from './sword.js';
+import { bladeSamples } from './sword.js';
 
 // Distance from socket, inner cutting edge, spine and half-thickness.
 // Both the bevels and contact segments follow this single profile.
@@ -90,30 +90,12 @@ const harness={
   wide:[[-.96,-.25,-.1],[-.72,-.22,.58],[-.13,.94,.31]]
 };
 
-function detector(T,weapon){
-  const sweeps=sections.slice(1).map(([d,z],i)=>{
+function surfaces(T,weapon){
+  return sections.slice(1).flatMap(([d,z],i)=>{
     const [previous,start]=sections[i];
-    return createBladeSweep(T,weapon,start,z,-previous,.034,-d);
+    return bladeSamples(T,weapon,start,z,-previous,.034,-d,i);
   });
-  const seen=new Set();
-  let sequence,notify;
-  function contact(target,strike){
-    if(seen.has(target))return;
-    seen.add(target);
-    notify(target,strike);
-  }
-  return (action,targets,onHit)=>{
-    if(sequence!==action.sequence || action.mode!=='attack'){
-      seen.clear();
-      sequence=action.sequence;
-    }
-    if(action.mode!=='attack')return;
-    notify=onHit;
-    for(const sweep of sweeps)sweep(action,targets,contact);
-    notify=null;
-  };
 }
-
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
 export const scythe={
@@ -122,7 +104,7 @@ export const scythe={
   style:{
     id:'scythe',duration:[.91,.88,1.12,.98],active:[.322,.758],
     storage:{...backSword,draw:1.09,sheathe:1.19,create:(...args)=>createBackMount(...args,harness)},
-    pose:createPose,detector,
+    pose:createPose,surfaces,
     shieldTuck:(i,t)=>ease(t/.166)*(1-ease((t-.79)/.21))
   }
 };

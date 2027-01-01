@@ -71,47 +71,17 @@ export function forgeBlade(T,root,mesh,steel,rings){
   return mesh(geo,steel,root,0,0,0);
 }
 
-// Sweep the blade between successive samples, clipping to the active interval.
-// World transforms are sampled after the road/interior frame has been resolved.
-export function createBladeSweep(T,weapon,startZ=heel,endZ=tip,edgeY=0,halfWidth=.035,endY=edgeY){
-  const a=new T.Vector3(),b=a.clone(),c=a.clone(),d=a.clone();
-  const p=a.clone(),q=a.clone(),r=a.clone(),s=a.clone(),nearest=a.clone();
-  const triangle=new T.Triangle(),seen=new Set();
-  let sequence=-1,last=0;
-  function touches(x,y,z,center,radius){
-    triangle.set(x,y,z).closestPointToPoint(center,nearest);
-    return nearest.distanceToSquared(center)<=radius*radius;
+// Overlapping cross sections of the edge, allocated only at equip time.
+// The shared melee solver sweeps each sample in relative world space.
+export function bladeSamples(T,weapon,startZ=heel,endZ=tip,edgeY=0,r=.035,endY=edgeY,id=0){
+  const count=Math.ceil(Math.hypot(endZ-startZ,endY-edgeY)/.06);
+  const samples=[];
+  for(let i=0;i<=count;i++){
+    const t=i/count;
+    samples.push({bone:weapon,y:edgeY+(endY-edgeY)*t,z:startZ+(endZ-startZ)*t,r,id,
+      from:new T.Vector3(),to:new T.Vector3()});
   }
-  return (action,targets,onHit)=>{
-    if(action.mode!=='attack'){seen.clear();return;}
-    if(sequence!==action.sequence){
-      sequence=action.sequence;
-      last=0;
-      seen.clear();
-    }
-    if(!targets.size){last=0;return;}
-    weapon.updateWorldMatrix(true,false);
-    c.set(0,edgeY,startZ).applyMatrix4(weapon.matrixWorld);
-    d.set(0,endY,endZ).applyMatrix4(weapon.matrixWorld);
-    const t=action.progress;
-    if(!last){a.copy(c);b.copy(d);}
-    const [open,close]=action.style.active;
-    if(t>=open && last<close && t>last){
-      const start=Math.max(0,(open-last)/(t-last)),end=Math.min(1,(close-last)/(t-last));
-      p.lerpVectors(a,c,start);q.lerpVectors(b,d,start);
-      r.lerpVectors(a,c,end);s.lerpVectors(b,d,end);
-      for(const target of targets){
-        if(seen.has(target))continue;
-        const {center,radius}=target.bounds;
-        const width=radius+halfWidth;
-        if(touches(p,q,s,center,width)||touches(p,s,r,center,width)){
-          seen.add(target);
-          onHit(target,action.strike);
-        }
-      }
-    }
-    a.copy(c);b.copy(d);last=t;
-  };
+  return samples;
 }
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);

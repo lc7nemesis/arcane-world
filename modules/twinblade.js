@@ -1,4 +1,4 @@
-import { forgeBlade, createBladeSweep } from './sword.js';
+import { forgeBlade, bladeSamples } from './sword.js';
 import { sculpt } from './sculpt.js';
 import { backSword, createBackMount } from './storage.js';
 
@@ -65,18 +65,9 @@ const dock={
   lift:[[-.72,-.67,-.24],[-.22,-.1,-.97],[.16,.98,-.1]],
   wide:[[-.9,-.4,-.13],[-.94,-.23,.24],[-.1,.88,.46]]
 };
-function detector(T,weapon){
-  const first=createBladeSweep(T,weapon,heel,tip,0,.085);
-  const second=createBladeSweep(T,weapon,-heel,-tip,0,.085);
-  let report;
-  const positive=(target,strike)=>report(target,strike,1);
-  const negative=(target,strike)=>report(target,strike,-1);
-  return (action,targets,onHit)=>{
-    report=onHit;
-    first(action,targets,positive);
-    second(action,targets,negative);
-    report=null;
-  };
+function surfaces(T,weapon){
+  return [...bladeSamples(T,weapon,heel,tip,0,.085,0,1),
+          ...bladeSamples(T,weapon,-heel,-tip,0,.085,0,-1)];
 }
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const wave=(u,spin,sign)=>spin ? -Math.cos(Math.PI*2*u) : sign*(2*u-1);
@@ -87,7 +78,7 @@ export const twinblade={
   style:{
     id:'twinblade',duration:[.78,.79,1.29,.94],active:[.24,.78],
     storage:{...backSword,draw:1.04,sheathe:1.13,create:(...args)=>createBackMount(...args,dock)},
-    detector,pose:createPose,
+    surfaces,pose:createPose,
     shieldTuck:(index,t)=>ease(t/(index===1 ? .14 : .21))*(1-ease((t-.77)/.23))
   }
 };

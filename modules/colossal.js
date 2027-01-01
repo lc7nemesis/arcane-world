@@ -1,4 +1,4 @@
-import { createSword, createBladeSweep } from './sword.js';
+import { createSword, bladeSamples } from './sword.js';
 import { backSword, createBackMount } from './storage.js';
 
 const heel=.132,tip=1.465;
@@ -58,7 +58,7 @@ export const colossal={
       if(index===3)return .52*smooth(t/.34)*(1-smooth((t-.47)/.22));
       return 0;
     },
-    detector:(T,model)=>createBladeSweep(T,model,heel,tip,0,.095),
+    surfaces:(T,model)=>bladeSamples(T,model,heel,tip,0,.095),
     pose:createColossalPose
   }
 };
