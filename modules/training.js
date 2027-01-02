@@ -3,9 +3,9 @@ import {profileFor,zone,createSelector,slide} from './tactics.js';
 import {createMotor} from './locomotion.js';
 
 export function equipTrainingPartner(actor){
-  const gear=['colossal','shield'].map(item=>({item,model:actor.worldItem(item,actor.player)}));
-  const action=createActions(gear);
-  action.ranges=actor.rig?.anatomy?.ranges;
+  const anatomy=actor.rig?.anatomy;
+  const gear=anatomy?.conventionalGear===false?[]:['colossal','shield'].map(item=>({item,model:actor.worldItem(item,actor.player)}));
+  const action=createActions(gear,anatomy);
   for(const {item,model} of gear)actor.receive(item,model);
   actor.animate(1/30,0,0,actor.player.rotation.y,action);
   return action;

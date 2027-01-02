@@ -5,7 +5,8 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
   const tones=[0xc18e6d,0xe0b394,0x986548,0x69432e,0xdebba2];
   skin=skin.clone();
   const giant=appearance.species==='titan';
-  skin.color.set(giant?appearance.skinColor:tones[appearance.skinTone] ?? tones[0]);
+  const mineral=appearance.species==='primordial';
+  if(!mineral)skin.color.set(giant?appearance.skinColor:tones[appearance.skinTone] ?? tones[0]);
   const hair=mat(appearance.hairColor ?? 0x30241e);
   const style=appearance.hairStyle ?? 'swept',beard=appearance.beardStyle ?? 'short';
   const jaw=clamp(appearance.jawWidth ?? 1,.88,1.1);
@@ -89,31 +90,38 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
     const line=(m,points,n=5)=>strand(head,m,points.map(([x,...p])=>[s*x,...p]),n,points.length+1);
     // Recess a rounded globe into each orbit and wrap the lid margins
     // over the cornea, keeping the corners tucked into the surrounding skin.
-    const eye=spot(sclera,s*.047,.023,.091,.023,.013,.018,12);
-    eye.rotation.y=s*.32;
-    paint(eye,(c,x,y)=>c.multiplyScalar(.95-.34*y*y-.24*x*x));
-    // One domed corneal patch with a dark limbus, shaded iris and pupil.
-    const vertices=[],colors=[],indices=[];
-    const rings=[[.00001,.112,ink],[.0041,.1118,ink],[.0044,.1116,iris],
-      [.007,.1103,iris],[.008,.109,ink]];
-    for(const [r,z,m] of rings){
-      const base=vertices.length/3;
-      for(let k=0;k<12;k++){
-        const a=k*Math.PI/6,dx=r*Math.cos(a);
-        vertices.push(s*.046+dx,.023+r*Math.sin(a),z-s*dx*.21);
-        tint.copy(m.color).multiplyScalar(.69-.36*Math.sin(a));
-        colors.push(tint.r,tint.g,tint.b);
-        const i=base+k,j=base+(k+1)%12;
-        if(base)indices.push(i-12,i,j,j,j-12,i-12);
+    if(mineral){
+      // Mark for the amber batch when the local geometry is baked.
+      iris.metalness=.5;
+      const ember=spot(iris,s*.047,.023,.099,.025,.013,.019,12);
+      ember.rotation.y=s*.32;
+    }else{
+      const eye=spot(sclera,s*.047,.023,.091,.023,.013,.018,12);
+      eye.rotation.y=s*.32;
+      paint(eye,(c,x,y)=>c.multiplyScalar(.95-.34*y*y-.24*x*x));
+      // One domed corneal patch with a dark limbus, shaded iris and pupil.
+      const vertices=[],colors=[],indices=[];
+      const rings=[[.00001,.112,ink],[.0041,.1118,ink],[.0044,.1116,iris],
+        [.007,.1103,iris],[.008,.109,ink]];
+      for(const [r,z,m] of rings){
+        const base=vertices.length/3;
+        for(let k=0;k<12;k++){
+          const a=k*Math.PI/6,dx=r*Math.cos(a);
+          vertices.push(s*.046+dx,.023+r*Math.sin(a),z-s*dx*.21);
+          tint.copy(m.color).multiplyScalar(.69-.36*Math.sin(a));
+          colors.push(tint.r,tint.g,tint.b);
+          const i=base+k,j=base+(k+1)%12;
+          if(base)indices.push(i-12,i,j,j,j-12,i-12);
+        }
       }
+      const cornea=new T.BufferGeometry();
+      cornea.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      cornea.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      cornea.setIndex(indices);
+      cornea.computeVertexNormals();
+      mesh(cornea,iris,head,0,0,0);
+      spot(sclera,s*.043,.026,.112,.0016,.0016,.001,5);
     }
-    const cornea=new T.BufferGeometry();
-    cornea.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    cornea.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    cornea.setIndex(indices);
-    cornea.computeVertexNormals();
-    mesh(cornea,iris,head,0,0,0);
-    spot(sclera,s*.043,.026,.112,.0016,.0016,.001,5);
     line(skin,[[.023,.022,.11,.002],[.035,.031,.11,.004],[.049,.033,.107,.005],
       [.061,.032,.102,.004],[.072,.026,.094,.001]]);
     line(ink,[[.023,.021,.109,.0007],[.036,.029,.111,.0012],[.05,.03,.109,.0015],

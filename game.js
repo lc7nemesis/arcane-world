@@ -1,5 +1,5 @@
 import {bindRingControls} from './modules/rings.js';
-import {titan} from './modules/titan.js';
+import {primordial} from './modules/primordial.js';
 import {bodyGap,slide} from './modules/tactics.js';
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
@@ -20,7 +20,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.54.1 — Floresta Planície
+// Arcane World V2.55.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -184,7 +184,7 @@ function groundY(x,z){
  if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
 function free(x,z,actor=player){
- const clearance=actor===player?bodyRadius:titan.clearance;
+ const clearance=actor===player?bodyRadius:primordial.clearance;
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
   if(z>=farBank&&actor===player&&partner&&targets.has(partner)&&Math.hypot(x-partner.position.x,z-partner.position.z)<partner.separation-1e-7)return false;
@@ -197,7 +197,7 @@ function free(x,z,actor=player){
  if(z>=farBank){
   if(!insidePlain(x-bridgeAxis,z,clearance))return false;
  }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
- const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:titan.stature)&&localHit(c,x,z,clearance))return false;return true;}
+ const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:primordial.stature)&&localHit(c,x,z,clearance))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -1096,7 +1096,7 @@ const partnerFrame=new THREE.Group();
 let partner;
 function showTrainingPartner(){
  if(!partner){
-  const actor=createPlayer(THREE,partnerFrame,mat,mesh,surface,skin,boots,titan);
+  const actor=createPlayer(THREE,partnerFrame,mat,mesh,surface,skin,boots,primordial);
   const x=bridgeAxis-3,z=spawnZ+4;
   actor.player.position.set(x,groundY(x,z),z);
   actor.player.rotation.y=Math.atan2(3,-4);
@@ -1105,7 +1105,7 @@ function showTrainingPartner(){
   rigidExit(partnerFrame);
   partnerFrame.updateMatrixWorld(true);
   partner=createCombatant(THREE,actor,loadout);
-  partner.separation=bodyGap+titan.clearance-bodyRadius;
+  partner.separation=bodyGap+primordial.clearance-bodyRadius;
   partner.train=createTraining(actor,partner);
   partner.resolve=actor.resolve;
   partner.sample();
@@ -1349,6 +1349,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.54.1';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.55.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

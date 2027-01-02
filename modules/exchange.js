@@ -6,6 +6,7 @@ export function createExchange(world,actor,receive,place){
   let pending=null;
 
   function offer(entry){
+    if(actor.canEquip===false)return null;
     const definition=equipment.get(entry?.item);
     if(!definition)return null;
     const {category,label}=definition;

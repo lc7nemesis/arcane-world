@@ -12,8 +12,11 @@ export function createGait(T, rig) {
   const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
   const pole = new T.Vector3(), turnKnee = new T.Quaternion(), up = new T.Vector3(0,1,0);
   // Rest shoulder centres are at +/- .286. Keep the gait track at speed.
+  const mineral=rig.anatomy?.species==='primordial';
   const hip=rig.anatomy?.hip??.117;
-  const spread = rig.anatomy ? .276 : .286*1.33 - .154;
+  const spread = mineral ? .198 : rig.anatomy ? .276 : .286*1.33 - .154;
+  const strideScale=mineral?1.08:rig.anatomy?1.16:1;
+  const guardDip=mineral ? .014 : rig.anatomy ? .034 : 0;
   let cycle = 0, time = 0, weight = 0, velocity = 0, impulse = 0, forward = 0, sideways = 0;
   let cloak = 0, cloakSpeed = 0;
 
@@ -70,7 +73,7 @@ export function createGait(T, rig) {
 
     // One cycle spans two steps. During support the foot travels backwards
     // exactly one model-space unit for each unit the root advances.
-    const stride = (.48+.73*velocity/(1+.09*velocity))*(rig.anatomy?1.16:1);
+    const stride = (.48+.73*velocity/(1+.09*velocity))*strideScale;
     if (moving) cycle = (cycle+distance/stride)%1;
     const stance = Math.min(.58-.33*run,(.78+.11*run)/stride);
     const span = stride*stance/player.scale.x;
@@ -87,7 +90,7 @@ export function createGait(T, rig) {
     const lateral = Math.abs(sideways);
     hips.position.z = 0;
     hips.position.x = -transfer*(.038-.015*run);
-    hips.position.y = .99-(rig.anatomy ? .034*guard : 0)-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
+    hips.position.y = .99-guardDip*guard-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
     hips.rotation.y = -.095*rig.strideTwist;
     chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
     chest.rotation.set(weight*forward*(.026+.026*walk+.094*trot+.078*sprint)+.086*reaction*forward+.008*idle*breath,

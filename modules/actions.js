@@ -9,7 +9,8 @@ const impulse = 7.4;
 const anticipation = .1;
 const recovery = .19;
 
-export function createActions(initialGrip=[]) {
+export function createActions(initialGrip=[],anatomy=null) {
+  const canEquip=anatomy?.conventionalGear!==false;
   let fist=0,foot=0,height=0,reverse=false, queued = false, elapsed = 0, velocity = 0;
   let broken=false,imbalance=0,interrupted=false,recoveryLength=0;
   const guard = createGuard();
@@ -17,6 +18,7 @@ export function createActions(initialGrip=[]) {
   const possessions=new Map();
   let wielded=false, shieldHeld=false;
   const state = {
+    canEquip,ranges:anatomy?.ranges,
     get staggered(){return broken||imbalance>0;},
     set staggered(value){broken=value;},
     block:0,
@@ -58,6 +60,7 @@ export function createActions(initialGrip=[]) {
     get style(){return wielded ? equipment.get(state.item).style : unarmed;},
     // A swap must still refer to the exact object seen when requested.
     acquire(item,model=null,expected=null){
+      if(!canEquip)return false;
       const category=equipment.get(item)?.category;
       if(state.manual || state.mode!=='ready' || !category || state.possession(category)!==expected)return false;
       if(state.holding(category) || (model && model===expected?.model))return false;
@@ -222,7 +225,7 @@ export function createActions(initialGrip=[]) {
     queued = false;
   }
   // Spawn only. Subsequent changes always use the normal grip animations.
-  for(const {item,model} of initialGrip){
+  if(canEquip)for(const {item,model} of initialGrip){
     if(!state.acquire(item,model))throw new Error('Invalid initial equipment: '+item);
   }
   wielded=possessions.has(ATTACK);
@@ -282,7 +285,7 @@ export const kickExtension = t => pulse(t,.265,.46,.53,.733);
 
 // Use joint angles for the raised leg. The ground solver assumes an ankle
 // below the hip and would flip the knee when the foot crosses hip height.
-function finishKick({hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
+function finishKick({anatomy,hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
   const side=i ? 1 : -1;
   const lift=pulse(t,.105,.305,.695,.945);
   const sweep=pulse(t,.303,.638,.65,.94);
@@ -291,7 +294,8 @@ function finishKick({hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
   // Aim in character space so pelvic rotation cannot bend a front kick
   // into a sweep. The high kick opens laterally before crossing the centre.
   const yaw=high?side*(1.38-2.42*sweep):-side*.07;
-  arc(legs[i],lift,high?1.64+1.07*whip:1.49+.57*whip,
+  const elevation=anatomy?.highKick??1.07;
+  arc(legs[i],lift,high?1.64+elevation*whip:1.49+.57*whip,
     yaw-hips.rotation.y,high?-side*(.78+.35*sweep-.51*fold):0);
   const knee=knees[i].rotation;
   knee.x += (1.65-1.31*whip+.23*fold-knee.x)*lift;

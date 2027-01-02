@@ -1,3 +1,4 @@
+import {createPrimordial,primordial} from './primordial.js';
 import {createAttributes} from './reserves.js';
 import {balanceArms} from './manual.js';
 import {createDefensePose} from './defense.js';
@@ -11,19 +12,21 @@ import { poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
-  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount}=
-    createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
+  const mineral=appearance.species==='primordial';
+  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss}=
+    mineral?createPrimordial(THREE,scene,mat,mesh):createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
   // Pose target for gait, guard and actions. The spine resolves it per joint.
   const chest=new THREE.Object3D();
   const giant=appearance.species==='titan';
-  if(!giant)player.scale.setScalar(1.15);
-  const rig={anatomy:giant?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
+  if(!giant&&!mineral)player.scale.setScalar(1.15);
+  const rig={anatomy:mineral?primordial:giant?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
   function worldItem(item,parent){
+    if(mineral)return null;
     const model=equipment.get(item).model(THREE,parent,mat,mesh);
     bakeJoint(THREE,model,finishes);
     return model;
   }
-  const select=createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
+  const select=mineral?null:createLoadout(THREE,rig,wrist,mat,mesh,model=>bakeJoint(THREE,model,finishes));
   let equipped=null,shield=null;
   function fitShield(item,existing){
     shield?.detach();
@@ -51,8 +54,8 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
       for(let i=0;i<previous.length;i++)previous[i].copy(recoveryBones[i].quaternion);
     }
     recovering=recover;
-    equipped=select(action?.item);
-    if(action?.leftItem && shield?.item!==action.leftItem)fitShield(action.leftItem);
+    equipped=mineral?null:select(action?.item);
+    if(!mineral && action?.leftItem && shield?.item!==action.leftItem)fitShield(action.leftItem);
     if(shield){
       if(action?.leftItem)shield.show();
       else shield.hide();
@@ -84,7 +87,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(armed && drive)arms[0].rotateX((action.item==='colossal' && action.motion?.key==='L2' ? appearance.risingCutPitch : .21)*drive);
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.evasion)balanceArms(rig,action);
-    if(action?.leftItem)shield.animate(dt,action);
+    if(shield && action?.leftItem)shield.animate(dt,action);
     if(action?.block||action?.shove||action?.closed)poseDefense(action);
     if(giant)hips.position.y-=player.userData.soleOffset;
     if(recover){
@@ -98,12 +101,17 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     detect(action,targets,onHit,equipped?.samples);
   }
   function receive(item,model){
+    if(mineral)return false;
     if(equipment.get(item).category===DEFENSE)return fitShield(item,model);
     equipped=select(item,model);
     equipped.storage.place(0,false);
   }
   const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
-  return {attributes:createAttributes(),weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
+  const attributes=createAttributes();
+  if(setVitalLoss)attributes.subscribe((key,value,percent)=>{
+    if(key==='life')setVitalLoss(1-percent/100);
+  });
+  return {attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // One joint per rigid piece keeps the material batches articulated.

@@ -76,7 +76,12 @@ export function contactTime(a,b,c,d,r,lo,hi){
 export function createBodyTarget(T,rig){
   const regions=[];
   function add(bone,label,y,r,z=0){
-    if(rig.anatomy){
+    if(rig.anatomy?.species==='primordial'){
+      const width=bone===rig.head?.91:label==='Tronco'?.8:label.startsWith('Braço')?.83:.87;
+      r*=rig.size*width;
+      if(rig.arms.includes(bone))y*=.353/.32;
+      if(rig.elbows.includes(bone))y*=1.04;
+    }else if(rig.anatomy){
       const width=bone===rig.head?1.1:label==='Tronco'?1.23:label.startsWith('Braço')?1.31:1.2;
       r*=rig.size*width;
     }
@@ -131,10 +136,11 @@ function impact(action,sample,box,time,seconds){
 export function createMelee(T,rig){
   const hit=new Set();
   const scale=rig.size??1;
+  const mineral=rig.anatomy?.species==='primordial';
   const limbs=Array.from({length:4},(_,i)=>{
     const kick=i>=2;
-    return [{bone:(kick?rig.feet:rig.elbows)[i%2],y:kick?-.05:-.32,z:kick?.12:0,
-      r:profile(i).radius*(rig.anatomy?(kick?1.15:1.3):1),id:i,from:new T.Vector3(),to:new T.Vector3()}];
+    return [{bone:(kick?rig.feet:rig.elbows)[i%2],y:kick?-.05:mineral?-.335:-.32,z:kick?.12:0,
+      r:profile(i).radius*(mineral?.88:rig.anatomy?(kick?1.15:1.3):1),id:i,from:new T.Vector3(),to:new T.Vector3()}];
   });
   let sequence=-1,previous=0;
   return function resolve(action,targets,report,weaponSamples){
