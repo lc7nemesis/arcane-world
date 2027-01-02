@@ -12,11 +12,12 @@ export function createGait(T, rig) {
   const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
   const pole = new T.Vector3(), turnKnee = new T.Quaternion(), up = new T.Vector3(0,1,0);
   // Rest shoulder centres are at +/- .286. Keep the gait track at speed.
+  const beast=rig.anatomy?.species==='bestial'?rig.anatomy:null;
   const mineral=rig.anatomy?.species==='primordial';
   const hip=rig.anatomy?.hip??.117;
-  const spread = mineral ? .198 : rig.anatomy ? .276 : .286*1.33 - .154;
-  const strideScale=mineral?1.08:rig.anatomy?1.16:1;
-  const guardDip=mineral ? .014 : rig.anatomy ? .034 : 0;
+  const spread = beast ? beast.shoulder*1.33-hip-.037 : mineral ? .198 : rig.anatomy ? .276 : .286*1.33 - .154;
+  const strideScale=beast ? player.scale.x/1.15 : mineral?1.08:rig.anatomy?1.16:1;
+  const guardDip=beast ? .01*beast.width : mineral ? .014 : rig.anatomy ? .034 : 0;
   let cycle = 0, time = 0, weight = 0, velocity = 0, impulse = 0, forward = 0, sideways = 0;
   let cloak = 0, cloakSpeed = 0;
 

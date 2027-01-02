@@ -1,3 +1,4 @@
+import {bestialRanges} from './tactics.js';
 import {createPrimordial,primordial} from './primordial.js';
 import {createAttributes} from './reserves.js';
 import {balanceArms} from './manual.js';
@@ -12,14 +13,19 @@ import { poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
+  const beast=appearance.species==='bestial';
   const mineral=appearance.species==='primordial';
-  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss}=
+  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss,tail,fingers}=
     mineral?createPrimordial(THREE,scene,mat,mesh):createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
   // Pose target for gait, guard and actions. The spine resolves it per joint.
   const chest=new THREE.Object3D();
   const giant=appearance.species==='titan';
-  if(!giant&&!mineral)player.scale.setScalar(1.15);
-  const rig={anatomy:mineral?primordial:giant?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
+  if(!giant&&!mineral&&!beast)player.scale.setScalar(1.15);
+  const rig={anatomy:mineral?primordial:giant||beast?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
+  if(beast){
+    rig.anatomy={...appearance,ranges:bestialRanges(rig.size,appearance.upper)};
+    player.userData.anatomy=rig.anatomy;
+  }
   function worldItem(item,parent){
     if(mineral)return null;
     const model=equipment.get(item).model(THREE,parent,mat,mesh);
@@ -89,7 +95,21 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     if(action?.evasion)balanceArms(rig,action);
     if(shield && action?.leftItem)shield.animate(dt,action);
     if(action?.block||action?.shove||action?.closed)poseDefense(action);
-    if(giant)hips.position.y-=player.userData.soleOffset;
+    if(tail){
+      tail(dt,Math.hypot(dx,dz)/dt);
+      for(const finger of fingers){
+        const {knuckle,digit,s,i}=finger;
+        const held=s<0?armed:action?.shieldHeld;
+        const curl=held?1:Math.max(action?.guard||0,action?.block||0);
+        knuckle.rotation.z=-s*(.18+.38*curl+.02*i);
+        digit.rotation.z=-s*(.42+1.22*curl);
+        if(s<0){
+          knuckle.position.set(s*.03,-.06,.045-i*.029).applyQuaternion(wrist.quaternion).add(wrist.position);
+          knuckle.quaternion.premultiply(wrist.quaternion);
+        }
+      }
+    }
+    if(giant||beast)hips.position.y-=player.userData.soleOffset;
     if(recover){
       const weight=1-THREE.MathUtils.smoothstep(action.progress,0,.86);
       hips.position.lerp(pelvis,weight);

@@ -13,6 +13,20 @@ const profiles={
   scythe:[[1.79,2.14,2.38,2.7],[1.7,2.7],[1.6,2.55],[1.8,2.6],[1.3,2.4],[1.4,2.63]],
   trident:[[1.94,2.38,2.7,3.15],[1.7,3.15],[2,2.84],[1.8,3],[1.1,2.9],[1.6,2.94]]
 };
+// Convert calibrated reach from the human rig. Contact still requires
+// an actual sweep, including when an opponent moves inside the minimum.
+export function bestialRanges(size,upper){
+  const bands={};
+  for(const [style,rows] of Object.entries(profiles)){
+    bands[style]=rows.map((row,i)=>{
+      const kick=style==='unarmed' && i>=4;
+      const extension=kick?0:(upper-.32)*1.15*size;
+      return row.map(distance=>.2+(distance-.2)*size+extension);
+    });
+  }
+  return bands;
+}
+
 const keys=[null,'L1','L2','R1','R2'];
 export function profileFor(action){
   const style=action.wielded?action.item:'unarmed';

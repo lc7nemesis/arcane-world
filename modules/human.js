@@ -1,3 +1,4 @@
+import {beastHead,beastTail,fitBeast,furFinish} from './bestial.js';
 import {sculptTitan} from './titan.js';
 import { humanFinishes } from './finishes.js';
 import { sculpt } from './sculpt.js';
@@ -8,7 +9,7 @@ export function bakeJoint(T, joint, finishes) {
   const groups = new Map();
   for (const part of joint.children) {
     if (!part.isMesh || part.material.map) continue;
-    const finish = part.userData.fabric ? finishes.fabric :
+    const finish = part.userData.fur ? finishes.fur : part.userData.fabric ? finishes.fabric :
       part.material.metalness > .3 ? finishes.metal : finishes.matte;
     if (!groups.has(finish)) groups.set(finish, []);
     groups.get(finish).push(part);
@@ -31,6 +32,9 @@ export function bakeJoint(T, joint, finishes) {
       geo.dispose();
     }
     const geo = new T.BufferGeometry();
+    if(material===finishes.fur){
+      for(let i=0;i<positions.length;i+=3)uv.push(3*(positions[i]+positions[i+2]*.61),3*(positions[i+1]+positions[i+2]*.42));
+    }
     if(uv.length)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     geo.setAttribute('position', new T.Float32BufferAttribute(positions,3));
     geo.setAttribute('normal', new T.Float32BufferAttribute(normals,3));
@@ -95,6 +99,7 @@ function mantle(T, player, mesh, surface) {
 export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   const player=new THREE.Group(); scene.add(player);
   const legs=[],arms=[],knees=[],elbows=[];
+  const beast=appearance.species==='bestial',fingers=[];
   const giant=appearance.species==='titan';
   const cloth=mat(appearance.tunicColor ?? 0x237779), leather=mat(appearance.leatherColor ?? 0x542e24), trim=mat(0xe4b367), hood=mat(giant?0x342b2a:0x19334b);
   const ell=(p,m,x,y,z,a,b,c)=>{const o=mesh(new THREE.SphereGeometry(1,6,4),m,p,x,y,z);o.scale.set(a,b,c);return o;};
@@ -183,7 +188,8 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   for(const side of [-1,1])strand(player,edge,strap.map(([y,x,z])=>[x+side*.035,y,z+.011,.0035]),5,7);
   jewel(player,.104,1.474,.197,.056);
   const head=joint(player,0,1.84,0);
-  portrait(THREE,player,head,appearance,skin,mat,form,strand,mesh);
+  if(beast)beastHead(THREE,appearance,player,head,mat,mesh,form,strand,dye);
+  else portrait(THREE,player,head,appearance,skin,mat,form,strand,mesh);
   // Layered collar and shoulder-anchored traveling cloak.
   // Keep the attachment for future garments without allocating a cloak at spawn.
   const cape=appearance.cape ? mantle(THREE,player,mesh,surface) : joint(player,0,1.59,-.129);
@@ -264,7 +270,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     for(const part of foot.children)part.position.sub(foot.position);
 
     const upper=joint(player,s*(appearance.shoulder??.286),1.526,0);
-    const fore=joint(upper,0,-.32,0);
+    const fore=joint(upper,0,-(appearance.upper??.32),0);
     arms.push(upper);
     elbows.push(fore);
     upper.rotation.z=s*.102;
@@ -278,6 +284,16 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
         p.y+=.007*u*Math.sin(37*p.y);
       },false);
     dye(sleeveCloth,(x,y,z)=>.92+.12*Math.sin(52*y+9*x)+.32*z);
+    if(beast){
+      sleeveCloth.userData.fur=true;
+      sleeveCloth.material=mat(appearance.fur);
+      dye(sleeveCloth,(x,y,z)=>.93+.13*Math.sin(37*y+x*14));
+      if(appearance.kind==='tiger')for(let i=0;i<3;i++){
+        const y=-.17-i*.045;
+        strand(upper,dark,[[s*.086,y,-.037,.003],[s*.09,y-.016,.015,.01],
+          [s*.068,y-.027,.07,.009],[s*.012,y-.022,.104,.002]],5);
+      }
+    }
     form(upper,steel,[[-.138,.103,.118,0],[-.097,.114,.132,0],
       [-.053,.126,.142,0],[-.009,.128,.143,0],[.036,.12,.13,0],
       [.076,.098,.101,0,-s*.012],[.101,.063,.072,0,-s*.024],
@@ -292,7 +308,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
         16,(p,u,v)=>{p.y-=s*u*.019+.014*v*v;p.x+=s*.009*v*v;p.z*=1+.05*Math.cos(5*u);},false);
     }
     jewel(upper,0,-.009,.14,.052);
-    if(!giant)form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
+    if(!giant&&!beast)form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
     form(fore,dark,[[-.051,.061,.06,-.006],[-.017,.072,.072,-.007],
       [.016,.069,.067,-.005],[.052,.055,.054,.003],[.069,.032,.032,.004]],12,
       (p,u,v)=>{if(v<0)p.z-=.008*Math.exp(-900*p.y*p.y)*(1-u*u);});
@@ -318,6 +334,18 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     for(let i=0;i<4;i++){
       const z=.045-i*.029, y=-.357+[.003,-.005,0,.012][i];
       const r=[.015,.016,.0145,.0125][i];
+      if(beast&&appearance.kind==='simian'){
+        const knuckle=joint(fore,s*.03,-.316,z);
+        const digit=joint(knuckle,0,-.041,0);
+        strand(knuckle,leather,[[0,.004,0,r],[0,-.023,0,r],[0,-.046,0,r*.92]],6);
+        strand(digit,leather,[[0,0,0,r],[0,-.034,0,r*.91],[-s*.014,-.057,0,r*.72]],6);
+        fingers.push({knuckle,digit,s,i});
+        continue;
+      }
+      if(beast&&(appearance.kind==='lion'||appearance.kind==='tiger')){
+        strand(hand,mat(0xe6d2ae),[[s*.04,y+.014,z,.009],[s*.045,y-.011,z,.007],
+          [s*.03,y-.035,z,.0006]],6);
+      }
       strand(hand,leather,[[s*.035,-.3,z*.84,.009],[s*.042,y+.023,z,r],
         [s*.031,y+.006,z,r*1.08],[s*.009,y,z,r],[-s*.021,y+.005,z,r*.92],
         [-s*.036,y+.024,z-.002,r*.82],[-s*.029,y+.034,z-.003,.006]],6,8);
@@ -329,7 +357,11 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
       [-s*.047,-.339,-.002,.013],[-s*.043,-.337,-.01,.005]],7);
     if(hand===wrist)for(const part of hand.children)part.position.sub(wrist.position);
   }
-  const finishes=humanFinishes(THREE);
+  const finishes=beast?{...humanFinishes(THREE),fur:furFinish(THREE)}:humanFinishes(THREE);
+  for(const {knuckle,digit} of fingers){
+    bakeJoint(THREE,knuckle,finishes);
+    bakeJoint(THREE,digit,finishes);
+  }
   const joints=[head,...legs,...knees,...feet,...arms,...elbows];
   // Keep the closed fist in the existing forearm batch while unarmed.
   // The last index range can be rendered on the wrist when it needs to flex.
@@ -344,26 +376,31 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   // Scale the baked portrait about the upper cervical axis in head space.
   // Leave the animated joint and the neck (part of the torso) untouched.
   const skullBase=new THREE.Vector3(0,-.09,-.012);
-  const headScale=.90 * .95;
+  const headScale=beast?1:.90 * .95;
   const offset=skullBase.multiplyScalar(1-headScale);
   for(const part of head.children){
     if(part.isMesh)part.geometry.attributes.position
       .applyMatrix4(new THREE.Matrix4().makeScale(headScale,headScale,headScale).setPosition(offset));
   }
+  if(beast)fitBeast(THREE,appearance,{player,waist,arms,elbows,legs,knees,feet,head});
   if(giant)sculptTitan(THREE,{player,waist,head,arms,elbows,wrist,legs,knees,feet});
   // Pack only after the duplicate fist range has been assembled. Positions
   // remain full precision, including the wrist and equipment socket vertices.
-  for(const node of [player,waist,wrist,...joints])for(const part of node.children){
-    if(!part.isMesh)continue;
-    const g=part.geometry;
-    for(const name of ['normal','color']){
-      const source=g.attributes[name].array;
-      const packed=name==='normal'
-        ? Int16Array.from(source,x=>Math.round(x*32767))
-        : Uint16Array.from(source,x=>Math.round(65535*THREE.MathUtils.clamp(x,0,1)));
-      g.setAttribute(name,new THREE.BufferAttribute(packed,3,true));
+  function pack(node){
+    for(const part of node.children){
+      if(!part.isMesh)continue;
+      const g=part.geometry;
+      for(const name of ['normal','color']){
+        const source=g.attributes[name].array;
+        const packed=name==='normal'
+          ? Int16Array.from(source,x=>Math.round(x*32767))
+          : Uint16Array.from(source,x=>Math.round(65535*THREE.MathUtils.clamp(x,0,1)));
+        g.setAttribute(name,new THREE.BufferAttribute(packed,3,true));
+      }
     }
   }
+  for(const node of [player,waist,wrist,...joints])pack(node);
+  for(const {knuckle,digit} of fingers){pack(knuckle);pack(digit);}
   const sleeve=elbows[0].children.find(o=>o.material===finishes.matte).geometry;
   const sleeveCount=sleeve.index.count-fist.geometry.index.count;
 
@@ -374,5 +411,6 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     part.position.sub(hips.position);
     hips.add(part);
   }
-  return {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount};
+  const tail=beast?beastTail(appearance,hips,joint,form,mat,b=>{bakeJoint(THREE,b,finishes);pack(b);}):null;
+  return {tail,fingers,player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount};
 }

@@ -73,7 +73,7 @@ export function createCombatant(T,actor,action){
     if(!box)box=probes[i]={from:new T.Vector3(),to:new T.Vector3()};
     box.label=side===0?'Braço direito':'Braço esquerdo';
     const mineral=rig.anatomy?.species==='primordial';
-    box.r=r*(rig.size??1)*(mineral?.86:rig.anatomy&&side!==null&&!weapon?1.3:1);
+    box.r=r*(rig.size??1)*(side===null||weapon?1:mineral?.86:rig.anatomy?.species==='bestial'?rig.anatomy.width:rig.anatomy?1.3:1);
     if(mineral)y*=1.04;
     box.from.copy(box.to);
     box.to.set(x,y,z).applyMatrix4(weapon?weapon.matrixWorld:side===null?shield.matrixWorld:rig.elbows[side].matrixWorld);
