@@ -1,6 +1,7 @@
 import {bindRingControls} from './modules/rings.js';
 import {shareBestialIndices} from './modules/bestial.js';
-import {ethereal,glide} from './modules/ethereal.js';
+import {glide} from './modules/ethereal.js';
+import {showcase} from './modules/showcase.js';
 import {bodyGap,slide} from './modules/tactics.js';
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
@@ -21,7 +22,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.57.0 — Floresta Planície
+// Arcane World V2.58.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -185,7 +186,7 @@ function groundY(x,z){
  if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
 function free(x,z,actor=player){
- const clearance=actor===player?bodyRadius:actor.userData.anatomy.clearance;
+ const clearance=actor===player?bodyRadius:(actor.userData.anatomy.clearance??bodyRadius);
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
   if(z>=farBank && targets.size && !actor.userData.anatomy?.incorporeal){
@@ -203,7 +204,7 @@ function free(x,z,actor=player){
  if(z>=farBank){
   if(!insidePlain(x-bridgeAxis,z,clearance))return false;
  }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
- const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:actor.userData.anatomy.stature+(actor.userData.anatomy.hover??0))&&localHit(c,x,z,clearance))return false;return true;}
+ const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:(actor.userData.anatomy.stature??2.15)+(actor.userData.anatomy.hover??0))&&localHit(c,x,z,clearance))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -799,7 +800,7 @@ const bridgeResources={
    yield* placeEquipment();
    attachLandscape(plainGroup);
    scene.add(arsenal);
-   showTrainingPartner();
+   yield* showTrainingPartner();
   }else{
    // The first crossing now includes texture preparation. Share the
    // frame budget across material and terrain batches, including retries.
@@ -1101,30 +1102,34 @@ const aim=createAim();
 const partnerFrame=new THREE.Group();
 const partners=[];
 const supernaturalTargets=new Set();
-const trainingLineup=[ethereal];
-function showTrainingPartner(){
- if(!partners.length){
+function* showTrainingPartner(){
+ if(partners.length<showcase.length){
   rigidExit(partnerFrame);
-  for(const [i,lineage] of trainingLineup.entries()){
+  for(let i=partners.length;i<showcase.length;i++){
+   const slot=showcase[i],lineage=slot.appearance;
    const actor=createPlayer(THREE,partnerFrame,mat,mesh,surface,skin,boots,lineage);
-   const x=bridgeAxis+(lineage.incorporeal?1.65:((trainingLineup.length-1)/2-i)*2.1),z=spawnZ+3.5;
+   const x=bridgeAxis+slot.x,z=spawnZ+slot.z;
    actor.player.position.set(x,groundY(x,z),z);
-   actor.player.rotation.y=Math.PI+(x-bridgeAxis)*.085;
+   actor.player.rotation.y=Math.atan2(-slot.x,-slot.z);
+   actor.player.userData.anatomy=lineage;
    if(!lineage.incorporeal)batchArticulatedActor(THREE,actor.player,actor.rig.sleeve);
    const action=createActions([],actor.rig.anatomy);
    const npc=createCombatant(THREE,actor,action);
-   npc.separation=bodyGap+lineage.clearance-bodyRadius;
+   npc.separation=bodyGap+(lineage.clearance??bodyRadius)-bodyRadius;
    if(npc.incorporeal){
     npc.glide=(dx,dz)=>glide(npc.actor,dx,dz,groundY,free,stepHeight);
     npc.previousX=x;
     npc.previousZ=z;
     npc.attributes=actor.attributes;
    }else npc.train=createTraining(actor,npc);
+   npc.displayOnly=true;
+   npc.updateWardrobeLOD=actor.updateWardrobeLOD;
    npc.animate=actor.animate;
    npc.resolve=actor.resolve;
    npc.passive=true;
    npc.idleTime=i/120;
    partners.push(npc);
+   if(partners.length<showcase.length)yield;
   }
   if(partners.length>1)shareBestialIndices(partnerFrame.children);
   partnerFrame.updateMatrixWorld(true);
@@ -1137,7 +1142,7 @@ function showTrainingPartner(){
  }
 }
 function onContact(target,strike,region,event){
- if(targets.has(target))target.passive=false;
+ if(targets.has(target)&&!target.displayOnly)target.passive=false;
  const who=target===playerTarget?'Você':'NPC';
  const result=event.outcome==='break'?'Guarda quebrada':event.outcome==='block'?'Bloqueio':'Acerto • '+region;
  notify(who+' • '+result+' • '+event.type);
@@ -1166,11 +1171,20 @@ function updatePartner(dt){
  for(const npc of targets){
   const q=npc.position,distance=Math.hypot(p.x-q.x,p.z-q.z);
   const a=npc.action;
+  npc.updateWardrobeLOD?.(distance);
   if(distance>trainingRange&&!npc.reaction.active&&a.mode==='ready'&&!a.guard&&!a.staggered)npc.passive=true;
   if(npc.passive){
    if(distance>32)continue;
+   if(npc.displayOnly&&npc.reaction.active){
+    npc.reaction.restore();
+    a.update(dt,q,q.y);
+    npc.animate(dt,0,0,npc.actor.rotation.y,a);
+    npc.reaction.advance(dt,recoilStep);
+    continue;
+   }
    npc.idleTime+=dt;
    if(npc.idleTime>=(distance>12?1/10:1/30)){
+    if(npc.displayOnly)a.update(npc.idleTime,q,q.y);
     npc.animate(npc.idleTime,0,0,npc.actor.rotation.y,a);
     npc.idleTime=0;
    }
@@ -1402,6 +1416,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.57.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.58.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

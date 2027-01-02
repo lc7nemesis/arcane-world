@@ -17,7 +17,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   if(appearance.species==='ethereal')return createEthereal(THREE,scene,mesh,batchArticulatedActor);
   const beast=appearance.species==='bestial';
   const mineral=appearance.species==='primordial';
-  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss,tail,fingers}=
+  const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss,tail,fingers,wardrobe,setCapeLOD}=
     mineral?createPrimordial(THREE,scene,mat,mesh):createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
   // Pose target for gait, guard and actions. The spine resolves it per joint.
   const chest=new THREE.Object3D();
@@ -133,7 +133,19 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   if(setVitalLoss)attributes.subscribe((key,value,percent)=>{
     if(key==='life')setVitalLoss(1-percent/100);
   });
-  return {attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
+  let distant=false;
+  function updateWardrobeLOD(distance){
+    if(!wardrobe)return;
+    const far=distance>(distant?13:16);
+    if(far===distant)return;
+    distant=far;
+    setCapeLOD?.(far);
+    player.traverse(node=>{
+      const g=node.geometry;
+      if(g?.userData.farCount!==undefined)g.setDrawRange(0,far?g.userData.farCount:Infinity);
+    });
+  }
+  return {wardrobe,updateWardrobeLOD,attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // One joint per rigid piece keeps the material batches articulated.
@@ -142,14 +154,14 @@ export function batchArticulatedActor(T,root,sleeve){
   const inverse=root.matrixWorld.clone().invert(),groups=new Map();
   root.traverseVisible(node=>{
     // The right sleeve switches its draw range when the articulated fist takes over.
-    if(!node.isMesh||node.isSkinnedMesh||node.geometry===sleeve)return;
+    if(!node.isMesh||node.isSkinnedMesh||node.userData.cloak||node.geometry===sleeve)return;
     const material=node.material;
     if(!groups.has(material))groups.set(material,[]);
     groups.get(material).push(node);
   });
   for(const [material,parts] of groups){
     if(parts.length<2)continue;
-    const g=new T.BufferGeometry(),indices=[];
+    const g=new T.BufferGeometry(),indices=[],details=[];
     const count=parts.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
     for(const name of ['position','normal','color','uv']){
       const attr=parts[0].geometry.attributes[name];
@@ -165,7 +177,10 @@ export function batchArticulatedActor(T,root,sleeve){
       for(const [name,attr] of Object.entries(g.attributes)){
         attr.array.set(source.attributes[name].array,offset*attr.itemSize);
       }
-      for(const i of source.index.array)indices.push(i+offset);
+      const far=source.userData.farCount??source.index.count;
+      for(let k=0;k<source.index.count;k++){
+        (k<far?indices:details).push(source.index.array[k]+offset);
+      }
       const joint=bones.indexOf(part.parent);
       for(let i=offset;i<offset+source.attributes.position.count;i++){
         joints[i*4]=joint;
@@ -175,7 +190,8 @@ export function batchArticulatedActor(T,root,sleeve){
       part.removeFromParent();
       source.dispose();
     }
-    g.setIndex(indices);
+    if(details.length)g.userData.farCount=indices.length;
+    g.setIndex(details.length?indices.concat(details):indices);
     g.setAttribute('skinIndex',new T.BufferAttribute(joints,4));
     g.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
     const batch=new T.SkinnedMesh(g,material);

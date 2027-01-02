@@ -1,3 +1,5 @@
+import {wardrobeFor} from './wardrobe.js';
+import {tailor,helm,attachCape} from './tailoring.js';
 import {beastHead,beastTail,fitBeast,furFinish} from './bestial.js';
 import {sculptTitan} from './titan.js';
 import { humanFinishes } from './finishes.js';
@@ -15,7 +17,7 @@ export function bakeJoint(T, joint, finishes) {
     groups.get(finish).push(part);
   }
   for (const [material, parts] of groups) {
-    const positions = [], normals = [], colors = [], indices = [], uv=[];
+    const details=[],positions = [], normals = [], colors = [], indices = [], uv=[];
     for (const part of parts) {
       part.updateMatrix();
       const geo = part.geometry.applyMatrix4(part.matrix);
@@ -27,7 +29,8 @@ export function bakeJoint(T, joint, finishes) {
       const {r,g,b} = part.material.color;
       if(geo.attributes.color) colors.push(...geo.attributes.color.array);
       else for (let i=0; i<position.count; i++) colors.push(r,g,b);
-      for (const i of geo.index.array) indices.push(offset+i);
+      const dst=part.userData.trim?details:indices;
+      for (const i of geo.index.array) dst.push(offset+i);
       joint.remove(part);
       geo.dispose();
     }
@@ -39,7 +42,8 @@ export function bakeJoint(T, joint, finishes) {
     geo.setAttribute('position', new T.Float32BufferAttribute(positions,3));
     geo.setAttribute('normal', new T.Float32BufferAttribute(normals,3));
     geo.setAttribute('color', new T.Float32BufferAttribute(colors,3));
-    geo.setIndex(indices);
+    if(details.length)geo.userData.farCount=indices.length;
+    geo.setIndex(details.length?indices.concat(details):indices);
     const batch = new T.Mesh(geo,material);
     batch.castShadow = batch.receiveShadow = true;
     joint.add(batch);
@@ -99,6 +103,7 @@ function mantle(T, player, mesh, surface) {
 export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   const player=new THREE.Group(); scene.add(player);
   const legs=[],arms=[],knees=[],elbows=[];
+  const wardrobe=wardrobeFor(appearance),body=wardrobe?.body;
   const beast=appearance.species==='bestial',fingers=[];
   const giant=appearance.species==='titan';
   const cloth=mat(appearance.tunicColor ?? 0x237779), leather=mat(appearance.leatherColor ?? 0x542e24), trim=mat(0xe4b367), hood=mat(giant?0x342b2a:0x19334b);
@@ -137,6 +142,14 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     box(p,gem,x,y,z+.011,r*.64,r*.64,.014,Math.PI/4);
   }
 
+  const custom=body&&tailor(body,{form,strand,mat,dye,ell,box,band,leather,trim,dark,steel});
+  if(body){
+    hood.color.set(body.color).multiplyScalar(.68);
+    dark.color.set(body.color).multiplyScalar(.33);
+    leather.color.set(body.weight?0x493025:0x653e29);
+    boots=boots.clone();
+    boots.color.copy(leather.color).multiplyScalar(.69);
+  }
   const feet=[];
   let wrist;
   const waist=joint(player,0,0,0);
@@ -144,6 +157,8 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   const build=THREE.MathUtils.clamp(appearance.build ?? 1,.94,1.05);
   form(player,dark,[[.868,.147,.108,-.008],[.905,.201,.139,-.012],
     [.962,.222,.144,-.006],[1.027,.211,.133,-.004],[1.12,.186,.124,0]],14,undefined,false);
+  if(custom)custom.torso(player,waist);
+  else {
   const tunic=form(player,cloth,[[.923,.249,.179,0],[.943,.251,.176,0],[1.013,.235,.166,-.002],
     [1.101,.201,.14,0],[1.164,.199,.14,0],[1.191,.211,.153,0],
     [1.213,.197,.138,0],[1.25,.2,.144,0],[1.278,.212,.149,0],
@@ -187,12 +202,14 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   form(player,leather,strap.map(([y,x,z])=>[y,.049,.016,z,x]),10);
   for(const side of [-1,1])strand(player,edge,strap.map(([y,x,z])=>[x+side*.035,y,z+.011,.0035]),5,7);
   jewel(player,.104,1.474,.197,.056);
+  }
   const head=joint(player,0,1.84,0);
   if(beast)beastHead(THREE,appearance,player,head,mat,mesh,form,strand,dye);
-  else portrait(THREE,player,head,appearance,skin,mat,form,strand,mesh);
+  else portrait(THREE,player,head,wardrobe?.helmet?{...appearance,hairStyle:"bald"}:appearance,skin,mat,form,strand,mesh);
   // Layered collar and shoulder-anchored traveling cloak.
   // Keep the attachment for future garments without allocating a cloak at spawn.
-  const cape=appearance.cape ? mantle(THREE,player,mesh,surface) : joint(player,0,1.59,-.129);
+  const cape=!wardrobe&&appearance.cape ? mantle(THREE,player,mesh,surface) : joint(player,0,1.59,-.129);
+  if(!custom){
   form(player,hood,[[1.505,.279,.169,0],[1.579,.242,.184,-.015],
     [1.623,.174,.147,-.02],[1.657,.127,.129,-.022]]);
   band(player,trim,1.526,.279,.178,.015);
@@ -204,6 +221,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   strand(player,cloth,[[-.179,1.553,-.193,.005],[-.097,1.491,-.221,.006],
     [0,1.466,-.217,.005],[.097,1.491,-.221,.006],[.179,1.553,-.193,.005]],5);
 
+  }
   for(const s of [-1,1]){
     const thigh=joint(player,s*(appearance.hip??.117),.99,0);
     const shin=joint(thigh,0,-.476,.014);
@@ -222,17 +240,21 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     dye(trousers,(x,y,z)=>.94+.18*Math.cos(y*27+x*13)+.45*z);
     strand(thigh,hood,[[s*.119,-.099,0,.003],[s*.12,-.203,.018,.003],
       [s*.101,-.321,.029,.003],[s*.081,-.411,.032,.002]],4);
+    if(!custom){
     form(thigh,leather,[[-.282,.116,.125,.005,s*.009],[-.231,.125,.138,.005,s*.011]],16,undefined,false);
     box(thigh,trim,s*.082,-.256,.116,.039,.033,.016);
+    }
     // Wrap a shaped knee gusset around the hinge, with the patella on top.
     form(shin,dark,[[-.079,.062,.067,-.003],[-.034,.078,.078,-.003],
       [.007,.089,.09,.004],[.048,.077,.075,.009],[.081,.049,.049,.006]],12,(p,u,v)=>{
         if(v<0)p.z+=.011*Math.cos(u*3)*Math.exp(-600*p.y*p.y);
       },false);
+    if(!custom){
     form(shin,steel,[[-.112,.029,.023,.065],[-.085,.066,.044,.063],
       [-.03,.087,.061,.061],[.019,.086,.054,.064],[.062,.061,.035,.061],
       [.079,.027,.017,.055]],12);
     box(shin,trim,0,-.011,.12,.045,.045,.009,Math.PI/4);
+    }
     const bootleg=form(shin,leather,[[-.44,.067,.072,-.014],[-.381,.071,.078,-.015],
       [-.342,.067,.069,-.015],[-.312,.072,.082,-.021],[-.287,.071,.081,-.022],
       [-.236,.084,.098,-.031,-s*.004],[-.196,.093,.108,-.028,-s*.006],
@@ -244,7 +266,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     strand(shin,edge,[[s*.064,-.373,-.044,.003],[s*.072,-.292,-.039,.003],
       [s*.092,-.211,-.033,.003],[s*.091,-.16,-.019,.003]],5);
     band(shin,edge,-.136,.101,.116,.058,-.022);
-    band(shin,trim,-.115,.103,.118,.011,-.022);
+    if(!custom)band(shin,trim,-.115,.103,.118,.011,-.022);
     band(shin,dark,-.361,.082,.095,.039,-.015);
     const foot=joint(shin,0,-.406,-.014);
     feet.push(foot);
@@ -274,6 +296,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     arms.push(upper);
     elbows.push(fore);
     upper.rotation.z=s*.102;
+    if(!custom||body.weight){
     const sleeveCloth=form(upper,giant?mat(appearance.skinColor):hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
       [-.266,.073,.08,.004],[-.221,.083,.09,.008],
       [-.178,.092,.101,.009,s*.003],[-.127,.092,.097,.001],
@@ -294,6 +317,8 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
           [s*.068,y-.027,.07,.009],[s*.012,y-.022,.104,.002]],5);
       }
     }
+    }
+    if(!custom){
     form(upper,steel,[[-.138,.103,.118,0],[-.097,.114,.132,0],
       [-.053,.126,.142,0],[-.009,.128,.143,0],[.036,.12,.13,0],
       [.076,.098,.101,0,-s*.012],[.101,.063,.072,0,-s*.024],
@@ -309,6 +334,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     }
     jewel(upper,0,-.009,.14,.052);
     if(!giant&&!beast)form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
+    }else custom.limb(s,upper,fore,thigh,shin);
     form(fore,dark,[[-.051,.061,.06,-.006],[-.017,.072,.072,-.007],
       [.016,.069,.067,-.005],[.052,.055,.054,.003],[.069,.032,.032,.004]],12,
       (p,u,v)=>{if(v<0)p.z-=.008*Math.exp(-900*p.y*p.y)*(1-u*u);});
@@ -321,9 +347,11 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     dye(gauntlet,(x,y,z)=>.92+.115*Math.cos(y*46+x*21)+.4*z);
     band(fore,trim,-.065,.087,.089,.022);
     band(fore,trim,-.229,.064,.067,.016);
+    if(!custom){
     form(fore,steel,[[-.218,.018,.009,.061],[-.183,.04,.014,.067],
       [-.103,.047,.015,.076],[-.084,.028,.012,.08]],10);
     jewel(fore,0,-.14,.087,.039);
+    }
     const hand=s<0 ? (wrist=joint(fore,0,-.256,0)) : fore;
     form(hand,dark,[[-.35,.028,.046,.005,s*.012],[-.333,.044,.058,.004,s*.006],
       [-.308,.05,.061,.003],[-.285,.046,.054,.002],[-.269,.045,.05,0],
@@ -401,6 +429,14 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   }
   for(const node of [player,waist,wrist,...joints])pack(node);
   for(const {knuckle,digit} of fingers){pack(knuckle);pack(digit);}
+  // Measure anatomical stature before mounting any helmet or crest.
+  if(wardrobe?.helmet){
+    const mount=joint(head,0,0,0);
+    helm(wardrobe.helmet,appearance,mount,{form,strand,mat,ell,box});
+    bakeJoint(THREE,mount,finishes);
+    pack(mount);
+  }
+  const setCapeLOD=attachCape(THREE,cape,wardrobe?.cape,appearance,finishes);
   const sleeve=elbows[0].children.find(o=>o.material===finishes.matte).geometry;
   const sleeveCount=sleeve.index.count-fist.geometry.index.count;
 
@@ -412,5 +448,5 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     hips.add(part);
   }
   const tail=beast?beastTail(appearance,hips,joint,form,mat,b=>{bakeJoint(THREE,b,finishes);pack(b);}):null;
-  return {tail,fingers,player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount};
+  return {wardrobe,setCapeLOD,tail,fingers,player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount};
 }
