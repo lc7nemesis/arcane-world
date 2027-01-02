@@ -17,7 +17,7 @@
     <div id="hud">
         <div id="player-info">
             <h2>ARCANE WORLD</h2>
-            <span id="version">V2.51.0</span>
+            <span id="version">V2.52.0</span>
             <p>Nível: <span id="level">1</span></p>
             <div class="bar health-bar">
                 <div id="health-fill"></div>
@@ -34,9 +34,7 @@
         <button id="shield" type="button" aria-label="Empunhar ou guardar escudo" aria-pressed="false" title="Empunhar ou guardar escudo" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><g id="shield-symbol"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6m0 6v6M3 12h6m6 0h6"/></g><path id="bracer-symbol" display="none" d="M4 3Q12 1 20 3L17 21Q12 23 7 21ZM5 7Q12 5 19 7M7 17Q12 19 17 17M12 8l3 4-3 4-3-4Z"/></svg>
         </button>
-        <div id="minimap">
-            <canvas id="minimap-canvas"></canvas>
-        </div>
+        <section id="reserves" aria-label="Reservas temporárias"></section>
         <button id="pickup" type="button" hidden>Adquirir espada</button>
         <div id="actions">
             <button type="button" id="jump" aria-keyshortcuts="Space">
@@ -112,7 +110,7 @@
         for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'selectstart', 'dragstart', 'dblclick']) {
             document.addEventListener(type, block, {capture:true, passive:false});
         }
-        // Pointer events continue to drive the joystick, camera and map.
+        // Pointer events continue to drive the joystick and camera.
         // Do not cancel touchstart/touchend: native button clicks must survive.
         document.addEventListener('touchmove', block, {passive:false});
     })();

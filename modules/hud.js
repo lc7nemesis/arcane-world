@@ -1,5 +1,40 @@
-export function createHUD(chunks, player) {
-const map=document.querySelector('#minimap-canvas');map.width=160;map.height=160;const ctx=map.getContext('2d');function minimap(){ctx.fillStyle='#303c39';ctx.fillRect(0,0,160,160);ctx.strokeStyle='#658260';for(let i=0;i<=160;i+=32){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,160);ctx.moveTo(0,i);ctx.lineTo(160,i);ctx.stroke();}ctx.fillStyle='#a1b184';for(const c of chunks.values())for(const [x,z] of c.obstacles){const px=80+(x-player.position.x)*.8,py=80+(z-player.position.z)*.8;ctx.fillRect(px,py,2,2);}ctx.fillStyle='#ffdc80';ctx.beginPath();ctx.arc(80,80,4,0,Math.PI*2);ctx.fill();ctx.font='10px Arial';ctx.fillText(`${Math.round(player.position.x)}, ${Math.round(player.position.z)}`,5,153);}
-let timer;function notify(t){const el=document.querySelector('#notification');el.textContent=t;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',2500);}document.querySelectorAll('.ability').forEach(b=>b.addEventListener('click',()=>notify('Poderes disponíveis em uma próxima versão.')));
-return {minimap,notify};
+import {reserveKeys} from './reserves.js';
+
+const labels={life:'VIDA',strength:'FORÇA',defense:'DEFESA',power:'PODER'};
+
+export function createHUD(){
+  const panel=document.querySelector('#reserves');
+  const tracks=new Map();
+  for(const key of reserveKeys){
+    const label=labels[key];
+    const row=document.createElement('div');
+    row.className='reserve';
+    row.dataset.reserve=key;
+    row.textContent=label;
+    const track=document.createElement('div');
+    track.className='reserve-track';
+    track.setAttribute('role','meter');
+    track.setAttribute('aria-label',label);
+    track.setAttribute('aria-valuemin','0');
+    track.setAttribute('aria-valuemax','100');
+    track.append(document.createElement('span'));
+    row.append(track);
+    panel.append(row);
+    tracks.set(key,track);
+  }
+  function renderReserve(key,percent){
+    const track=tracks.get(key);
+    track.style.setProperty('--fraction',percent/100);
+    track.setAttribute('aria-valuenow',percent);
+    track.firstElementChild.textContent=Math.round(percent)+'%';
+  }
+
+  const notification=document.querySelector('#notification');
+  let timer;
+  function notify(text){
+    notification.textContent=text;
+    clearTimeout(timer);
+    timer=setTimeout(()=>notification.textContent='',2500);
+  }
+  return {renderReserve,notify};
 }

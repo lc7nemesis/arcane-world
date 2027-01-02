@@ -28,8 +28,61 @@ html, body {
 #health-fill { background: linear-gradient(90deg, #216e38, #65bf70); }
 #mana-fill { background: linear-gradient(90deg, #254a9a, #55b4e8); }
 .bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; text-shadow: 0 1px 2px #000; }
-#minimap { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 132px; height: 132px; background: var(--panel); border: 2px solid var(--gold); border-radius: 8px; overflow: hidden; }
-#minimap-canvas { display: block; width: 100%; height: 100%; }
+#reserves {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 132px;
+    height: 132px;
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    gap: 4px;
+    padding: 7px;
+    background: rgba(9, 17, 23, .82);
+    border: 1px solid #c7b59080;
+    border-radius: 8px;
+    color: white;
+    font: bold 10px/11px Arial, sans-serif;
+    letter-spacing: .06em;
+    font-variant-numeric: tabular-nums;
+}
+.reserve {
+    display: grid;
+    grid-template-rows: auto 1fr;
+}
+.reserve-track {
+    position: relative;
+    background: #050c13;
+    border-radius: 3px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0;
+    text-shadow: 0 1px 2px #000, 0 0 3px #000;
+}
+.reserve-track::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#ffffff24, #0002), var(--color);
+    transform: scaleX(var(--fraction, 1));
+    transform-origin: left;
+    transition: transform .22s ease-out;
+}
+.reserve-track span { position: relative; }
+[data-reserve="life"] { --color: #229c4d; }
+[data-reserve="strength"] { --color: #cf3939; }
+[data-reserve="defense"] { --color: #edbd24; }
+[data-reserve="power"] { --color: #197cd3; }
+@media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
+    #reserves { gap: 1px; padding: 2px 4px; font-size: 9px; line-height: 9px; }
+    .reserve-track { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .reserve-track::before { transition: none; }
+}
 #movement-controls { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(22px, env(safe-area-inset-left));
     display: grid; justify-items: center; gap: 10px;
 }
@@ -56,17 +109,17 @@ html, body {
 @media (max-width: 600px) {
     #player-info { width: 155px; padding: 8px; }
     #player-info h2 { font-size: 12px; }
-    #minimap { width: 90px; height: 90px; }
+    #reserves { width: 90px; height: 90px; }
     #joystick { width: 100px; height: 100px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
     #player-info { padding: 7px; }
-    #minimap { width: 85px; height: 85px; }
+    #reserves { width: 85px; height: 85px; }
     #joystick { width: 90px; height: 90px; }
 }
 
 /* Reserve passive HUD regions so a touch here cannot start a camera drag. */
-#minimap, #player-info { pointer-events: auto; }
+#reserves, #player-info { pointer-events: auto; }
 
 :root { --stick-radius: 56px; --controls-bottom: max(22px, env(safe-area-inset-bottom)); }
 @media (max-width: 600px) { :root { --stick-radius: 50px; } }
@@ -140,7 +193,7 @@ html, body {
     #actions button { font-size: 9px; }
 }
 
-/* Manual grip control beside the minimap. */
+/* Manual grip control beside the reserve panel. */
 :is(#equip,#shield) {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
@@ -176,11 +229,6 @@ html, body {
 }
 
 #shield { top: calc(max(12px, env(safe-area-inset-top)) + 50px); }
-
-#minimap.overview {
-    position: fixed; inset: 0; margin: auto; z-index: 80;
-    width: min(86vw, 154vh); height: min(43vw, 77vh);
-}
 
 @media (orientation: landscape) and (max-height: 345px) {
     #movement-controls { bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px; }

@@ -9,7 +9,7 @@ import {buildFoothills} from './modules/foothills.js';
 import {buildHorizon} from './modules/horizon.js';
 import {buildRuins,hitsRuins} from './modules/plainRuins.js';
 import {hitsSentinel,pave,spawnZ,station} from './modules/sentinel.js';
-import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, plainWidth,insidePlain,farBank, worldEnd as LENGTH } from './modules/passage.js';
+import { cavePassage,caveDarkness,caveStart as GATE_START,caveEnd as GATE_END,passage, mist, bridgeFloor, deckY, plainY, hitsAnchor, railX, insidePlain,farBank, worldEnd as LENGTH } from './modules/passage.js';
 import { buildBridge, buildPlain, disposeAssembly, cutBackdrop, cliffMaterial } from './modules/bridge.js';
 import { createDryGround, dryStart, mapEnd as nearBank } from './modules/outerGround.js';
 import { forestLayout, inForest, libraryZ, forgeZ as FORGE_Z } from './modules/forestLayout.js';
@@ -19,10 +19,11 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.51.0 — Floresta Planície
+// Arcane World V2.52.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
+import {createReserves} from "./modules/reserves.js";
 import { createHUD } from "./modules/hud.js";
 const loading = document.querySelector('#loading-screen');
 const portrait = matchMedia('(orientation: portrait)');
@@ -84,7 +85,8 @@ const hero=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 const {player,legs,animate,resolve,worldItem,receive}=hero;
 const interior=null,daylightState={uniforms:{daylight:{value:1}}},solarHazeDirection=new THREE.Vector3();
 const chunks=new Map();let fogHiddenCount=0;
-const {notify}=createHUD(chunks,player);
+const {notify,renderReserve}=createHUD();
+hero.reserves=createReserves(renderReserve);
 const debugButton=document.createElement('button');debugButton.textContent='FPS';debugButton.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;padding:5px 10px;background:#18231f;color:#dce8db;border:1px solid #758578;border-radius:6px;font:12px monospace;';
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
@@ -664,46 +666,6 @@ function placeCamera(dt,moving){
 }
 const button=document.createElement('button');button.textContent='Visão: terceira pessoa';button.style.cssText='position:fixed;left:8px;top:115px;z-index:1000;background:#303c39;color:white;border:1px solid #a98b50;padding:8px;border-radius:5px';document.body.append(button);button.onclick=()=>{resetView();first=!first;pitch=first?0:.24;player.visible=!first;button.textContent=first?'Visão: primeira pessoa':'Visão: terceira pessoa';};
 const canvas=renderer.domElement;canvas.addEventListener('pointerdown',e=>{if(drag!==null)return;drag=e.pointerId;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(drag);});canvas.addEventListener('pointermove',e=>{if(e.pointerId!==drag)return;rotateView(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY;});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===drag)drag=null;});
-const map=document.querySelector('#minimap-canvas'),mc=map.getContext('2d');const mapOrigin=new THREE.Vector3(),mapSample=new THREE.Vector3();
-let mapX,mapZ,overview=false;
-function minimap(){
- const pos=player.position;
- if(mapX===pos.x && mapZ===pos.z)return;
- mapX=pos.x;mapZ=pos.z;
- const p=worldPoint(pos.x,0,pos.z,mapOrigin);
- const scale=overview?1.2:.7;
- const ox=overview?68:80-p.x*scale,oy=overview?340:80+p.z*scale;
- mc.fillStyle='#30353a';mc.fillRect(0,0,map.width,map.height);
- if(overview||pos.z>=farBank-115){
-  const edge=worldPoint(bridgeAxis-plainWidth/2,0,farBank,mapSample);
-  const x=ox+edge.x*scale,y=oy-edge.z*scale;
-  const w=(LENGTH-farBank)*scale,h=plainWidth*scale;
-  mc.fillStyle='#716958';mc.strokeStyle='#c6b798';mc.lineWidth=1;
-  mc.fillRect(x,y,w,h);
-  mc.strokeRect(x,y,w,h);
-  mc.fillStyle='#b5a48b';
-  mc.fillRect(x,y+h/2-5*scale,15*scale,10*scale);
-  mc.fillRect(x+15*scale,y,10*scale,h);
-  mc.fillStyle='#453e35';mc.beginPath();mc.arc(x+20*scale,y+h/2,4.65*scale,0,Math.PI*2);mc.fill();
- }
- mc.strokeStyle='#b5a48b';mc.lineWidth=5;mc.beginPath();
- const start=overview?0:Math.max(0,Math.min(pos.z,farBank)-80);
- const end=overview?farBank:Math.min(pos.z+80,farBank);
- for(let i=start;i<end+2;i+=2){
-  const z=Math.min(end,i),q=worldPoint(center(z),0,z,mapSample);
-  mc.lineTo(ox+q.x*scale,oy-q.z*scale);
- }
- mc.stroke();
- mc.fillStyle='#ffe0a0';mc.beginPath();mc.arc(ox+p.x*scale,oy-p.z*scale,overview?7:4,0,Math.PI*2);mc.fill();
- mc.font=overview?'18px Arial':'11px Arial';
- mc.fillText(Math.round(pos.z)+' / '+LENGTH+' m',8,map.height-10);
-}
-map.parentElement.addEventListener('click',()=>{
- overview=!overview;
- map.parentElement.classList.toggle('overview',overview);
- map.width=overview?800:160;map.height=overview?400:160;
- mapX=undefined;minimap();
-});
 // Local windblown dust: pooled soft sprites, no external textures.
 const dustRandom=rng(213781),dustCanvas=document.createElement('canvas');
 dustCanvas.width=dustCanvas.height=128;
@@ -1110,7 +1072,7 @@ function nearForge(){const p=player.position;return activeRegion===1&&Math.abs(p
 const libraryButton=document.createElement('button');libraryButton.style.cssText='display:none;position:fixed;bottom:24%;left:50%;transform:translateX(-50%);z-index:1200;background:#29251c;color:#ffe2a2;border:1px solid #c8a25b;padding:12px;border-radius:7px';document.body.append(libraryButton);
 const bookPanel=document.createElement('div');bookPanel.style.cssText='display:none;position:fixed;inset:10% 15%;z-index:2000;background:#211b13;color:#f3dfb1;border:2px solid #b9934e;padding:20px;overflow:auto;font:16px Georgia';bookPanel.innerHTML='<button style="float:right;padding:8px">Fechar</button><h2>Livro da Eternidade</h2><p>Este livro guarda o passado e o presente, jamais o futuro.</p><p>As crônicas desta jornada serão inscritas à medida que o mundo evoluir.</p>';document.body.append(bookPanel);bookPanel.querySelector('button').onclick=()=>{bookPanel.style.display='none';libraryBusy=false;};
 function resetLib(){motor.reset();resetView();keys.clear();joy.set(0,0);pid=null;drag=null;knob.style.transform='translate(-50%, -50%)';}
-function libraryAction(){if(actions.mode!=="ready")return;resetLib();if(!libraryRoom){libraryReturn={p:player.position.clone(),yaw,pitch};libraryRoom=nearForge()?buildForge():buildLibrary();enhanceInterior(libraryRoom);libraryRoom.add(player);player.position.set(0,0,libraryRoom.userData.kind==='forge'?26:15.8);yaw=Math.PI;document.querySelector('#minimap').style.visibility='hidden';}else if(libraryRoom.userData.kind!=='forge'&&Math.hypot(player.position.x,player.position.z)<3.6){libraryBusy=true;bookPanel.style.display='block';}else{const room=libraryRoom;playerFrame.add(player);player.position.copy(libraryReturn.p);yaw=libraryReturn.yaw;pitch=libraryReturn.pitch;libraryRoom=null;room.userData.eclipseMirror?.dispose();const gs=new Set(),ms=new Set();room.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());room.userData.floorTextures?.forEach(t=>t.dispose());document.querySelector('#minimap').style.visibility='';}libraryButton.style.display='none';}
+function libraryAction(){if(actions.mode!=="ready")return;resetLib();if(!libraryRoom){libraryReturn={p:player.position.clone(),yaw,pitch};libraryRoom=nearForge()?buildForge():buildLibrary();enhanceInterior(libraryRoom);libraryRoom.add(player);player.position.set(0,0,libraryRoom.userData.kind==='forge'?26:15.8);yaw=Math.PI;}else if(libraryRoom.userData.kind!=='forge'&&Math.hypot(player.position.x,player.position.z)<3.6){libraryBusy=true;bookPanel.style.display='block';}else{const room=libraryRoom;playerFrame.add(player);player.position.copy(libraryReturn.p);yaw=libraryReturn.yaw;pitch=libraryReturn.pitch;libraryRoom=null;room.userData.eclipseMirror?.dispose();const gs=new Set(),ms=new Set();room.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);if(o.isInstancedMesh)o.dispose();});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());room.userData.floorTextures?.forEach(t=>t.dispose());}libraryButton.style.display='none';}
 libraryButton.onclick=libraryAction;
 let previousAction="";
 function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind==='forge',read=libraryRoom&&!forge&&Math.hypot(p.x,p.z)<3.6;const near=libraryRoom?(read||p.z>(forge?24:15)&&Math.abs(p.x)<3):nearForge()||activeRegion===1&&Math.abs(p.z-libraryZ)<3.5&&Math.abs(p.x-(libraryPlot.x-19))<2.8;const display=near && actions.mode==='ready'?'block':'none';
@@ -1318,7 +1280,7 @@ function updateBody(dt,oldX,oldZ,floor){
 }
 function libraryFrame(dt){if(libraryBusy)return;if(libraryRoom.userData.lava)libraryRoom.userData.lava.emissiveIntensity=2.1+.35*Math.sin(performance.now()*.003);const moving=movePlayer(dt,libraryFree);placeCamera(dt,moving);renderer.setRenderTarget(null);renderer.render(libraryRoom,camera);libraryUI();debugTick();}
 
-const clock=new THREE.Clock();let lastMap=0;renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
+const clock=new THREE.Clock();renderer.toneMappingExposure=1.12;ambient.intensity=1.55;ambient.color.set(0xe1e9ee);ambient.groundColor.set(0x96918a);sun.intensity=2.85;sun.color.set(0xfff4df);
 const lightOffset=new THREE.Vector3(-24,30,48),lightAxis=lightOffset.clone().normalize(),lightRight=new THREE.Vector3(0,1,0).cross(lightAxis).normalize(),lightUp=lightAxis.clone().cross(lightRight),lightAnchor=new THREE.Vector3();
 function stableSun(p){const texel=70/4096;lightAnchor.copy(p);for(const axis of [lightRight,lightUp]){const v=p.dot(axis);lightAnchor.addScaledVector(axis,Math.round(v/texel)*texel-v);}sun.target.position.copy(lightAnchor);sun.position.copy(lightAnchor).add(lightOffset);}
 // The outdoor sun and scenery are static between pose, visibility and region changes.
@@ -1368,10 +1330,10 @@ function updateShadowCache(){
   }
  }
 }
-function frame(now){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
+function frame(){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
 if(first&&!lock.blend)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
-stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(now-lastMap>100){minimap();lastMap=now;}if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
+stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
 let sliceStart=performance.now();
 for(const _ of bridgeResources.load(activeRegion)){
  if(performance.now()-sliceStart>12){
@@ -1383,6 +1345,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.51.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.52.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});
