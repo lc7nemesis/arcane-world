@@ -45,3 +45,15 @@ test('foothills are continuous and consistently wound outside the playable area'
   assert.ok([...edges.values()].every(n=>n<=2));
   assert.equal([...edges.values()].filter(n=>n===1).length,80+80+40+2*(20+14));
 });
+
+test('the existing side apron supports the entire temple without a second terrain mesh',()=>{
+  const threshold=plainY(level,50,farBank+20);
+  const rows=new Set();
+  for(let i=0;i<p.length;i+=3){
+    const x=p[i]-axis,z=p[i+2];
+    if(x<=50||x>80||Math.abs(z-farBank-20)>12.5)continue;
+    assert.equal(p[i+1],threshold-.02);
+    if(x===80)rows.add(z);
+  }
+  assert.equal(rows.size,11);
+});

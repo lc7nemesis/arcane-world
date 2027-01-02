@@ -23,8 +23,19 @@ export function insidePlain(dx,z,pad=0){
   return Math.abs(dx)<=plainWidth/2-pad && z>=farBank && z<=worldEnd-pad;
 }
 
-export function plainY(level,x,z){
+function naturalY(level,x,z){
   return level+smooth((z-farBank)/18)*(.27*Math.sin(x*.075+z*.048)+.21*Math.cos(z*.102));
+}
+
+// The left (+X) paving ends at the front edge of the sanctuary slab.
+export const templeEdge=plainWidth/2;
+export const templeBase=level=>naturalY(level,templeEdge,farBank+20);
+export function plainY(level,x,z){
+  const y=naturalY(level,x,z);
+  if(x<=templeEdge-5)return y;
+  const span=Math.abs(z-farBank-20);
+  const width=smooth((15-span)/2.5);
+  return y+(templeBase(level)-y)*width*smooth((x-templeEdge+5)/2.5);
 }
 
 export function hitsAnchor(dx,z,pad){

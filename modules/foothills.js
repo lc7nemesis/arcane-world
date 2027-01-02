@@ -1,4 +1,4 @@
-import {plainWidth,plainLength,farBank,worldEnd} from './passage.js';
+import {templeEdge,templeBase,plainWidth,plainLength,farBank,worldEnd} from './passage.js';
 
 // Stitch the exposed U-shaped rim to the first ridge. The playable grid
 // has 2.5 m cells. Copy its actual edge attributes, including shading.
@@ -24,6 +24,12 @@ export function foothillData(tiles,ridge,{axis,level,noise}){
   // distant mountain foot. The saddle keeps the central skyline open.
   function slope(x,z,d){
     const u=x-axis;
+    // Use the existing side grid beneath the 23 x 30 m slab. The next
+    // ring rises outside its footing, leaving the mountain toe intact.
+    if(u>templeEdge && u<=templeEdge+30 && Math.abs(z-farBank-20)<=12.5){
+      vertex(x,templeBase(level)-.02,z,.85,0);
+      return;
+    }
     const bank=noise(u*.127+8,z*.135);
     const grain=noise(u*.57,z*.56);
     const rib=1-Math.abs(2*noise(u*.28+bank,z*.24)-1);
