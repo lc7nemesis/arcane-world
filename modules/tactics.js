@@ -14,7 +14,10 @@ const profiles={
   trident:[[1.94,2.38,2.7,3.15],[1.7,3.15],[2,2.84],[1.8,3],[1.1,2.9],[1.6,2.94]]
 };
 const keys=[null,'L1','L2','R1','R2'];
-export const profileFor=a=>profiles[a.wielded?a.item:'unarmed'];
+export function profileFor(action){
+  const style=action.wielded?action.item:'unarmed';
+  return action.ranges?.[style]??profiles[style];
+}
 export function zone(profile,distance){
   const b=profile[0];
   return distance<b[0]?'crowded':distance<b[1]?'short':
@@ -59,11 +62,11 @@ export function createSelector(){
 // A swept circle stops inward travel at first contact but retains the
 // tangential component. Never move a stationary actor to enforce spacing.
 export const bodyGap=.82;
-export function slide(p,q,d){
+export function slide(p,q,d,separation=bodyGap){
   const x=p.x-q.x,z=p.z-q.z,v=x*d.x+z*d.z;
   if(v>=0)return;
   const speed=d.x*d.x+d.z*d.z;
-  const gap=Math.max(0,x*x+z*z-bodyGap*bodyGap);
+  const gap=Math.max(0,x*x+z*z-separation*separation);
   const disc=v*v-speed*gap;
   if(disc<=0)return;
   const t=gap/(Math.sqrt(disc)-v);

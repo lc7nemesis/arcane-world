@@ -1,3 +1,4 @@
+import {sculptTitan} from './titan.js';
 import { humanFinishes } from './finishes.js';
 import { sculpt } from './sculpt.js';
 import { portrait } from './portrait.js';
@@ -94,7 +95,8 @@ function mantle(T, player, mesh, surface) {
 export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   const player=new THREE.Group(); scene.add(player);
   const legs=[],arms=[],knees=[],elbows=[];
-  const cloth=mat(appearance.tunicColor ?? 0x237779), leather=mat(appearance.leatherColor ?? 0x542e24), trim=mat(0xe4b367), hood=mat(0x19334b);
+  const giant=appearance.species==='titan';
+  const cloth=mat(appearance.tunicColor ?? 0x237779), leather=mat(appearance.leatherColor ?? 0x542e24), trim=mat(0xe4b367), hood=mat(giant?0x342b2a:0x19334b);
   const ell=(p,m,x,y,z,a,b,c)=>{const o=mesh(new THREE.SphereGeometry(1,6,4),m,p,x,y,z);o.scale.set(a,b,c);return o;};
   const {form,strand}=sculpt(THREE,mesh);
   // Local baked occlusion and dye variations at seams. Keep the ridges
@@ -109,7 +111,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     g.setAttribute('color',new THREE.BufferAttribute(colors,3));
     return part;
   }
-  const steel=mat(0x35475c), edge=mat(0x99613b), gem=mat(0x35e5de), dark=mat(0x262638);
+  const steel=mat(0x35475c), edge=mat(0x99613b), gem=mat(giant?0xc6853c:0x35e5de), dark=mat(0x262638);
   trim.metalness=steel.metalness=.55;
   const joint=(parent,x,y,z)=>{
     const node=new THREE.Group();
@@ -197,7 +199,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     [0,1.466,-.217,.005],[.097,1.491,-.221,.006],[.179,1.553,-.193,.005]],5);
 
   for(const s of [-1,1]){
-    const thigh=joint(player,s*.117,.99,0);
+    const thigh=joint(player,s*(appearance.hip??.117),.99,0);
     const shin=joint(thigh,0,-.476,.014);
     legs.push(thigh);
     knees.push(shin);
@@ -261,12 +263,12 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
 
     for(const part of foot.children)part.position.sub(foot.position);
 
-    const upper=joint(player,s*.286,1.526,0);
+    const upper=joint(player,s*(appearance.shoulder??.286),1.526,0);
     const fore=joint(upper,0,-.32,0);
     arms.push(upper);
     elbows.push(fore);
     upper.rotation.z=s*.102;
-    const sleeveCloth=form(upper,hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
+    const sleeveCloth=form(upper,giant?mat(0x909599):hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
       [-.266,.073,.08,.004],[-.221,.083,.09,.008],
       [-.178,.092,.101,.009,s*.003],[-.127,.092,.097,.001],
       [-.089,.101,.102,-.004],[-.029,.11,.105,0],[.043,.079,.08,0]],14,(p,u,v)=>{
@@ -290,7 +292,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
         16,(p,u,v)=>{p.y-=s*u*.019+.014*v*v;p.x+=s*.009*v*v;p.z*=1+.05*Math.cos(5*u);},false);
     }
     jewel(upper,0,-.009,.14,.052);
-    form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
+    if(!giant)form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
     form(fore,dark,[[-.051,.061,.06,-.006],[-.017,.072,.072,-.007],
       [.016,.069,.067,-.005],[.052,.055,.054,.003],[.069,.032,.032,.004]],12,
       (p,u,v)=>{if(v<0)p.z-=.008*Math.exp(-900*p.y*p.y)*(1-u*u);});
@@ -348,6 +350,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     if(part.isMesh)part.geometry.attributes.position
       .applyMatrix4(new THREE.Matrix4().makeScale(headScale,headScale,headScale).setPosition(offset));
   }
+  if(giant)sculptTitan(THREE,{player,waist,head,arms,elbows,wrist,legs,knees,feet});
   // Pack only after the duplicate fist range has been assembled. Positions
   // remain full precision, including the wrist and equipment socket vertices.
   for(const node of [player,waist,wrist,...joints])for(const part of node.children){

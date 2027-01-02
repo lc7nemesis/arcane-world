@@ -12,7 +12,8 @@ export function createGait(T, rig) {
   const ankle = new T.Quaternion(), axis = new T.Vector3(1,0,0);
   const pole = new T.Vector3(), turnKnee = new T.Quaternion(), up = new T.Vector3(0,1,0);
   // Rest shoulder centres are at +/- .286. Keep the gait track at speed.
-  const spread = .286*1.33 - .154;
+  const hip=rig.anatomy?.hip??.117;
+  const spread = rig.anatomy ? .276 : .286*1.33 - .154;
   let cycle = 0, time = 0, weight = 0, velocity = 0, impulse = 0, forward = 0, sideways = 0;
   let cloak = 0, cloakSpeed = 0;
 
@@ -69,7 +70,7 @@ export function createGait(T, rig) {
 
     // One cycle spans two steps. During support the foot travels backwards
     // exactly one model-space unit for each unit the root advances.
-    const stride = .48+.73*velocity/(1+.09*velocity);
+    const stride = (.48+.73*velocity/(1+.09*velocity))*(rig.anatomy?1.16:1);
     if (moving) cycle = (cycle+distance/stride)%1;
     const stance = Math.min(.58-.33*run,(.78+.11*run)/stride);
     const span = stride*stance/player.scale.x;
@@ -86,7 +87,7 @@ export function createGait(T, rig) {
     const lateral = Math.abs(sideways);
     hips.position.z = 0;
     hips.position.x = -transfer*(.038-.015*run);
-    hips.position.y = .99-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
+    hips.position.y = .99-(rig.anatomy ? .034*guard : 0)-weight*(.064+.025*run+.036*lateral*run+.022*Math.cos(2*beat));
     hips.rotation.y = -.095*rig.strideTwist;
     chest.position.set(hips.position.x, hips.position.y+.14+.005*idle*breath,0);
     chest.rotation.set(weight*forward*(.026+.026*walk+.094*trot+.078*sprint)+.086*reaction*forward+.008*idle*breath,
@@ -171,7 +172,7 @@ export function createGait(T, rig) {
       const reposition = !driveSide && !punching ? .033*4*plant*(1-plant)*base : 0;
       const raise=.034*4*plant*(1-plant)*lead + base*.035*pivot + reposition
         + .045*4*base*(1-base)*idle;
-      reach(i,side*(.117+.037*track+width)+travel*sideways*weight, .108+weight*lift*(1-.32*guard)+raise,
+      reach(i,side*(hip+.037*track+width)+travel*sideways*weight, .108+weight*lift*(1-.32*guard)+raise,
         weight*(travel*forward+side*lateral*lateral*lateral*.133)+.122*plant*lead+side*.113*base,weight*roll+.24*pivot*base,turnout);
 
       const pump = side*Math.sin(beat-.17)*weight;

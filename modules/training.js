@@ -5,6 +5,7 @@ import {createMotor} from './locomotion.js';
 export function equipTrainingPartner(actor){
   const gear=['colossal','shield'].map(item=>({item,model:actor.worldItem(item,actor.player)}));
   const action=createActions(gear);
+  action.ranges=actor.rig?.anatomy?.ranges;
   for(const {item,model} of gear)actor.receive(item,model);
   actor.animate(1/30,0,0,actor.player.rotation.y,action);
   return action;
@@ -113,7 +114,7 @@ export function createTraining(actor,target){
             const forward=backing?-speed:speed;
             const side=backing?flank*1.18:0;
             const step=motor.advance(dt,forward*ux-side*uz,forward*uz+side*ux);
-            slide(p,q,step);
+            slide(p,q,step,target.separation);
             moving=!!(step.x||step.z)&&tryStep(player,p.x+step.x,p.z+step.z);
             if(backing)retreat+=Math.hypot(p.x-oldX,p.z-oldZ);
           }

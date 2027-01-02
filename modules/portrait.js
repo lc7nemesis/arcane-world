@@ -4,7 +4,8 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
   const {smoothstep,clamp}=T.MathUtils;
   const tones=[0xc18e6d,0xe0b394,0x986548,0x69432e,0xdebba2];
   skin=skin.clone();
-  skin.color.set(tones[appearance.skinTone] ?? tones[0]);
+  const giant=appearance.species==='titan';
+  skin.color.set(giant?0x909599:tones[appearance.skinTone] ?? tones[0]);
   const hair=mat(appearance.hairColor ?? 0x30241e);
   const style=appearance.hairStyle ?? 'swept',beard=appearance.beardStyle ?? 'short';
   const jaw=clamp(appearance.jawWidth ?? 1,.88,1.1);
@@ -49,6 +50,10 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
     const front=Math.cos(theta);
     p.x=-w*Math.sin(theta);
     p.z=z+d*front;
+    if(giant && y<-.09 && front>0){
+      const groove=bell((Math.abs(p.x)-.018)/.004)+bell((Math.abs(p.x)-.039)/.004);
+      p.z+=front*(.009-.008*groove)*bell((y+.124)/.026);
+    }
     if(front<=0)return;
     const x=Math.abs(p.x);
     const bump=(cx,cy,rx,ry)=>bell((x-cx)/rx)*bell((y-cy)/ry);
@@ -61,6 +66,8 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
   });
   paint(face,(c,x,y,z)=>{
     x=Math.abs(x);
+    if(giant && z>.08)c.multiplyScalar(1-.26*bell((y+.124)/.022)*
+      (bell((x-.018)/.004)+bell((x-.039)/.004)));
     const cheek=bell((x-.069)/.039)*bell((y+.014)/.031);
     const socket=bell((x-.05)/.033)*bell((y-.022)/.018);
     c.lerp(flush.color,.47*cheek).multiplyScalar(1-.3*socket-.12*bell((y+.044)/.006)*bell(x/.029));

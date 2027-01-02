@@ -27,7 +27,7 @@ export function createDefense(actor,action,reaction){
       eligible=(!action.manual||manual.guarding) && action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
       const threat=eligible && (attack?.mode==='attack'||attack?.shove) && inFront(actor,enemy)
         && Math.hypot(actor.position.x-enemy.position.x,actor.position.z-enemy.position.z)
-          <=(attack.wielded?3.15:1.75);
+          <=(attack.wielded?(attack.ranges?.[attack.item]?.[0][3]??3.15):1.75);
       if(eligible&&manual.guarding&&!threat)action.guardSide*=Math.max(0,1-12*dt);
       if(threat){
         action.engage();
@@ -72,7 +72,7 @@ export function createCombatant(T,actor,action){
     let box=probes[i];
     if(!box)box=probes[i]={from:new T.Vector3(),to:new T.Vector3()};
     box.label=side===0?'Braço direito':'Braço esquerdo';
-    box.r=r;
+    box.r=r*(rig.size??1)*(rig.anatomy&&side!==null&&!weapon?1.3:1);
     box.from.copy(box.to);
     box.to.set(x,y,z).applyMatrix4(weapon?weapon.matrixWorld:side===null?shield.matrixWorld:rig.elbows[side].matrixWorld);
     if(reset)box.from.copy(box.to);

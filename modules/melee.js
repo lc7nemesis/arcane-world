@@ -76,6 +76,10 @@ export function contactTime(a,b,c,d,r,lo,hi){
 export function createBodyTarget(T,rig){
   const regions=[];
   function add(bone,label,y,r,z=0){
+    if(rig.anatomy){
+      const width=bone===rig.head?1.1:label==='Tronco'?1.23:label.startsWith('Braço')?1.31:1.2;
+      r*=rig.size*width;
+    }
     regions.push({bone,label,y,r,z,from:new T.Vector3(),to:new T.Vector3()});
   }
   add(rig.head,'Cabeça',.005,.15,.025);
@@ -126,10 +130,11 @@ function impact(action,sample,box,time,seconds){
 
 export function createMelee(T,rig){
   const hit=new Set();
+  const scale=rig.size??1;
   const limbs=Array.from({length:4},(_,i)=>{
     const kick=i>=2;
     return [{bone:(kick?rig.feet:rig.elbows)[i%2],y:kick?-.05:-.32,z:kick?.12:0,
-      r:profile(i).radius,id:i,from:new T.Vector3(),to:new T.Vector3()}];
+      r:profile(i).radius*(rig.anatomy?(kick?1.15:1.3):1),id:i,from:new T.Vector3(),to:new T.Vector3()}];
   });
   let sequence=-1,previous=0;
   return function resolve(action,targets,report,weaponSamples){
@@ -165,7 +170,7 @@ export function createMelee(T,rig){
         for(let j=0;j<count;j++){
           const s=samples[j];
           for(const box of target.regions){
-            const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
+            const time=contactTime(s.from,s.to,box.from,box.to,s.r*(shove?1:scale)+box.r,lo,hi);
             if(time<earliest){earliest=time;source=s;region=box;}
           }
         }
@@ -178,7 +183,7 @@ export function createMelee(T,rig){
             const s=samples[j];
             for(let i=0;i<target.guardCount;i++){
               const box=target.guards[i];
-              const time=contactTime(s.from,s.to,box.from,box.to,s.r+box.r,lo,hi);
+              const time=contactTime(s.from,s.to,box.from,box.to,s.r*(shove?1:scale)+box.r,lo,hi);
               if(time===Infinity||time>earliest)continue;
               const x=s.to.x-s.from.x-(box.to.x-box.from.x);
               const z=s.to.z-s.from.z-(box.to.z-box.from.z);

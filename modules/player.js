@@ -15,8 +15,9 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
   // Pose target for gait, guard and actions. The spine resolves it per joint.
   const chest=new THREE.Object3D();
-  player.scale.setScalar(1.15);
-  const rig={player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
+  const giant=appearance.species==='titan';
+  if(!giant)player.scale.setScalar(1.15);
+  const rig={anatomy:giant?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
   function worldItem(item,parent){
     const model=equipment.get(item).model(THREE,parent,mat,mesh);
     bakeJoint(THREE,model,finishes);
@@ -71,9 +72,16 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     gait(dt,dx,dz,yaw,action);
     if(handling)equipped.storage.prepare(action.carry);
     if(!recover && !handling && action && (!action.motion||action.motion.kick) && action.mode!=='shield' && action.mode!=='ready' && !(armed && action.mode==='attack'))poseAction(rig,action);
+    // Guide high cuts down to human height without changing their timing.
+    const drive=giant && action?.mode==='attack'?Math.sin(Math.PI*action.progress)**2:0;
+    if(giant){
+      const guard=action?.guard||0;
+      chest.rotation.x+=.045*guard+.17*drive;
+    }
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
     if(action?.motion&&!action.motion.kick)rig.alternate.finish();
+    if(armed && drive)arms[0].rotateX(.21*drive);
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.evasion)balanceArms(rig,action);
     if(action?.leftItem)shield.animate(dt,action);
