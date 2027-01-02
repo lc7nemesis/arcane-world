@@ -1,9 +1,16 @@
 // Local-space surfaces shared by character variants. All detail is generated
 // once, before rigid batching and skin binding.
+const topology=new WeakMap();
 export function sculpt(T,mesh){
+  let cache=topology.get(T);
+  if(!cache){cache=new Map();topology.set(T,cache);}
   // Sections: height, half-width, depth radius, forward and lateral offsets.
   function form(parent,material,sections,n=16,shape,caps=true){
-    const positions=[],uv=[],indices=[],point=new T.Vector3();
+    // Connectivity depends only on section count, resolution and end caps.
+    // Never cache mutable vertex buffers: species fitting runs in place.
+    const key=n+'/'+sections.length+'/'+caps;
+    const shared=cache.get(key);
+    const positions=[],uv=[],indices=shared?null:[],point=new T.Vector3();
     const bottom=sections[0][0], height=sections.at(-1)[0]-bottom;
     for(const [y,w,d,z,x=0] of sections){
       const row=positions.length/3;
@@ -14,7 +21,7 @@ export function sculpt(T,mesh){
         positions.push(point.x,point.y,point.z);
         uv.push(i/n,(y-bottom)/height);
         const k=row+i, next=row+(i+1)%n;
-        if(row)indices.push(k-n,k,next-n,next-n,k,next);
+        if(indices&&row)indices.push(k-n,k,next-n,next-n,k,next);
       }
     }
     // Separate rim normals keep flat soles and hems from pinching the sides.
@@ -24,13 +31,14 @@ export function sculpt(T,mesh){
         const k=start+(start? n-1-i:i);
         positions.push(...positions.slice(k*3,k*3+3));
         uv.push(.5,.5);
-        if(i>=2)indices.push(rim,rim+i-1,rim+i);
+        if(indices&&i>=2)indices.push(rim,rim+i-1,rim+i);
       }
     }
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    g.setIndex(indices);
+    g.setIndex(shared??indices);
+    if(!shared)cache.set(key,g.index);
     g.computeVertexNormals();
     return mesh(g,material,parent,0,0,0);
   }

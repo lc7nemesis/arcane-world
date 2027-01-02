@@ -52,7 +52,11 @@ export function beastHead(T,a,player,head,mat,mesh,form,strand,dye){
     [-.074,width*.94,.151,.012],[-.018,width,.158,.002],[.041,width,.157,-.005],
     [.09,width*.93,.144,-.014],[.137,width*.74,.116,-.021],
     [.165,width*.45,.072,-.021],[.177,.021,.022,-.019]],24,
-    (p,u,v)=>{if(v>0)p.z-=.021*Math.exp(-900*p.y*p.y)*Math.abs(u);});
+    (p,u,v)=>{if(v<=0)return;
+      const arch=Math.exp(-1200*(p.y+.033)**2);
+      p.x*=1+(ape?.029:.061)*arch-.055*Math.exp(-900*(p.y-.082)**2);
+      p.z+=v*(.014*arch-.024*Math.exp(-900*p.y*p.y)*Math.abs(u)
+        +.012*Math.exp(-1500*(p.y-.055)**2));});
   coat(skull);
   if(lion){
     // Two swept layers around the ears, cheeks and neck.

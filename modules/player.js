@@ -1,3 +1,4 @@
+import {skinField} from './anatomy.js';
 import {createEthereal} from './ethereal.js';
 import {bestialRanges} from './tactics.js';
 import {createPrimordial,primordial} from './primordial.js';
@@ -44,6 +45,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     rig.shieldBrace=equipment.get(item).style.brace;
   }
   const articulate=createSpine(THREE,rig);
+  batchArticulatedActor(THREE,player,sleeve,rig);
   rig.alternate=createAlternativePose(THREE,rig,wrist);
   const poseDefense=createDefensePose(THREE,rig,wrist);
   const gait=createGait(THREE,rig);
@@ -148,8 +150,9 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   return {wardrobe,updateWardrobeLOD,attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
-// One joint per rigid piece keeps the material batches articulated.
-export function batchArticulatedActor(T,root,sleeve){
+// Keep hard attachments rigid and blend soft anatomy within each material batch.
+export function batchArticulatedActor(T,root,sleeve,rig){
+  const fields=rig?skinField(rig):new Map();
   root.updateWorldMatrix(true,true);
   const inverse=root.matrixWorld.clone().invert(),groups=new Map();
   root.traverseVisible(node=>{
@@ -160,7 +163,7 @@ export function batchArticulatedActor(T,root,sleeve){
     groups.get(material).push(node);
   });
   for(const [material,parts] of groups){
-    if(parts.length<2)continue;
+    if(parts.length<2&&!fields.has(parts[0].parent))continue;
     const g=new T.BufferGeometry(),indices=[],details=[];
     const count=parts.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
     for(const name of ['position','normal','color','uv']){
@@ -170,9 +173,27 @@ export function batchArticulatedActor(T,root,sleeve){
     }
     const bones=[...new Set(parts.map(part=>part.parent))];
     const joints=new Uint16Array(count*4),weights=new Float32Array(count*4);
+    function boneIndex(bone){
+      const index=bones.indexOf(bone);
+      return index<0?bones.push(bone)-1:index;
+    }
     let offset=0;
     for(const part of parts){
       const source=part.geometry;
+      const field=material.metalness>.3?null:fields.get(part.parent);
+      const joint=bones.indexOf(part.parent);
+      const pos=source.attributes.position;
+      for(let k=0;k<pos.count;k++){
+        const base=4*(offset+k);
+        const blend=field?.(pos.getY(k));
+        const weight=blend?.[1]??0;
+        joints[base]=blend?.[2]?boneIndex(blend[2]):joint;
+        weights[base]=1-weight;
+        if(weight>0){
+          joints[base+1]=boneIndex(blend[0]);
+          weights[base+1]=weight;
+        }
+      }
       source.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
       for(const [name,attr] of Object.entries(g.attributes)){
         attr.array.set(source.attributes[name].array,offset*attr.itemSize);
@@ -180,11 +201,6 @@ export function batchArticulatedActor(T,root,sleeve){
       const far=source.userData.farCount??source.index.count;
       for(let k=0;k<source.index.count;k++){
         (k<far?indices:details).push(source.index.array[k]+offset);
-      }
-      const joint=bones.indexOf(part.parent);
-      for(let i=offset;i<offset+source.attributes.position.count;i++){
-        joints[i*4]=joint;
-        weights[i*4]=1;
       }
       offset+=source.attributes.position.count;
       part.removeFromParent();
@@ -196,6 +212,9 @@ export function batchArticulatedActor(T,root,sleeve){
     g.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
     const batch=new T.SkinnedMesh(g,material);
     batch.bind(new T.Skeleton(bones),root.matrixWorld);
+    // Conservative local bound covers kicks and extended arms without
+    // evaluating the skin on the CPU during frustum tests.
+    batch.boundingSphere=new T.Sphere(new T.Vector3(0,1.12,0),1.68);
     batch.castShadow=batch.receiveShadow=true;
     root.add(batch);
   }

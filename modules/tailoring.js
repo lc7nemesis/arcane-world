@@ -49,7 +49,8 @@ export function tailor(body,tools){
           q.z+=center*(.006*w+.007*Math.cos((v+2)*Math.PI*u));
         };
         const rim=y+.008;
-        form(p,primary,[[y,radius(y)+flare,depth(y)+.009,0],
+        // Return the bottom lip inside the plate below, including at grazing angles.
+        form(p,primary,[[y-.007,radius(y)-.012,depth(y)-.009,0],
           [rim,radius(rim)+flare,depth(rim)+.012,0],
           [y+h*.83,radius(y+h),depth(y+h)+.002,0],
           [y+h,radius(y+h)-.009,depth(y+h)-.005,0]],20,bend,false);
@@ -78,9 +79,9 @@ export function tailor(body,tools){
         [1.24,.126,.017,.146],[1.45,.12,.013,.18],[1.5,.1,.012,.166]],12));
       if(cut==='wrap'||cut==='ermine'||cut==='fringe'){
         const length=cut==='wrap'?.16:cut==='ermine'?.096:.204;
-        form(p,cut==='ermine'?mat(0xe9ddc2):accent,[[1.56-length,.293,.209,0],
+        form(p,cut==='ermine'?mat(0xe9ddc2):accent,[[1.56-length,.285,.214,0],[1.507,.287,.207,0],
           [1.576,.261,.175,0],[1.636,.129,.121,0]],32,(q,u,f,a)=>{
-          q.y+=.046*u+(cut==='fringe'?.041*Math.cos(15*a):.026*f);
+          q.y+=.028*u+(cut==='fringe'?.039*Math.cos(15*a)*Math.max(0,(1.507-q.y)/.151):.021*f);
         },false);
       }
       if(cut==='lace')for(let i=0;i<4;i++)for(const s of [-1,1])
@@ -105,19 +106,33 @@ export function tailor(body,tools){
 
   function limb(s,arm,fore,thigh,shin){
     // Split skirts and tassets follow each femur, keeping the hip hinge free.
-    const breadth=.125+.01*w;
+    const breadth=.119+.003*w;
     const skirt=form(thigh,w?primary:cut==='apron'?accent:primary,[
-      [-hem,breadth,.144,.006],[-hem+.016,breadth+.004,.146,.006],
+      [-hem,breadth,.137,.006],[-hem+.016,breadth+.004,.142,.006],
+      [-hem*.76,.129,.147,.004],
       [-hem*.52,.137,.155,0],[-.026,.134,.147,0],[.045,.112,.124,0]],18,(q,u,f,a)=>{
       if(s*u<0)q.x*=.8;
-      q.z+=f*(w?.006*Math.cos((3+v)*a):.009*Math.sin(folds*a+q.y*6));
+      const roll=w?.007*Math.cos((3+v)*a):.009*Math.sin(folds*a+q.y*6);
+      q.z+=f*roll;
+      q.x+=u*roll;
+      if(w)q.y+=Math.min(1,Math.max(0,-q.y/hem))*(.042*u*u-.022*f);
       if(q.y<-.09)q.y+=.027*s*u+(cut==='fringe'?.033*Math.cos(9*a):0);
     },false);
     if(!w)fabric(skirt);
+    else{
+      const pos=skirt.geometry.attributes.position;
+      dye(skirt,(x,y,z)=>.91+.07*Math.cos(x*58)+.32*z);
+      const hemColor=skirt.geometry.attributes.color;
+      for(let i=0;i<18;i++){
+        const k=.95+.3*pos.getZ(i);
+        const c=accent.color;
+        hemColor.setXYZ(i,c.r*k,c.g*k,c.b*k);
+      }
+    }
     if(w){
       const layers=w+(v===2?1:0);
       for(let i=0;i<layers;i++){
-        const y=.044-i*(.113-w*.012),r=.127+.008*w-.009*i;
+        const y=.039-i*(.11-w*.012),r=.123+.006*w-.009*i;
         const slope=(q,u,f)=>{q.y-=s*u*(.025+.006*v)+.012*f*f;};
         form(arm,v===3&&s===1?leather:primary,[[y-.098,r,.013+r,0],
           [y-.079,r+.008,r+.021,0],[y-.016,r,r+.009,0],
@@ -132,16 +147,18 @@ export function tailor(body,tools){
         [.036+.009*v,.035,.035,.072]],14);
       for(let i=0;i<w;i++)band(shin,accent,-.15-.069*i,.104-.006*i,.118-.009*i,.013);
     }else{
-      const puff=body.sleeve;
-      fabric(form(arm,primary,[[-.276,.078,.086,0],[-.241,.085*puff,.096*puff,0],
+      const puff=1+(body.sleeve-1)*.74;
+      fabric(form(arm,primary,[[-.385,.06,.063,-.003],[-.351,.068,.069,-.005],
+        [-.319,.071,.074,-.006],[-.29,.069,.071,0],[-.276,.078,.086,0],[-.241,.085*puff,.096*puff,0],
         [-.19,.093*puff,.102*puff,0],[-.105,.104*puff,.11*puff,0],
-        [-.024,.115*puff,.117*puff,0],[.054,.093,.087,0],[.081,.038,.033,0,-s*.024]],
+        [-.024,.109*puff,.112*puff,0],[.026,.098,.094,0],[.056,.076,.073,0,-s*.01],[.074,.043,.044,0,-s*.029],[.083,.014,.016,0,-s*.051]],
         18,(q,u,f,a)=>{
-          const pleat=.009*Math.cos((v%4+5)*a);
+          const pleat=(q.y<-.27?.002:.007)*Math.cos((v%4+5)*a);
           q.x+=u*pleat;q.z+=f*pleat;
+          q.y-=Math.max(0,s*u)*.039*Math.exp(-(((q.y-.034)/.071)**2));
         }));
       band(arm,accent,-.259,.091,.099,.027);
-      if(cut==='puff'||cut==='vest')for(let i=0;i<3;i++)band(arm,accent,-.095-i*.042,.142-i*.005,.148-i*.005,.012);
+      if(cut==='puff'||cut==='vest')for(let i=0;i<3;i++)band(arm,accent,-.095-i*.042,.108*puff-i*.005,.114*puff-i*.005,.012);
       if(cut==='stole'||cut==='cross')fabric(form(fore,primary,[[-.249,.107,.114,0],
         [-.174,.089,.093,0],[-.042,.091,.096,0]],16,undefined,false));
       band(shin,accent,-.148,.101,.116,.024);
@@ -154,8 +171,8 @@ export function helm(model,appearance,node,{form,strand,mat,ell,box}){
   const {cut,height:h,brim}=model;
   const animal=appearance.species==='bestial',lion=appearance.kind==='lion';
   const titan=appearance.species==='titan';
-  const w=lion?.193:animal?.166:titan?.136:.122;
-  const d=animal?.174:.14;
+  const w=lion?.193:animal?({wolf:.151,tiger:.174,simian:.142}[appearance.kind]??.166):titan?.136:.118;
+  const d=animal?.174:titan?.141:.127;
   const y=animal?.091:.062;
   const iron=mat(model.color),brass=mat(0xe1b56a),shade=mat(0x292530);
   iron.metalness=.69;brass.metalness=.58;
@@ -167,7 +184,7 @@ export function helm(model,appearance,node,{form,strand,mat,ell,box}){
     if(animal){
       const ear=Math.abs(u)**6;
       p.y+=ear*.038;
-      if(appearance.kind==='wolf')p.x*=1-.33*ear;
+      if(appearance.kind==='wolf')p.x*=1-.14*ear;
       if(lion)p.y+=.027;
     }
     if(cut==='sallet')p.z-=.112*Math.max(0,-f)**3*Math.max(0,1-(p.y-y)*9);
@@ -285,7 +302,8 @@ export function attachCape(T,pivot,model,appearance,finishes){
   const panels=cache.get(key),cape=new T.Mesh(panels.near,panels.material);
   cape.userData.cloak=true;
   cape.scale.x=appearance.width??(appearance.species==='titan'?1.29:1);
-  cape.position.z=appearance.species==='titan'?-.073:-.032;
+  const clearance=.012;
+  cape.position.z=(appearance.species==='titan'?-.073:appearance.kind==='lion'?-.051:-.032)-clearance;
   cape.castShadow=cape.receiveShadow=true;
   pivot.add(cape);
   return far=>{cape.geometry=far?panels.far:panels.near;};

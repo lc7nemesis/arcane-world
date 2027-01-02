@@ -1,3 +1,4 @@
+import {fitContours} from './anatomy.js';
 import {wardrobeFor} from './wardrobe.js';
 import {tailor,helm,attachCape} from './tailoring.js';
 import {beastHead,beastTail,fitBeast,furFinish} from './bestial.js';
@@ -156,7 +157,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
   // Fitted doublet, padded hips, crossed baldric and a riveted utility belt.
   const build=THREE.MathUtils.clamp(appearance.build ?? 1,.94,1.05);
   form(player,dark,[[.868,.147,.108,-.008],[.905,.201,.139,-.012],
-    [.962,.222,.144,-.006],[1.027,.211,.133,-.004],[1.12,.186,.124,0]],14,undefined,false);
+    [.962,.222,.144,-.006],[1.001,.212,.134,-.005]],14,undefined,false);
   if(custom)custom.torso(player,waist);
   else {
   const tunic=form(player,cloth,[[.923,.249,.179,0],[.943,.251,.176,0],[1.013,.235,.166,-.002],
@@ -227,12 +228,23 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     const shin=joint(thigh,0,-.476,.014);
     legs.push(thigh);
     knees.push(shin);
-    const trousers=form(thigh,dark,[[-.501,.065,.073,.012],[-.459,.082,.087,.014],
+    const trouserRows=[[-.563,.062,.07,.007],[-.527,.075,.079,.009],
+      [-.493,.079,.087,.015],[-.471,.082,.092,.019],[-.447,.079,.087,.017],
       [-.415,.087,.092,.016,-s*.005],[-.36,.093,.106,.017,-s*.004],
       [-.302,.107,.111,.009,s*.004],[-.264,.109,.112,.005,s*.005],
       [-.209,.116,.119,.005,s*.006],[-.139,.12,.132,0,s*.005],
-      [-.062,.114,.121,-.009],[.026,.092,.103,-.014]],14,(p,u,v)=>{
+      [-.062,.114,.121,-.009],[.026,.092,.103,-.014]];
+    // Soft skirts and trousers share the femur weight field. Leave an
+    // overlap at the hem and omit only the fully enclosed proximal strip.
+    if(body?.hem>=.22&&body.weight<2)trouserRows.pop();
+    const trousers=form(thigh,dark,trouserRows,14,(p,u,v)=>{
+        if(body){
+          const covered=THREE.MathUtils.smoothstep(p.y,-body.hem-.035,-body.hem+.07);
+          p.x*=1-covered*(s*u<0?.19:.103);
+          p.z*=1-.075*covered;
+        }
         const quad=Math.exp(-(((p.y+.211)/.111)**2));
+        p.z+=.011*Math.max(0,v)**3*Math.exp(-(((p.y+.471)/.036)**2));
         p.z+=v*(.006*u*s*Math.sin(p.y*27)+.011*quad*(1-u*u));
         p.x+=s*.008*quad*Math.abs(v);
         p.y+=.009*s*u*Math.sin(p.y*19);
@@ -244,11 +256,6 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     form(thigh,leather,[[-.282,.116,.125,.005,s*.009],[-.231,.125,.138,.005,s*.011]],16,undefined,false);
     box(thigh,trim,s*.082,-.256,.116,.039,.033,.016);
     }
-    // Wrap a shaped knee gusset around the hinge, with the patella on top.
-    form(shin,dark,[[-.079,.062,.067,-.003],[-.034,.078,.078,-.003],
-      [.007,.089,.09,.004],[.048,.077,.075,.009],[.081,.049,.049,.006]],12,(p,u,v)=>{
-        if(v<0)p.z+=.011*Math.cos(u*3)*Math.exp(-600*p.y*p.y);
-      },false);
     if(!custom){
     form(shin,steel,[[-.112,.029,.023,.065],[-.085,.066,.044,.063],
       [-.03,.087,.061,.061],[.019,.086,.054,.064],[.062,.061,.035,.061],
@@ -297,7 +304,8 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     elbows.push(fore);
     upper.rotation.z=s*.102;
     if(!custom||body.weight){
-    const sleeveCloth=form(upper,giant?mat(appearance.skinColor):hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
+    const sleeveCloth=form(upper,giant?mat(appearance.skinColor):hood,[[-.384,.061,.063,-.004],[-.347,.068,.069,-.006],
+      [-.319,.071,.072,-.007],[-.294,.069,.071,-.004],
       [-.266,.073,.08,.004],[-.221,.083,.09,.008],
       [-.178,.092,.101,.009,s*.003],[-.127,.092,.097,.001],
       [-.089,.101,.102,-.004],[-.029,.11,.105,0],[.043,.079,.08,0]],14,(p,u,v)=>{
@@ -335,9 +343,6 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     jewel(upper,0,-.009,.14,.052);
     if(!giant&&!beast)form(upper,cloth,[[-.27,.081,.088,.003],[-.206,.094,.107,.008]],16,undefined,false);
     }else custom.limb(s,upper,fore,thigh,shin);
-    form(fore,dark,[[-.051,.061,.06,-.006],[-.017,.072,.072,-.007],
-      [.016,.069,.067,-.005],[.052,.055,.054,.003],[.069,.032,.032,.004]],12,
-      (p,u,v)=>{if(v<0)p.z-=.008*Math.exp(-900*p.y*p.y)*(1-u*u);});
     const gauntlet=form(fore,leather,[[-.272,.051,.055,0],[-.248,.056,.057,0],
       [-.21,.058,.064,.001],[-.154,.071,.076,.002],[-.106,.079,.083,.001],
       [-.068,.082,.083,-.002],[-.034,.071,.074,-.002],[-.012,.062,.061,0]],14,(p,u,v)=>{
@@ -384,6 +389,14 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
       [-s*.055,-.322,.031,.021],[-s*.054,-.332,.012,.018],
       [-s*.047,-.339,-.002,.013],[-s*.043,-.337,-.01,.005]],7);
     if(hand===wrist)for(const part of hand.children)part.position.sub(wrist.position);
+  }
+  fitContours(appearance,{player,waist,arms,elbows,legs,knees});
+  // Sub-pixel fasteners and small facial relief can skip the distant pass.
+  if(wardrobe)for(const part of head.children){
+    if(!part.isMesh)continue;
+    const g=part.geometry;
+    g.computeBoundingSphere();
+    if(g.boundingSphere.radius*Math.max(...part.scale.toArray())<.047)part.userData.trim=true;
   }
   const finishes=beast?{...humanFinishes(THREE),fur:furFinish(THREE)}:humanFinishes(THREE);
   for(const {knuckle,digit} of fingers){

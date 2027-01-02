@@ -1,3 +1,4 @@
+import {fitContours} from './anatomy.js';
 import {sculpt} from './sculpt.js';
 import {createAttributes} from './reserves.js';
 import {createInnatePowers} from './innate.js';
@@ -136,6 +137,7 @@ export function createEthereal(T,scene,mesh,batch){
     [-.086,.077,.079,.022],[-.04,.093,.091,.012],[0,.105,.102,.003],
     [.035,.104,.104,-.001],[.076,.1,.103,-.007],[.117,.085,.089,-.009],
     [.146,.057,.061,-.012],[.16,.013,.015,-.011]],28,(p,u,v)=>{
+      p.x*=1+.052*Math.exp(-1250*(p.y+.025)**2)-.063*Math.exp(-990*(p.y+.072)**2);
       if(v>0)p.z+=.017*Math.exp(-70*u*u-520*(p.y+.02)**2)-.008*Math.exp(-1300*(p.y-.014)**2);
     }),(x,y)=>[12*(Math.abs(x)-.008-3*y*y),12*(Math.abs(x)-.08+.033*Math.sin(24*y)),0]);
   for(const s of [-1,1]){
@@ -144,12 +146,12 @@ export function createEthereal(T,scene,mesh,batch){
     eye.rotation.set(0,s*.36,s*.19);
     const arm=joint(thorax,s*.211,.139),elbow=joint(arm,0,-.341);
     arms.push(arm);elbows.push(elbow);
-    trace(form(arm,material,[[-.37,.032,.033,0],[-.324,.043,.042,0],[-.24,.049,.057,0],
-      [-.181,.055,.063,0],[-.099,.054,.061,0],[-.041,.069,.073,0],
-      [.018,.072,.068,0],[.052,.053,.047,0,-s*.018],[.066,.017,.021,0,-s*.045]],16),axis());
-    trace(form(elbow,material,[[-.355,.023,.028,0],[-.318,.032,.042,0],
-      [-.279,.026,.032,0],[-.219,.031,.043,0],[-.139,.039,.052,0],
-      [-.077,.05,.059,0],[-.028,.045,.048,0],[.026,.032,.034,0]],16),axis(-.341));
+    trace(form(arm,material,[[-.696,.023,.028,0],[-.659,.032,.042,0],
+      [-.62,.026,.032,0],[-.56,.031,.043,0],[-.48,.039,.052,0],
+      [-.418,.05,.059,0],[-.369,.045,.048,0],[-.341,.042,.043,0],
+      [-.324,.043,.042,0],[-.24,.049,.057,0],[-.181,.055,.063,0],
+      [-.099,.054,.061,0],[-.041,.069,.073,0],[.018,.072,.068,0],
+      [.052,.053,.047,0,-s*.018],[.066,.017,.021,0,-s*.045]],16),axis());
     for(let i=0;i<4;i++){
       const z=(i-1.5)*.019;
       trace(strand(elbow,material,[[0,-.337,z,.011],[-s*.004,-.386,z*1.2,.009],
@@ -159,12 +161,11 @@ export function createEthereal(T,scene,mesh,batch){
       [-s*.038,-.366,.048,.004]],5),dim);
     const thigh=joint(hips,s*.091,0),shin=joint(thigh,0,-.476,.014),foot=joint(shin,0,-.406,-.014);
     legs.push(thigh);knees.push(shin);feet.push(foot);
-    trace(form(thigh,material,[[-.505,.035,.041,.014],[-.459,.049,.055,.012],
+    trace(form(thigh,material,[[-.908,.026,.036,0],[-.865,.031,.039,-.002],
+      [-.76,.035,.048,-.003],[-.676,.049,.066,-.006],[-.606,.056,.068,-.002],
+      [-.539,.046,.053,.009],[-.482,.049,.057,.018],[-.459,.049,.055,.012],
       [-.391,.054,.063,.006],[-.302,.069,.079,.008],[-.193,.078,.093,.003],
       [-.098,.083,.097,-.006],[-.032,.08,.1,-.008],[.041,.052,.052,0]],18),axis());
-    trace(form(shin,material,[[-.432,.026,.036,-.014],[-.389,.031,.039,-.016],
-      [-.284,.035,.048,-.017],[-.2,.049,.066,-.02],[-.13,.056,.068,-.016],
-      [-.063,.046,.053,-.005],[-.006,.049,.057,.004],[.034,.035,.04,.003]],16),axis(-.476));
     trace(form(foot,material,[[-.108,.045,.097,.041],[-.09,.058,.117,.051],
       [-.063,.059,.11,.046],[-.035,.048,.084,.024],[.009,.032,.047,0],
       [.029,.026,.028,0]],14),axis(-.882));
@@ -172,7 +173,8 @@ export function createEthereal(T,scene,mesh,batch){
   // 2 model units from the soles to the crown, independent of hover.
   player.scale.setScalar(ethereal.stature/2);
   rig.size=player.scale.x/1.15;
-  batch(T,player);
+  fitContours(ethereal,rig);
+  batch(T,player,null,rig);
   player.traverse(o=>{o.castShadow=o.receiveShadow=false;});
   const attributes=createAttributes(),drift=createDrift();
   let power=1;

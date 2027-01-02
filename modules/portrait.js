@@ -55,16 +55,29 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
       const groove=bell((Math.abs(p.x)-.018)/.004)+bell((Math.abs(p.x)-.039)/.004);
       p.z+=front*(.009-.008*groove)*bell((y+.124)/.026);
     }
+    // Taper the temples above the zygomatic arch and cut in beneath it.
+    p.x*=1-.042*bell((y-.071)/.032)+.028*bell((y+.008)/.022)
+      -(giant?.008:.052)*bell((y+.067)/.031);
     if(front<=0)return;
     const x=Math.abs(p.x);
     const bump=(cx,cy,rx,ry)=>bell((x-cx)/rx)*bell((y-cy)/ry);
     p.z+=ridge*bell(x/span)+.017*bump(.017,-.034,.009,.009)
-      +.011*bump(.069,-.005,.036,.025)-.014*bump(.047,.023,.029,.016)
-      +.009*bump(.049,.047,.036,.012)-.005*bump(.086,-.059,.024,.026)
+      +.014*bump(.069,-.005,.036,.025)-.014*bump(.047,.023,.029,.016)
+      +.009*bump(.049,.047,.036,.012)-.008*bump(.086,-.059,.024,.026)
       +.004*bump(.007,-.058,.004,.014)+.006*bump(.008,-.071,.021,.004)
       +.005*bump(.003,-.086,.023,.006)-.003*bump(.033,-.079,.008,.007);
     p.y+=.017*smoothstep(x,.04,.112)*(1-smoothstep(y,-.13,-.065));
   });
+  if(appearance.wardrobe?.helmet){
+    // Preserve the crown vertices for bind-height measurement, but omit
+    // triangles above the helmet band. Keep the temples and ears.
+    const g=face.geometry,idx=g.index.array,keep=[],pos=g.attributes.position;
+    for(let i=0;i<idx.length;i+=3){
+      if(Math.min(pos.getY(idx[i]),pos.getY(idx[i+1]),pos.getY(idx[i+2]))<.116)
+        keep.push(idx[i],idx[i+1],idx[i+2]);
+    }
+    g.setIndex(keep);
+  }
   paint(face,(c,x,y,z)=>{
     x=Math.abs(x);
     if(giant && z>.08)c.multiplyScalar(1-.26*bell((y+.124)/.022)*
