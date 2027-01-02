@@ -1,5 +1,6 @@
 import {bindRingControls} from './modules/rings.js';
-import {bestials,shareBestialIndices} from './modules/bestial.js';
+import {shareBestialIndices} from './modules/bestial.js';
+import {ethereal,glide} from './modules/ethereal.js';
 import {bodyGap,slide} from './modules/tactics.js';
 import {createLockOn} from './modules/lockOn.js';
 import {bindModifiers} from './modules/modifiers.js';
@@ -20,7 +21,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.56.0 — Floresta Planície
+// Arcane World V2.57.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
@@ -187,7 +188,7 @@ function free(x,z,actor=player){
  const clearance=actor===player?bodyRadius:actor.userData.anatomy.clearance;
  if(z>=nearBank-1){
   const dx=x-bridgeAxis;
-  if(z>=farBank && targets.size){
+  if(z>=farBank && targets.size && !actor.userData.anatomy?.incorporeal){
     if(actor!==player && Math.hypot(x-player.position.x,z-player.position.z)<bodyGap+clearance-bodyRadius-1e-7)return false;
     for(const npc of targets){
       if(actor!==npc.actor && Math.hypot(x-npc.position.x,z-npc.position.z)<npc.separation+clearance-bodyRadius-1e-7)return false;
@@ -202,7 +203,7 @@ function free(x,z,actor=player){
  if(z>=farBank){
   if(!insidePlain(x-bridgeAxis,z,clearance))return false;
  }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
- const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:actor.userData.anatomy.stature)&&localHit(c,x,z,clearance))return false;return true;}
+ const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:actor.userData.anatomy.stature+(actor.userData.anatomy.hover??0))&&localHit(c,x,z,clearance))return false;return true;}
 function mineralTexture(seed,rock){
  const n=2048,c=document.createElement('canvas');c.width=c.height=n;const ctx=c.getContext('2d'),r=rng(seed);
  ctx.fillStyle=rock?'#79736b':'#85765d';ctx.fillRect(0,0,n,n);
@@ -811,7 +812,7 @@ const bridgeResources={
  },
  release(region){
   if(region===2){
-   targets.clear();partnerFrame.removeFromParent();
+   targets.clear();supernaturalTargets.clear();partnerFrame.removeFromParent();
    arsenal.removeFromParent();
    if(plainGroup)disposeAssembly(plainGroup);
    plainGroup=null;
@@ -1099,31 +1100,41 @@ const targets=new Set();
 const aim=createAim();
 const partnerFrame=new THREE.Group();
 const partners=[];
+const supernaturalTargets=new Set();
+const trainingLineup=[ethereal];
 function showTrainingPartner(){
  if(!partners.length){
   rigidExit(partnerFrame);
-  for(const [i,lineage] of bestials.entries()){
+  for(const [i,lineage] of trainingLineup.entries()){
    const actor=createPlayer(THREE,partnerFrame,mat,mesh,surface,skin,boots,lineage);
-   const x=bridgeAxis+(1.5-i)*2.1,z=spawnZ+3.5;
+   const x=bridgeAxis+(lineage.incorporeal?1.65:((trainingLineup.length-1)/2-i)*2.1),z=spawnZ+3.5;
    actor.player.position.set(x,groundY(x,z),z);
    actor.player.rotation.y=Math.PI+(x-bridgeAxis)*.085;
-   batchArticulatedActor(THREE,actor.player,actor.rig.sleeve);
+   if(!lineage.incorporeal)batchArticulatedActor(THREE,actor.player,actor.rig.sleeve);
    const action=createActions([],actor.rig.anatomy);
    const npc=createCombatant(THREE,actor,action);
    npc.separation=bodyGap+lineage.clearance-bodyRadius;
-   npc.train=createTraining(actor,npc);
+   if(npc.incorporeal){
+    npc.glide=(dx,dz)=>glide(npc.actor,dx,dz,groundY,free,stepHeight);
+    npc.previousX=x;
+    npc.previousZ=z;
+    npc.attributes=actor.attributes;
+   }else npc.train=createTraining(actor,npc);
    npc.animate=actor.animate;
    npc.resolve=actor.resolve;
    npc.passive=true;
    npc.idleTime=i/120;
    partners.push(npc);
   }
-  shareBestialIndices(partnerFrame.children);
+  if(partners.length>1)shareBestialIndices(partnerFrame.children);
   partnerFrame.updateMatrixWorld(true);
   for(const npc of partners)npc.sample();
  }
  scene.add(partnerFrame);
- for(const npc of partners)targets.add(npc);
+ for(const npc of partners){
+  supernaturalTargets.add(npc);
+  if(!npc.incorporeal)targets.add(npc);
+ }
 }
 function onContact(target,strike,region,event){
  if(targets.has(target))target.passive=false;
@@ -1139,7 +1150,17 @@ function recoilStep(actor,x,z){
  return true;
 }
 function updatePartner(dt){
- if(!dt||!targets.size)return;
+ if(!dt)return;
+ for(const npc of supernaturalTargets){
+  if(!npc.incorporeal)continue;
+  const {x,z}=npc.position;
+  npc.animate(dt,x-npc.previousX,z-npc.previousZ,npc.actor.rotation.y);
+  npc.previousX=x;
+  npc.previousZ=z;
+  npc.actor.updateWorldMatrix(true,true);
+  npc.sample();
+ }
+ if(!targets.size)return;
  const p=player.position;
  let incoming=false;
  for(const npc of targets){
@@ -1381,6 +1402,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.56.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.57.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

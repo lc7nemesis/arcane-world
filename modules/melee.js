@@ -16,6 +16,7 @@ export function selectOpponent(origin,heading,strike,targets,item){
   const fx=Math.sin(heading),fz=Math.cos(heading);
   let best=null,alignment=.34,nearest=Infinity;
   for(const target of targets){
+    if(target.incorporeal)continue;
     const p=target.position,dx=p.x-origin.x,dz=p.z-origin.z;
     const distance=Math.hypot(dx,dz);
     if(!distance||distance>strikeReach(strike,item)||Math.abs(p.y-origin.y)>.6)continue;
@@ -76,7 +77,9 @@ export function contactTime(a,b,c,d,r,lo,hi){
 export function createBodyTarget(T,rig){
   const regions=[];
   function add(bone,label,y,r,z=0){
-    if(rig.anatomy?.species==='bestial'){
+    if(rig.anatomy?.incorporeal){
+      r*=rig.size*(bone===rig.head?.88:.75);
+    }else if(rig.anatomy?.species==='bestial'){
       r*=rig.size*(bone===rig.head?1.08:rig.anatomy.width);
       if(rig.arms.includes(bone))y*=rig.anatomy.upper/.32;
     }else if(rig.anatomy?.species==='primordial'){
@@ -104,7 +107,7 @@ export function createBodyTarget(T,rig){
     add(rig.feet[i],leg,-.05,.109,.09);
   }
   let first=true;
-  return {position:rig.player.position,regions,sample(){
+  return {incorporeal:rig.anatomy?.incorporeal===true,position:rig.player.position,regions,sample(){
     for(const box of regions){
       box.from.copy(box.to);
       box.to.set(0,box.y,box.z).applyMatrix4(box.bone.matrixWorld);
@@ -171,7 +174,7 @@ export function createMelee(T,rig){
       const hi=Math.min(1,(close-previous)/(t-previous));
       const seconds=(t-previous)*(shove?.duration??action.motion?.duration??(strike<2?.43:.59));
       for(const target of targets){
-        if(hit.has(target))continue;
+        if(target.incorporeal||hit.has(target))continue;
         let earliest=Infinity,source,region;
         if(shove){
           const p=rig.player.position,q=target.position;

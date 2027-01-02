@@ -27,6 +27,7 @@ export function createManual(actor,action,reaction){
   }
   return {
     press(key=null){
+      if(action.incorporeal)return false;
       if(action.manual||action.mode!=='ready'||action.staggered||reaction.active||
          (key!==null&&key!=='R2'&&!Object.prototype.hasOwnProperty.call(lengths,key)))return false;
       action.engage();

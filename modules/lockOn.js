@@ -6,6 +6,7 @@ const engaged=a=>a.mode==='attack'||a.guard>0;
 export function selectTarget(origin,yaw,action,targets,range){
   let best=null,score=-Infinity;
   for(const t of targets){
+    if(t.incorporeal)continue;
     if(!engaged(action)&&!engaged(t.action))continue;
     const dx=t.position.x-origin.x,dz=t.position.z-origin.z;
     const r=Math.hypot(dx,dz);

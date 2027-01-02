@@ -10,6 +10,7 @@ const anticipation = .1;
 const recovery = .19;
 
 export function createActions(initialGrip=[],anatomy=null) {
+  const incorporeal=anatomy?.incorporeal===true;
   const canEquip=anatomy?.conventionalGear!==false;
   let fist=0,foot=0,height=0,reverse=false, queued = false, elapsed = 0, velocity = 0;
   let broken=false,imbalance=0,interrupted=false,recoveryLength=0;
@@ -18,11 +19,12 @@ export function createActions(initialGrip=[],anatomy=null) {
   const possessions=new Map();
   let wielded=false, shieldHeld=false;
   const state = {
-    canEquip,ranges:anatomy?.ranges,
+    incorporeal,canEquip,ranges:anatomy?.ranges,
     get staggered(){return broken||imbalance>0;},
     set staggered(value){broken=value;},
     block:0,
     receiveImpact(event){
+      if(incorporeal)return;
       if(event.outcome!=='direct')return;
       const arm=event.region.startsWith('Braço');
       const threshold=arm?1.29:event.region==='Cabeça'?.86:event.region==='Tronco'?1.06:.99;
@@ -90,6 +92,7 @@ export function createActions(initialGrip=[],anatomy=null) {
     },
     mode: 'ready', strike: -1, progress: 0, impact: false,
     jump() {
+      if(incorporeal)return false;
       if(state.staggered||state.manual)return false;
       if (state.mode !== 'ready') return false;
       state.mode = 'push';
@@ -102,6 +105,7 @@ export function createActions(initialGrip=[],anatomy=null) {
     get variant(){return state.motion?.key?state.motion:null;},
     get duration(){return state.motion?.duration??0;},
     attack(key=null) {
+      if(incorporeal)return false;
       if(state.closed>0)return false;
       if(state.staggered||state.manual)return false;
       const motion=alternative(wielded?state.item:null,key);

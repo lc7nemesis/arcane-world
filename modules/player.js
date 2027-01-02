@@ -1,3 +1,4 @@
+import {createEthereal} from './ethereal.js';
 import {bestialRanges} from './tactics.js';
 import {createPrimordial,primordial} from './primordial.js';
 import {createAttributes} from './reserves.js';
@@ -13,6 +14,7 @@ import { poseAction } from './actions.js';
 import { createGait } from './gait.js';
 
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
+  if(appearance.species==='ethereal')return createEthereal(THREE,scene,mesh,batchArticulatedActor);
   const beast=appearance.species==='bestial';
   const mineral=appearance.species==='primordial';
   const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss,tail,fingers}=

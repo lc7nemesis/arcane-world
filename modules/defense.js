@@ -24,7 +24,7 @@ export function createDefense(actor,action,reaction){
       broken=Math.max(0,broken-dt);
       action.staggered=broken>0;
       manual.update(dt);
-      eligible=(!action.manual||manual.guarding) && action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
+      eligible=!action.incorporeal && (!action.manual||manual.guarding) && action.mode==='ready' && !broken && !reaction.active && speed<=4.5;
       const threat=eligible && (attack?.mode==='attack'||attack?.shove) && inFront(actor,enemy)
         && Math.hypot(actor.position.x-enemy.position.x,actor.position.z-enemy.position.z)
           <=(attack.wielded?(attack.ranges?.[attack.item]?.[0][3]??3.15):1.75);
@@ -64,6 +64,13 @@ export function createDefense(actor,action,reaction){
 export function createCombatant(T,actor,action){
   const {rig,player}=actor;
   const target=createBodyTarget(T,rig);
+  if(target.incorporeal){
+    target.actor=player;
+    target.action=action;
+    target.rings=actor.rings;
+    target.innate=actor.innate;
+    return target;
+  }
   const reaction=createReaction(rig),defense=createDefense(player,action,reaction);
   const probes=[];
   const push=rig.push={samples:probes,count:0,forward:null};
