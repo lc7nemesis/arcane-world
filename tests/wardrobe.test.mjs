@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog,wardrobeFor} from '../modules/wardrobe.js';
+import {catalog,wardrobeFor,spawnAppearance} from '../modules/wardrobe.js';
 import {showcase} from '../modules/showcase.js';
 
 const ids=slot=>catalog.filter(m=>m.slot===slot).map(m=>m.id);
@@ -38,23 +38,41 @@ test('showcase pairs each anatomy and leaves a central passage',()=>{
     }else{
       const {body,helmet,cape}=wardrobeFor(appearance);
       bodies.add(body.id);
-      helmets.add(helmet.id);
+      if(appearance.species==='titan'){
+        assert.deepEqual(appearance.wardrobe,{body:body.id});
+        assert.equal(body.weight,0);
+        assert.equal(helmet,null);
+        assert.equal(cape,null);
+      }else helmets.add(helmet.id);
       if(cape)capes.add(cape.id);
     }
     assert.ok(Math.abs(x)>1 && Math.abs(x)<4);
     for(const other of showcase.slice(0,i))assert.ok(Math.hypot(x-other.x,z-other.z)>2);
   }
   assert.deepEqual([...counts.values()],[2,2,2,2,2,2]);
-  assert.deepEqual([bodies.size,helmets.size,capes.size],[4,4,2]);
+  assert.deepEqual([bodies.size,helmets.size,capes.size],[4,2,1]);
 });
 
-test('Bestials reject every cosmetic slot while Humans and Titans keep the catalogue',()=>{
+test('Humans accept all cosmetics, Titans only clothing and Bestials none',()=>{
   for(const model of catalog){
     const wardrobe={[model.slot]:model.id};
     for(const {appearance} of showcase){
       const slots=wardrobeFor({...appearance,wardrobe});
-      if(appearance.species==='bestial')assert.equal(slots,null);
+      if(appearance.species==='bestial'||(appearance.species==='titan'&&model.weight!==0))assert.equal(slots,null);
       else assert.equal(slots[model.slot],model);
     }
+  }
+});
+
+test('Titan spawn strips stale cosmetics without mutating the source or gear',()=>{
+  for(const body of ['bastion','clan',undefined]){
+    const wardrobe=Object.freeze({body,helmet:'great',cape:'silk'});
+    const original=Object.freeze({species:'titan',wardrobe,cape:true,conventionalGear:true});
+    const clean=spawnAppearance(original);
+    assert.equal(clean.cape,undefined);
+    assert.equal(clean.conventionalGear,true);
+    assert.deepEqual(clean.wardrobe,body==='clan'?{body}:undefined);
+    assert.deepEqual(wardrobeFor(clean),wardrobeFor(original));
+    assert.equal(original.wardrobe,wardrobe);
   }
 });

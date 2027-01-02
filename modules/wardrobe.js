@@ -77,7 +77,19 @@ export function wardrobeFor(appearance){
     if(id==null){slots[key]=null;continue;}
     const model=byId.get(id);
     if(model?.slot!==key)throw new RangeError('Invalid wardrobe slot '+key+' / '+id);
-    slots[key]=model;
+    // Weight zero denotes the clothing recipes, including tribal outfits.
+    slots[key]=appearance.species==='titan' && (key!=='body'||model.weight!==0)?null:model;
   }
+  if(appearance.species==='titan'&&!slots.body)return null;
   return Object.freeze(slots);
+}
+
+// Remove legacy cape flags and rejected helmet IDs before portrait generation.
+// A stale helmet ID would otherwise trim the crown of a bare head.
+export function spawnAppearance(appearance){
+  if(appearance.species!=='titan')return appearance;
+  const {wardrobe,cape,...base}=appearance;
+  const outfit=wardrobeFor(appearance);
+  if(outfit)base.wardrobe={body:outfit.body.id};
+  return base;
 }

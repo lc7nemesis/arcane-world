@@ -1,3 +1,4 @@
+import {spawnAppearance} from './wardrobe.js';
 import {skinField} from './anatomy.js';
 import {createEthereal} from './ethereal.js';
 import {bestialRanges} from './tactics.js';
@@ -16,6 +17,7 @@ import { createGait } from './gait.js';
 
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   if(appearance.species==='ethereal')return createEthereal(THREE,scene,mesh,batchArticulatedActor);
+  appearance=spawnAppearance(appearance);
   const beast=appearance.species==='bestial';
   if(beast&&(appearance.wardrobe||appearance.cape)){
     const {wardrobe,cape,...lineage}=appearance;
