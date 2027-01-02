@@ -15,19 +15,18 @@
 <body>
     <div id="game-container"></div>
     <div id="hud">
-        <div id="player-info">
-            <h2>ARCANE WORLD</h2>
-            <span id="version">V2.52.0</span>
-            <p>Nível: <span id="level">1</span></p>
-            <div class="bar health-bar">
-                <div id="health-fill"></div>
-                <span id="health-text">100 / 100</span>
-            </div>
-            <div class="bar mana-bar">
-                <div id="mana-fill"></div>
-                <span id="mana-text">100 / 100</span>
-            </div>
+        <div id="portrait-slot">
+            <button type="button" id="player-info" aria-label="Perfil do personagem" aria-haspopup="dialog" aria-controls="profile">
+                <canvas width="256" height="256"></canvas>
+            </button>
         </div>
+        <dialog id="profile" aria-labelledby="profile-title">
+            <form method="dialog"><button aria-label="Fechar perfil" autofocus>×</button></form>
+            <h2 id="profile-title">Perfil do personagem</h2>
+            <small>Atributos permanentes</small>
+            <dl></dl>
+            <span id="version">V2.53.0</span>
+        </dialog>
         <button id="equip" type="button" aria-label="Sacar ou guardar espada" aria-pressed="false" title="Sacar ou guardar espada" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 10-10 4-1-1 4-10 10m-6-5 8 8m-5-3-5 5m-1-2 3 3"/></svg>
         </button>

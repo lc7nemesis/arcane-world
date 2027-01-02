@@ -37,7 +37,6 @@ export function createManual(actor,action,reaction){
         action.shove=pushes[kind];
         action.shoveId++;
         action.shoveTime=0;
-        action.defenseHooks?.spend?.('repulsion','high');
       }
       heading=actor.rotation.y;
       if(key==='L1')action.leanSide=side=-side;

@@ -14,28 +14,50 @@ html, body {
 #game-container { position: fixed; inset: 0; touch-action: none; }
 #game-container canvas { display: block; width: 100%; height: 100%; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#player-info {
+#portrait-slot {
     position: absolute; top: max(12px, env(safe-area-inset-top));
     left: max(12px, env(safe-area-inset-left));
-    width: 200px; padding: 12px; border: 1px solid var(--gold);
-    background: var(--panel); border-radius: 8px;
+    width: 200px; height: 128px;
 }
-#player-info h2 { font-size: 15px; letter-spacing: 1px; margin: 0 0 4px; color: var(--gold); }
+#player-info {
+    display: block; height: min(100%, calc(111px - max(12px, env(safe-area-inset-top)))); aspect-ratio: 1; padding: 0; overflow: hidden;
+    background: var(--panel); border: 2px solid var(--gold); border-radius: 10px;
+    pointer-events: auto; touch-action: manipulation; cursor: pointer;
+}
+#player-info canvas { display: block; width: 100%; height: 100%; }
+#profile {
+    pointer-events: auto; color: #fff2d6; padding: 20px; width: min(340px,90vw);
+    background: linear-gradient(145deg,#20323e,#0b141c);
+    border: 1px solid var(--gold); border-radius: 12px;
+    font: 14px Arial,sans-serif;
+}
+#profile::backdrop { background: #050b1199; }
+#profile h2 { margin: 0 0 4px; font: bold 21px Georgia,serif; }
+#profile button {
+    float: right; width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+    font-size: 24px; border: 1px solid #c7a76a80; background: #121c24; color: var(--gold);
+}
+#profile dl { clear: both; margin: 14px 0 8px; }
+#profile dl div {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-top: 1px solid #ffffff20; font-weight: bold;
+}
+#profile dd { font-size: 18px; font-variant-numeric: tabular-nums; }
+[data-attribute="life"] { color: #65db90; }
+[data-attribute="strength"] { color: #ff7975; }
+[data-attribute="defense"] { color: #ffdc66; }
+[data-attribute="power"] { color: #65baff; }
 #version { font-size: 11px; color: #b7c5ca; }
-#player-info p { font-size: 12px; margin: 8px 0; }
-.bar { position: relative; height: 17px; margin-top: 5px; background: #10151b; border: 1px solid #637078; border-radius: 4px; overflow: hidden; }
-.bar > div { height: 100%; width: 100%; transition: width .2s; }
-#health-fill { background: linear-gradient(90deg, #216e38, #65bf70); }
-#mana-fill { background: linear-gradient(90deg, #254a9a, #55b4e8); }
-.bar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; text-shadow: 0 1px 2px #000; }
 #reserves {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
     width: 132px;
-    height: 132px;
+    height: 76px;
+    opacity: 0; visibility: hidden;
+    transition: opacity .22s, visibility .22s;
     display: grid;
-    grid-template-rows: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 1fr);
     gap: 4px;
     padding: 7px;
     background: rgba(9, 17, 23, .82);
@@ -46,6 +68,7 @@ html, body {
     letter-spacing: .06em;
     font-variant-numeric: tabular-nums;
 }
+#reserves.in-combat { visibility: visible; opacity: 1; }
 .reserve {
     display: grid;
     grid-template-rows: auto 1fr;
@@ -73,15 +96,13 @@ html, body {
 }
 .reserve-track span { position: relative; }
 [data-reserve="life"] { --color: #229c4d; }
-[data-reserve="strength"] { --color: #cf3939; }
-[data-reserve="defense"] { --color: #edbd24; }
 [data-reserve="power"] { --color: #197cd3; }
 @media (max-width: 600px), (orientation: landscape) and (max-height: 500px) {
     #reserves { gap: 1px; padding: 2px 4px; font-size: 9px; line-height: 9px; }
     .reserve-track { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .reserve-track::before { transition: none; }
+    #reserves, .reserve-track::before { transition: none; }
 }
 #movement-controls { position: absolute; bottom: max(22px, env(safe-area-inset-bottom)); left: max(22px, env(safe-area-inset-left));
     display: grid; justify-items: center; gap: 10px;
@@ -107,20 +128,19 @@ html, body {
 #loading-screen p { color: #bac9cf; }
 #loading-screen.hidden { display: none; }
 @media (max-width: 600px) {
-    #player-info { width: 155px; padding: 8px; }
-    #player-info h2 { font-size: 12px; }
-    #reserves { width: 90px; height: 90px; }
+    #portrait-slot { width: 155px; height: 117px; }
+    #reserves { width: 90px; height: 54px; }
     #joystick { width: 100px; height: 100px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-    #player-info { padding: 7px; }
-    #reserves { width: 85px; height: 85px; }
+    #portrait-slot { height: 118px; }
+    #reserves { width: 85px; height: 54px; }
     #joystick { width: 90px; height: 90px; }
 }
 
-/* Reserve passive HUD regions so a touch here cannot start a camera drag. */
-#reserves, #player-info { pointer-events: auto; }
-
+@media (max-width: 600px) and (orientation: landscape) and (max-height: 500px) {
+    #portrait-slot { height: 115px; }
+}
 :root { --stick-radius: 56px; --controls-bottom: max(22px, env(safe-area-inset-bottom)); }
 @media (max-width: 600px) { :root { --stick-radius: 50px; } }
 @media (orientation: landscape) and (max-height: 500px) { :root { --stick-radius: 45px; } }

@@ -60,7 +60,7 @@ for(const item of [null,'shield','greatShield','bracer']){
       const event={intensity};
       defense.intercept(event);
       assert.equal(event.outcome,'block');
-      assert.deepEqual(costs,[['absorb',intensity]]);
+      assert.deepEqual(costs,[]);
       reaction.active=true;
       tick(.2);
       assert.equal(action.block,1);
@@ -70,7 +70,7 @@ for(const item of [null,'shield','greatShield','bracer']){
       defense.update(.25,0);
       assert.ok(!defense.canIntercept(enemy));
       assert.ok(manual.press('R2'));
-      assert.deepEqual(costs[1],['repulsion','high']);
+      assert.deepEqual(costs,[]);
       tick(.24);
       assert.ok(!defense.canIntercept(enemy));
       assert.ok(action.drive>0&&!action.attack());

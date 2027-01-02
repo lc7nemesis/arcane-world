@@ -19,12 +19,12 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.52.0 — Floresta Planície
+// Arcane World V2.53.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer, batchArticulatedActor } from "./modules/player.js";
-import {createReserves} from "./modules/reserves.js";
-import { createHUD } from "./modules/hud.js";
+
+import { createHUD, renderPortrait } from "./modules/hud.js";
 const loading = document.querySelector('#loading-screen');
 const portrait = matchMedia('(orientation: portrait)');
 async function start() {
@@ -85,8 +85,8 @@ const hero=createPlayer(THREE,scene,mat,mesh,surface,skin,boots);
 const {player,legs,animate,resolve,worldItem,receive}=hero;
 const interior=null,daylightState={uniforms:{daylight:{value:1}}},solarHazeDirection=new THREE.Vector3();
 const chunks=new Map();let fogHiddenCount=0;
-const {notify,renderReserve}=createHUD();
-hero.reserves=createReserves(renderReserve);
+const {notify,setCombat}=createHUD(hero.attributes);
+renderPortrait(THREE,renderer,player);
 const debugButton=document.createElement('button');debugButton.textContent='FPS';debugButton.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:90;padding:5px 10px;background:#18231f;color:#dce8db;border:1px solid #758578;border-radius:6px;font:12px monospace;';
 const debugPanel=document.createElement('pre');debugPanel.style.cssText='display:none;position:fixed;top:36px;left:50%;transform:translateX(-50%);z-index:90;background:rgba(15,22,19,.92);color:#dce8db;padding:9px;border-radius:6px;font:11px monospace;pointer-events:none;margin:0;';document.body.append(debugButton,debugPanel);
 let debugOpen=false,debugStart=0,debugFrames=0,debugLast=0,debugWorst=0;
@@ -1269,6 +1269,7 @@ function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  playerTarget.reaction.restore();
  actions.update(dt,p,floor);
+ setCombat(!!lock.target || actions.mode==='attack' || actions.guard>0);
  player.rotation.y=lock.target?yaw:aim.facing(p,yaw,actions,targets);
  const enemy=!libraryRoom&&targets.has(partner)?partner:null;
  playerTarget.defense.update(dt,dt?Math.hypot(p.x-oldX,p.z-oldZ)/dt:0,enemy?.actor,enemy?.action);
@@ -1345,6 +1346,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.52.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.53.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

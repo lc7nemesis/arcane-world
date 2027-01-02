@@ -1,3 +1,4 @@
+import {createAttributes} from './reserves.js';
 import {balanceArms} from './manual.js';
 import {createDefensePose} from './defense.js';
 import {createAlternativePose} from './alternatives.js';
@@ -93,7 +94,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     equipped.storage.place(0,false);
   }
   const defenseSurface=action=>action.shieldHeld && action.mode!=='shield' ? shield?.surface() : null;
-  return {weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
+  return {attributes:createAttributes(),weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // One joint per rigid piece keeps the material batches articulated.

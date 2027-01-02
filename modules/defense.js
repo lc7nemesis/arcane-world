@@ -49,7 +49,6 @@ export function createDefense(actor,action,reaction){
       const kind=this.kind;
       event.defender=kind;
       const closed=manual.guarding?action.closed:0;
-      if(closed)action.defenseHooks?.spend?.('absorb',event.intensity*closed);
       if(event.intensity>Math.min(1.44,capacity[kind]*(1+.15*closed))){
         event.outcome='break';
         broken=.88;
