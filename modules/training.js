@@ -1,3 +1,4 @@
+import {advanceStrike} from './arcade.js';
 import {createActions} from './actions.js';
 import {profileFor,zone,createSelector,slide} from './tactics.js';
 import {createMotor} from './locomotion.js';
@@ -74,6 +75,8 @@ export function createTraining(actor,target){
     }
   }
   return function train(dt,opponent,tryStep){
+    dt=action.localTime(dt);
+    if(!dt||action.incorporeal||opponent.incorporeal)return;
     const p=player.position,q=opponent.position;
     const dx=q.x-p.x,dz=q.z-p.z,distance=Math.hypot(dx,dz);
     const oldX=p.x,oldZ=p.z;
@@ -81,28 +84,41 @@ export function createTraining(actor,target){
       ((q.x-lastX)*dx+(q.z-lastZ)*dz)/(distance*dt);
     lastX=q.x;lastZ=q.z;
     target.reaction.restore();
+    action.aimHeight(opponent.action);
     action.update(dt,p,p.y);
+    if(manual.guarding&&(!incoming(opponent.action,distance)||action.staggered))manual.release();
+    if(opponent.regions){
+      advanceStrike(player,action,tryStep,q,target.separation);
+      if(action.canChain&&!action.staggered&&!incoming(opponent.action,distance)&&
+          (action.confirmed||opponent.action.staggered||radial>.2)){
+        const delta=Math.atan2(dx,dz)-player.rotation.y;
+        attack(action,opponent.action,distance,Math.atan2(Math.sin(delta),Math.cos(delta)),radial);
+      }
+    }
     if(action.mode==='ready'&&!target.reaction.active&&!action.staggered)
       defend(opponent.action,distance,
         dx*Math.sin(player.rotation.y)+dz*Math.cos(player.rotation.y)>.87*distance);
     manual.move(dt,tryStep,q);
-    const ready=(!action.manual||action.manual==='guard')&&action.mode==='ready'&&!target.reaction.active&&!action.staggered;
-    let moving=false;
+    // A cosmetic flinch can overlap a response, just as for the player.
+    const unstable=target.reaction.falling??target.reaction.active;
+    const ready=(!action.manual||action.manual==='guard')&&action.mode==='ready'&&!unstable&&!action.staggered;
+    let moving=p.x!==oldX||p.z!==oldZ;
     if(distance<=trainingRange&&distance>0){
       action.engage();
       if(ready){
         const delta=Math.atan2(dx,dz)-player.rotation.y;
         const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
-        player.rotation.y+=Math.max(-dt*2.4,Math.min(dt*2.4,turn));
+        player.rotation.y+=Math.max(-dt*4.6,Math.min(dt*4.6,turn));
         if(Math.abs(turn)<.48){
           const other=opponent.action,profile=profileFor(action);
           const [,near,far]=profile[0],ideal=(near+far)*.5;
           const band=zone(profile,distance);
-          const threat=incoming(other,distance);
+          const threat=incoming(other,distance)&&!target.reaction.active;
           const opportunity=other.staggered||other.manual||radial>.35||
             (other.mode==='attack'&&!threat);
           if(band==='ideal'||distance>far){opening=false;retreat=0;}
           if(band==='crowded'&&retreat<1.25)opening=true;
+          if(target.reaction.active&&distance>=profile[1][0])opening=false;
           const backing=opening&&retreat<1.25&&!action.manual;
           const press=distance>ideal+.05;
           const intercept=opportunity&&distance<=profile[0][3]&&!threat;
@@ -110,9 +126,9 @@ export function createTraining(actor,target){
           const reposition=(press&&!intercept)||backing;
           if(reposition){
             const error=ideal-distance;
-            const speed=Math.min(action.manual?2.25:backing?2.55:3.7,Math.sqrt(22*Math.abs(error)));
+            const speed=Math.min(action.manual?2.25:backing?2.85:3.7,Math.sqrt(22*Math.abs(error)));
             const forward=backing?-speed:speed;
-            const side=backing?flank*1.18:0;
+            const side=backing?flank*1.18:threat?flank*1.25:0;
             const step=motor.advance(dt,forward*ux-side*uz,forward*uz+side*ux);
             slide(p,q,step,target.separation);
             moving=!!(step.x||step.z)&&tryStep(player,p.x+step.x,p.z+step.z);

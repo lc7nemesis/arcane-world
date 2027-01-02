@@ -57,7 +57,7 @@ const windows=[[.33,.61],[.36,.69],[.32,.67],[.3,.69],[.41,.71]];
 for(const [item,rows] of Object.entries(profiles)){
   const bare=item==='unarmed';
   profiles[item]=rows.map(([duration,start,mid,end],index)=>({
-    key:keys[index],index,duration,start,mid,end,
+    key:keys[index],index,duration:duration*(bare?.89:index===4?.89:.85),start,mid,end,
     active:bare?[[.35,.59],[.32,.64],[.31,.65],[.35,.62],[.33,.65]][index]:windows[index],
     kick:bare&&index>=3,
     impulse:(bare?[1,1.15,1.18,1.24,1.35]:[1,1.14,1.09,.97,1.4])[index],
@@ -82,19 +82,22 @@ export function createAlternativePose(T,rig,wrist){
       const begin=active[0]-.09,stop=active[1]+.045;
       load=ease(t/begin)*(1-ease((t-stop)/(1-stop)));
       const u=ease((t-begin)/(stop-begin));
+      const variation=action.flair??0;
+      const wind=load*(1-u),carry=load*u;
       drive=4*u*(1-u)*load;
       const pivot=front||heavy?2*ease((t-begin+.06)/(.5*(stop-begin)))-1:
         2*ease((t-begin+.064)/(stop-begin))-1;
-      turn=mirror*load*pivot;
-      const dip=load*(rising?.154*(1-u):heavy?.055+.088*u:front?.038:.078);
+      turn=mirror*load*pivot*(1+.19*(1-drive)+variation);
+      const dip=load*(rising?.154*(1-u):heavy?.055+.088*u:front?.052:.092);
       hips.position.x+=idle*impulse*(.063*turn-.026*drive*mirror);
-      hips.position.z+=idle*impulse*((front?.172:.125)*drive-.039*load);
+      hips.position.z+=idle*impulse*((front?.213:.156)*drive-.053*wind);
       hips.position.y-=dip;
       chest.position.y-=dip;
       hips.rotation.y+=turn*(heavy?.19:front?.32:.56);
       chest.rotation.y+=turn*(heavy?.31:front?.58:.93);
       chest.rotation.x+=load*(rising?.39-.59*u:heavy?-.18+.69*u:.12)+drive*(front?.24:.15);
-      chest.rotation.z+=.14*turn-.074*drive*mirror;
+      chest.rotation.x+=.115*carry-.108*wind;
+      chest.rotation.z+=.18*turn-.074*drive*mirror;
       head.rotation.y-=.55*turn;
       head.rotation.x-=chest.rotation.x*.41*load;
       // Delay roll and wrist rotation until the shoulder has started the arc.
@@ -102,8 +105,12 @@ export function createAlternativePose(T,rig,wrist){
         const v=i<3?u:ease((t-begin-.024)/(stop-begin));
         pose[i]=start[i]*(1-v)*(1-2*v)+4*v*(1-v)*mid[i]+end[i]*v*(2*v-1);
       }
-      pose[0]*=mirror;
+      // Open the backswing and carry the edge past the target. Keep the
+      // calibrated midpoint and the weapon's local grip unchanged.
+      pose[0]=(pose[0]+(.125+variation)*(2*u-1)*(1-drive))*mirror;
+      pose[1]+=(variation+.045)*(1-drive)*(rising?1:-1);
       pose[3]*=mirror;
+      if(action.lowerAim)pose[1]-=action.lowerAim*(action.wielded?(rising?.27:0):front?.18:.53);
       if(front&&action.wielded)pose[1]+=heights[action.strike];
     },
     finish(){

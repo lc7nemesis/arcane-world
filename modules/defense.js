@@ -63,6 +63,7 @@ export function createDefense(actor,action,reaction){
 // ends of each sweep, including the frame in which the guard finishes rising.
 export function createCombatant(T,actor,action){
   const {rig,player}=actor;
+  action.attributes=actor.attributes;
   const target=createBodyTarget(T,rig);
   if(target.incorporeal){
     target.actor=player;
@@ -90,6 +91,7 @@ export function createCombatant(T,actor,action){
   const sampleBody=target.sample;
   target.actor=player;
   target.action=action;
+  target.weaponSamples=actor.weaponSamples;
   target.reaction=reaction;
   target.defense=defense;
   target.guards=probes;

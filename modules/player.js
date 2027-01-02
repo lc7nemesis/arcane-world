@@ -30,6 +30,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   if(!giant&&!mineral&&!beast)player.scale.setScalar(1.15);
   const rig={anatomy:mineral?primordial:giant||beast?appearance:null,size:player.scale.x/1.15,player,hips,chest,head,legs,knees,feet,arms,elbows,cape,sleeve};
   if(beast){
+    rig.tailRoot=tail.root;
     rig.anatomy={...appearance,ranges:bestialRanges(rig.size,appearance.upper)};
     player.userData.anatomy=rig.anatomy;
   }
@@ -59,14 +60,16 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     'leftClavicle','rightClavicle'].map(name=>player.getObjectByName(name))];
   const previous=recoveryBones.map(node=>node.quaternion.clone());
   const pelvis=hips.position.clone();
-  let recovering=false;
+  let recovering=false,lastStrike=0;
   function animate(dt,dx,dz,yaw,action){
     if(dt<=0)return;
     const recover=action?.mode==='recover';
-    if(recover&&!recovering){
+    const chained=action?.mode==='attack'&&action.chain;
+    if((recover&&!recovering)||(chained&&lastStrike!==action.sequence)){
       pelvis.copy(hips.position);
       for(let i=0;i<previous.length;i++)previous[i].copy(recoveryBones[i].quaternion);
     }
+    if(action)lastStrike=action.sequence;
     recovering=recover;
     equipped=mineral?null:select(action?.item);
     if(!mineral && action?.leftItem && shield?.item!==action.leftItem)fitShield(action.leftItem);
@@ -118,8 +121,8 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
       }
     }
     if(giant||beast)hips.position.y-=player.userData.soleOffset;
-    if(recover){
-      const weight=1-THREE.MathUtils.smoothstep(action.progress,0,.86);
+    if(recover||(chained&&action.progress<.23)){
+      const weight=1-THREE.MathUtils.smoothstep(action.progress,0,recover?.86:.23);
       hips.position.lerp(pelvis,weight);
       for(let i=0;i<previous.length;i++)recoveryBones[i].quaternion.slerp(previous[i],weight);
     }

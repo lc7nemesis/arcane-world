@@ -1,3 +1,4 @@
+import {classifyImpact} from './arcade.js';
 // Input and facing are in the actor's logical map space. Only the actual
 // contacts below use world-space matrices from the finished animation.
 const punches={reach:1.24,open:.35,close:.59,radius:.09};
@@ -155,7 +156,7 @@ export function createMelee(T,rig){
     const {strike,shove}=action;
     const t=shove?action.shoveTime:action.progress;
     const samples=shove?rig.push.samples:action.wielded?weaponSamples:limbs[strike];
-    if((!shove&&action.mode!=='attack')||!samples||!targets.size){sequence=-1;return;}
+    if((!shove&&action.mode!=='attack')||!samples){sequence=-1;return;}
     const count=shove?rig.push.count:samples.length;
     const window=action.motion?.active;
     const open=shove ? .21 : window?.[0]??profile(strike).open;
@@ -172,7 +173,7 @@ export function createMelee(T,rig){
     if(t>=open&&t>previous){
       const lo=Math.max(0,(open-previous)/(t-previous));
       const hi=Math.min(1,(close-previous)/(t-previous));
-      const seconds=(t-previous)*(shove?.duration??action.motion?.duration??(strike<2?.43:.59));
+      const seconds=(!shove&&action.frameSeconds)||(t-previous)*(shove?.duration??action.motion?.duration??(strike<2?.43:.59));
       for(const target of targets){
         if(target.incorporeal||hit.has(target))continue;
         let earliest=Infinity,source,region;
@@ -236,6 +237,10 @@ export function createMelee(T,rig){
             event.displacement=Math.max(0,event.intensity-brace)*1.85;
           }
           if(!intercepted)target.defense?.manual?.contact(event);
+          classifyImpact(event,action,target.action);
+          if(!shove&&event.outcome!=='block')action.confirmed=true;
+          action.freeze?.(event.stop);
+          target.action?.freeze?.(event.stop);
           target.action?.receiveImpact?.(event);
           target.reaction?.receive(event);
           report(target,event.strike,event.region,event);

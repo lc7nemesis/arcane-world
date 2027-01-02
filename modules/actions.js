@@ -1,3 +1,4 @@
+import {phase,phaseTime,thrust} from './arcade.js';
 import {balanceDuration} from './reaction.js';
 import { alternative } from './alternatives.js';
 import { createGuard } from './guard.js';
@@ -14,23 +15,47 @@ export function createActions(initialGrip=[],anatomy=null) {
   const canEquip=anatomy?.conventionalGear!==false;
   let fist=0,foot=0,height=0,reverse=false, queued = false, elapsed = 0, velocity = 0;
   let broken=false,imbalance=0,interrupted=false,recoveryLength=0;
+  let stop=0,respite=0,pressure=0,quiet=0;
   const guard = createGuard();
   // Ownership, handling progress and completed grip have separate lifetimes.
   const possessions=new Map();
   let wielded=false, shieldHeld=false;
   const state = {
     incorporeal,canEquip,ranges:anatomy?.ranges,
+    stature:anatomy?.stature??2.3,lowerAim:anatomy?.species==="titan"?1:0,
+    aimHeight(other){
+      if(anatomy?.species==="titan")state.lowerAim=Math.min(1,Math.max(0,(state.stature-(other?.stature??2.3))/1.2));
+    },
     get staggered(){return broken||imbalance>0;},
     set staggered(value){broken=value;},
-    block:0,
+    block:0,momentum:0,confirmed:false,chain:false,flair:0,
+    freeze(seconds){stop=Math.max(stop,seconds);},
+    localTime(dt){
+      const held=Math.min(dt,stop);
+      stop-=held;
+      return dt-held;
+    },
+    get buffered(){return !!queued;},
+    get canChain(){return state.mode==='attack'&&!interrupted&&!queued&&
+      state.duration-elapsed<=(state.confirmed?.32:.22)&&state.progress>=.39;},
     receiveImpact(event){
       if(incorporeal)return;
       if(event.outcome!=='direct')return;
+      if(respite>0||state.mode==='air'||state.mode==='push'){
+        event.fall=null;
+        event.glance=true;
+        return;
+      }
       const arm=event.region.startsWith('Braço');
       const threshold=arm?1.29:event.region==='Cabeça'?.86:event.region==='Tronco'?1.06:.99;
-      if(!event.guardBroken&&event.intensity<threshold)return;
+      if(!event.fall&&!event.guardBroken&&(event.force??event.intensity)<threshold)return;
+      quiet=0;
+      if(++pressure>=3||event.fall){
+        respite=event.fall?1.52:.91;
+        pressure=0;
+      }
       // Replace remaining imbalance, never add time to the guard-break timer.
-      const loss=event.guardBroken?balanceDuration(event.intensity):.24+.13*event.intensity;
+      const loss=event.fall?(event.fall==='launch'?1.12:.92):event.guardBroken?balanceDuration(event.intensity):.24+.13*event.intensity;
       imbalance=Math.max(imbalance,loss);
       if(state.mode==='attack'){
         // Commit on the next tick so both sweeps can land in the same frame.
@@ -112,12 +137,17 @@ export function createActions(initialGrip=[],anatomy=null) {
       if(!motion)return false;
       if(state.mode==='ready')startStrike(0,motion);
       else {
-        if(state.mode!=='attack'||queued||state.duration-elapsed>.22)return false;
+        if(!state.canChain)return false;
         queued=motion;
       }
       return true;
     },
     update(dt, position, floor) {
+      state.momentum=0;
+      state.frameSeconds=dt;
+      respite=Math.max(0,respite-dt);
+      quiet+=dt;
+      if(quiet>1)pressure=0;
       imbalance=Math.max(0,imbalance-dt);
       if(interrupted){
         interrupted=false;
@@ -166,11 +196,16 @@ export function createActions(initialGrip=[],anatomy=null) {
       if (state.mode === 'attack') {
         const length = state.duration;
         const previous = state.progress;
-        state.progress = Math.min(1, elapsed/length);
+        state.progress = phase(elapsed/length);
+        state.momentum=(thrust(state.progress)-thrust(previous))*
+          (state.motion.kick?.105:state.wielded?.148:.125)*state.motion.impulse;
         const window=state.motion.active;
         state.impact=previous<window[1] && state.progress>=window[0];
-        if (elapsed >= length) {
-          if (queued) startStrike(elapsed-length,queued);
+        // A confirmed strike may trade its late recovery for a new wind-up.
+        // Never cancel a frame which still contains an active sweep.
+        const exit=queued&&state.confirmed?length*phaseTime(window[1]+.105):length;
+        if (elapsed >= length || (elapsed >= exit && !state.impact)) {
+          if (queued) startStrike(Math.min(dt,elapsed-exit),queued,true);
           else {state.mode='ready';state.motion=null;}
         }
       }
@@ -201,7 +236,11 @@ export function createActions(initialGrip=[],anatomy=null) {
       }
     }
   };
-  function startStrike(carry,motion) {
+  function startStrike(carry,motion,chain=false) {
+    state.chain=chain;
+    state.confirmed=false;
+    state.impact=false;
+    state.flair=.055*Math.sin((state.sequence+1)*2.4);
     guard.engage(carry);
     state.mode='attack';
     state.motion=motion;
@@ -225,7 +264,7 @@ export function createActions(initialGrip=[],anatomy=null) {
       fist=1-state.strike;
     }
     elapsed = carry;
-    state.progress = carry/state.duration;
+    state.progress = phase(carry/state.duration);
     queued = false;
   }
   // Spawn only. Subsequent changes always use the normal grip animations.
@@ -289,7 +328,7 @@ export const kickExtension = t => pulse(t,.265,.46,.53,.733);
 
 // Use joint angles for the raised leg. The ground solver assumes an ankle
 // below the hip and would flip the knee when the foot crosses hip height.
-function finishKick({anatomy,hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
+function finishKick({anatomy,hips,legs,knees,feet,arms,elbows,cape},i,t,high,lower) {
   const side=i ? 1 : -1;
   const lift=pulse(t,.105,.305,.695,.945);
   const sweep=pulse(t,.303,.638,.65,.94);
@@ -298,7 +337,7 @@ function finishKick({anatomy,hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
   // Aim in character space so pelvic rotation cannot bend a front kick
   // into a sweep. The high kick opens laterally before crossing the centre.
   const yaw=high?side*(1.38-2.42*sweep):-side*.07;
-  const elevation=anatomy?.highKick??1.07;
+  const elevation=(anatomy?.highKick??1.07)-.84*lower;
   arc(legs[i],lift,high?1.64+elevation*whip:1.49+.57*whip,
     yaw-hips.rotation.y,high?-side*(.78+.35*sweep-.51*fold):0);
   const knee=knees[i].rotation;
@@ -313,7 +352,7 @@ function finishKick({anatomy,hips,legs,knees,feet,arms,elbows,cape},i,t,high) {
   for(let j=0;j<2;j++){
     const arm=arms[j].rotation, elbow=elbows[j].rotation;
     const same = j===i;
-    arm.x += (-.54-arm.x)*guard+(same ? 1.49 : -.28)*counter;
+    arm.x += (-.54-arm.x)*guard+(same ? 1.69 : -.38)*counter;
     arm.z += (j ? 1 : -1)*(.21*guard+(same ? .62 : .26)*counter);
     elbow.x += (-1.53-elbow.x)*guard+(same ? 1.07 : -.18)*counter;
   }
@@ -326,7 +365,7 @@ export function poseAction(rig, state) {
   const t = state.progress;
   let lower = 0;
   if (state.mode === 'attack') {
-    if(state.motion.kick)finishKick(rig,state.strike%2,t,state.motion.key==='R2');
+    if(state.motion.kick)finishKick(rig,state.strike%2,t,state.motion.key==='R2',state.lowerAim??0);
     return;
   } else {
     const push = state.mode === 'push' ? smooth(t) : 0;

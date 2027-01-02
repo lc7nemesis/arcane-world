@@ -68,7 +68,7 @@ export function createSelector(){
       if(score>best){best=score;pick=i;}
     }
     if(pick<0||!action.attack(keys[pick]))return false;
-    used[pick]=action.sequence;
+    used[pick]=action.sequence+Number(action.buffered);
     return true;
   };
 }

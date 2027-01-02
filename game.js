@@ -1,3 +1,5 @@
+import {advanceStrike} from './modules/arcade.js';
+import {createImpactFX} from './modules/impactFX.js';
 import {bindRingControls} from './modules/rings.js';
 import {shareBestialIndices} from './modules/bestial.js';
 import {glide} from './modules/ethereal.js';
@@ -22,7 +24,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.60.0 — Floresta Planície
+// Arcane World V2.61.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -535,11 +537,14 @@ function defenseStep(actor,x,z){
  return true;
 }
 function movePlayer(dt,canEnter,floor){
+ dt=actions.localTime(dt);
+ if(!dt)return false;
+ if(playerTarget.reaction.falling)motor.reset();
  const {x,y:z}=movementInput();
  const radius=Math.hypot(x,z);
  const technique=actions.manual&&actions.manual!=='guard';
  if(technique)motor.reset();
- const scale=!technique&&radius>deadZone ? pace(radius,actions.manual?2.25:7)/radius*(actions.staggered?.24:1) : 0;
+ const scale=!playerTarget.reaction.falling&&!technique&&radius>deadZone ? pace(radius,actions.manual?2.25:7)/radius*(actions.staggered?.24:1) : 0;
  const heading=lock.begin(player.position,yaw,actions,targets,motor);
  const s=Math.sin(heading), c=Math.cos(heading);
  const d=motor.advance(dt,(s*z-c*x)*scale,(c*z+s*x)*scale);
@@ -1096,6 +1101,9 @@ function libraryUI(){const p=player.position,forge=libraryRoom?.userData.kind===
 function libraryFree(x,z){const forge=libraryRoom?.userData.kind==='forge';return (forge?Math.abs(x)<28.5&&Math.abs(z)<28.5:Math.hypot(x,z)<18.2)&&!interiorObstacles.some(([a,b,r,w,d])=>w!==undefined?Math.abs(x-a)<w+.4&&Math.abs(z-b)<d+.4:Math.hypot(x-a,z-b)<r+.4);}
 const actions=createActions();
 const playerTarget=createCombatant(THREE,hero,actions);
+const effects=createImpactFX(THREE,scene,camera);
+window.addEventListener('pointerdown',effects.unlock,{passive:true});
+window.addEventListener('keydown',effects.unlock);
 const sparringTargets=new Set([playerTarget]);
 const targets=new Set();
 const aim=createAim();
@@ -1121,7 +1129,6 @@ function* showTrainingPartner(){
     npc.previousZ=z;
     npc.attributes=actor.attributes;
    }else npc.train=createTraining(actor,npc);
-   npc.displayOnly=true;
    npc.updateWardrobeLOD=actor.updateWardrobeLOD;
    npc.animate=actor.animate;
    npc.resolve=actor.resolve;
@@ -1141,7 +1148,8 @@ function* showTrainingPartner(){
  }
 }
 function onContact(target,strike,region,event){
- if(targets.has(target)&&!target.displayOnly)target.passive=false;
+ if(targets.has(target))target.passive=false;
+ effects.contact(event);
  const who=target===playerTarget?'Você':'NPC';
  const result=event.outcome==='break'?'Guarda quebrada':event.outcome==='block'?'Bloqueio':'Acerto • '+region;
  notify(who+' • '+result+' • '+event.type);
@@ -1174,16 +1182,9 @@ function updatePartner(dt){
   if(distance>trainingRange&&!npc.reaction.active&&a.mode==='ready'&&!a.guard&&!a.staggered)npc.passive=true;
   if(npc.passive){
    if(distance>32)continue;
-   if(npc.displayOnly&&npc.reaction.active){
-    npc.reaction.restore();
-    a.update(dt,q,q.y);
-    npc.animate(dt,0,0,npc.actor.rotation.y,a);
-    npc.reaction.advance(dt,recoilStep);
-    continue;
-   }
    npc.idleTime+=dt;
    if(npc.idleTime>=(distance>12?1/10:1/30)){
-    if(npc.displayOnly)a.update(npc.idleTime,q,q.y);
+    a.update(npc.idleTime,q,q.y);
     npc.animate(npc.idleTime,0,0,npc.actor.rotation.y,a);
     npc.idleTime=0;
    }
@@ -1201,7 +1202,11 @@ function updatePartner(dt){
 }
 function resolveStrike(){
  resolve(actions,targets,onContact);
- for(const npc of targets)if(!npc.passive)npc.resolve(npc.action,sparringTargets,onContact);
+ effects.trail(playerTarget,actions);
+ for(const npc of targets)if(!npc.passive){
+  npc.resolve(npc.action,sparringTargets,onContact);
+  effects.trail(npc,npc.action);
+ }
 }
 const equipButton=document.getElementById('equip');
 const weaponIcon=equipButton.querySelector('path');
@@ -1333,9 +1338,11 @@ addEventListener('keydown',event=>{
 function updateBody(dt,oldX,oldZ,floor){
  const p=player.position;
  playerTarget.reaction.restore();
+ actions.aimHeight(lock.target?.action);
  actions.update(dt,p,floor);
  setCombat(!!lock.target || actions.mode==='attack' || actions.guard>0);
  player.rotation.y=lock.target?yaw:aim.facing(p,yaw,actions,targets);
+ advanceStrike(player,actions,defenseStep,lock.target?.position,lock.target?.separation);
  let enemy=null;
  if(!libraryRoom)for(const npc of targets){
   if(npc.passive)continue;
@@ -1400,10 +1407,11 @@ function updateShadowCache(){
   }
  }
 }
-function frame(){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);resolveStrike();worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
+function frame(){if(portrait.matches||document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.05);if(libraryRoom){libraryFrame(dt);return;}const moving=movePlayer(dt,free,groundY),p=player.position;updateChunks(dt);if(activeRegion===1){if(!libraryExterior)libraryOutside();if(!libraryExterior.parent)scene.add(libraryExterior);libraryExterior.visible=Math.abs(p.z-libraryZ)<115;}else if(libraryExterior?.parent)scene.remove(libraryExterior);if(activeRegion===1){if(!forgeExterior?.parent)scene.add(forgeOutside());forgeExterior.visible=Math.abs(p.z-FORGE_Z)<115;}else if(forgeExterior?.parent)scene.remove(forgeExterior);libraryUI();if(insideGate||p.z>bendStart){for(const d of dustPool)d.sprite.visible=false;}else updateDust(dt);placeCamera(dt,moving);const angle=turnAngle(p.z),physical=worldPoint(p.x,p.y,p.z);playerFrame.rotation.y=angle;playerFrame.position.copy(physical).sub(p.clone().applyAxisAngle(upAxis,angle));playerFrame.updateMatrixWorld(true);updatePartner(dt);worldPoint(camera.position.x,camera.position.y,camera.position.z,camera.position);
 if(first&&!lock.blend)camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(upAxis,angle));
 else camera.lookAt(worldPoint(focus.x,focus.y,focus.z,focus));
-stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
+// The camera and contact points must share world coordinates for effect LOD.
+resolveStrike();effects.frame(dt);stableSun(physical);camera.updateMatrixWorld();updateForestFog(dt);updateShadowCache();if(cinematicFilters){try{cinematicFilters(camera);}catch(e){console.warn(e);cinematicFilters=null;renderer.setRenderTarget(null);renderer.render(scene,camera);}}else{renderer.render(scene,camera);debugTick();}}
 let sliceStart=performance.now();
 for(const _ of bridgeResources.load(activeRegion)){
  if(performance.now()-sliceStart>12){
@@ -1415,6 +1423,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.60.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.61.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

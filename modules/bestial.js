@@ -182,7 +182,7 @@ export function beastTail(a,hips,joint,form,mat,bake){
     links.push(bone);
   }
   let time=a.phase;
-  return function animateTail(dt,speed){
+  function animateTail(dt,speed){
     time+=dt*(ape?2.65:wolf?2.15:1.8);
     const run=Math.min(1,speed/5);
     for(let i=0;i<count;i++){
@@ -190,7 +190,9 @@ export function beastTail(a,hips,joint,form,mat,bake){
       links[i].rotation.set((i===0?-.51+.26*run:i<4?-.12:ape?.35:.21)+.042*Math.sin(wave),
         (i===0?.5:.095)*Math.sin(wave)+.041*Math.cos(wave*.64),0);
     }
-  };
+  }
+  animateTail.root=links[0];
+  return animateTail;
 }
 
 // Batches with the same topology (e.g. fitted tunics and belts) can use

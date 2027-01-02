@@ -81,7 +81,7 @@ export function createManual(actor,action,reaction){
     },
     get guarding(){return action.manual==='guard';},
     contact(event){
-      if(event.outcome==='break'){
+      if(event.outcome==='break'||event.fall){
         clear();
         closed=action.closed=0;
       }
