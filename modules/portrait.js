@@ -5,7 +5,7 @@ export function portrait(T,player,head,appearance,skin,mat,form,strand,mesh){
   const tones=[0xc18e6d,0xe0b394,0x986548,0x69432e,0xdebba2];
   skin=skin.clone();
   const giant=appearance.species==='titan';
-  skin.color.set(giant?0x909599:tones[appearance.skinTone] ?? tones[0]);
+  skin.color.set(giant?appearance.skinColor:tones[appearance.skinTone] ?? tones[0]);
   const hair=mat(appearance.hairColor ?? 0x30241e);
   const style=appearance.hairStyle ?? 'swept',beard=appearance.beardStyle ?? 'short';
   const jaw=clamp(appearance.jawWidth ?? 1,.88,1.1);

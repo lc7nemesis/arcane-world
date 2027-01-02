@@ -81,11 +81,12 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     articulate(dt,dx,dz,yaw,action);
     if(rig.style)rig.style.finish();
     if(action?.motion&&!action.motion.kick)rig.alternate.finish();
-    if(armed && drive)arms[0].rotateX(.21*drive);
+    if(armed && drive)arms[0].rotateX((action.item==='colossal' && action.motion?.key==='L2' ? appearance.risingCutPitch : .21)*drive);
     if(equipped)equipped.storage.place(action.carry,handling);
     if(action?.evasion)balanceArms(rig,action);
     if(action?.leftItem)shield.animate(dt,action);
     if(action?.block||action?.shove||action?.closed)poseDefense(action);
+    if(giant)hips.position.y-=player.userData.soleOffset;
     if(recover){
       const weight=1-THREE.MathUtils.smoothstep(action.progress,0,.86);
       hips.position.lerp(pelvis,weight);

@@ -268,7 +268,7 @@ export function createHuman(THREE, scene, mat, mesh, surface, skin, boots, appea
     arms.push(upper);
     elbows.push(fore);
     upper.rotation.z=s*.102;
-    const sleeveCloth=form(upper,giant?mat(0x909599):hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
+    const sleeveCloth=form(upper,giant?mat(appearance.skinColor):hood,[[-.344,.053,.057,0],[-.305,.068,.07,-.004],
       [-.266,.073,.08,.004],[-.221,.083,.09,.008],
       [-.178,.092,.101,.009,s*.003],[-.127,.092,.097,.001],
       [-.089,.101,.102,-.004],[-.029,.11,.105,0],[.043,.079,.08,0]],14,(p,u,v)=>{

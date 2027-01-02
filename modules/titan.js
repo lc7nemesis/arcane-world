@@ -1,11 +1,14 @@
-// All lengths except stature and clearance are in joint-local model units.
+// Joint offsets stay in model units. Scale world-space distances only once.
+const stature=3.5;
+const ratio=stature/3;
 export const titan=Object.freeze({
-  species:'titan',hairStyle:'bald',beardStyle:'none',jawWidth:1.1,
+  species:'titan',skinColor:0x45484d,hairStyle:'bald',beardStyle:'none',jawWidth:1.1,
   tunicColor:0x71392d,leatherColor:0x38251f,build:1.05,
-  shoulder:.374,hip:.149,clearance:.51,stature:3,
+  risingCutPitch:.42,
+  shoulder:.374,hip:.149,clearance:.51*ratio,stature,
   // Conservative swept contact bands against the human rig, in metres.
   ranges:{colossal:[[1.88,2.43,2.8,3.8],[1.25,3.8],[1.05,3.65],
-    [1.45,2.28,2.75],[1.15,3.65],[1.05,3.55]]}
+    [1.45,2.28,2.75],[1.15,3.65],[1.05,3.55]].map(band=>band.map(m=>m*ratio))}
 });
 
 // Reshape the baked surfaces before packing normals and binding the spine.
@@ -46,5 +49,6 @@ export function sculptTitan(T,{player,waist,head,arms,elbows,wrist,legs,knees,fe
   player.updateWorldMatrix(true,true);
   const crown=new T.Box3().setFromObject(head,true).max.y;
   const sole=new T.Box3().setFromObject(feet[0],true).min.y;
+  player.userData.soleOffset=sole;
   player.scale.setScalar(titan.stature/(crown-sole));
 }

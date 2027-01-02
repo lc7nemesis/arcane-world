@@ -39,3 +39,18 @@ test('titan regions retain bone anchors with distinct anatomical radii',()=>{
   }
   assert.ok(giant[4].r/human[4].r>giant[0].r/human[0].r);
 });
+
+test('titan stature scales world distances without rescaling local joints',()=>{
+  assert.equal(titan.stature,3.5);
+  assert.equal(titan.skinColor,0x45484d);
+  assert.equal(titan.shoulder,.374);
+  assert.equal(titan.hip,.149);
+  assert.ok(Math.abs(titan.clearance-.595)<1e-9);
+  const reference=[[1.88,2.43,2.8,3.8],[1.25,3.8],[1.05,3.65],
+    [1.45,2.28,2.75],[1.15,3.65],[1.05,3.55]];
+  for(const [i,band] of reference.entries()){
+    for(const [j,metres] of band.entries()){
+      assert.ok(Math.abs(titan.ranges.colossal[i][j]-metres*7/6)<1e-9);
+    }
+  }
+});
