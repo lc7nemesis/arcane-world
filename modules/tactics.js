@@ -1,3 +1,5 @@
+import {phaseTime} from './arcade.js';
+import {createCombatMemory} from './combatMemory.js';
 import {alternative} from './alternatives.js';
 
 // Centre distances in metres, calibrated with swept contacts on the live rig.
@@ -38,28 +40,47 @@ export function zone(profile,distance){
     distance<=b[2]?'ideal':distance<=b[3]?'fringe':'outside';
 }
 
-export function createSelector(){
-  const used=new Int32Array(5).fill(-10);
-  return function strike(action,other,distance,turn,radial){
+export function createSelector(memory=createCombatMemory()){
+  return function strike(action,other,distance,turn,radial,deadline=Infinity){
+    memory.observe(action);
     const profile=profileFor(action);
+    const recovering=other.mode==='recover'||(other.mode==='attack'&&
+      other.motion&&other.progress>other.motion.active[1]);
+    const guarding=other.manual==='guard'||other.block>.45;
+    const opening=other.staggered||recovering;
+    const ducking=other.manual==='L2';
+    const remaining=recovering&&other.mode==='attack'?(1-phaseTime(other.progress))*other.duration:0;
     let best=-Infinity,pick=-1;
     for(let i=0;i<5;i++){
       const [near,far,shieldReach]=profile[i+1];
       const reach=other.shieldHeld&&other.leftItem!=='bracer'&&shieldReach?shieldReach:far;
       if(distance<near||distance>reach)continue;
-      const lateral=i===3;
+      const lateral=action.wielded?i===3:i===1||i===4;
       if(Math.abs(turn)>(lateral?.43:.27))continue;
-      const age=action.sequence-used[i];
-      let score=Math.min(8,age)*.24;
-      if(!i)score+=age===0?-1:1.98;
-      if(age===0)score-=1.6;
+      const motion=alternative(action.wielded?action.item:null,keys[i]);
+      const startup=motion.duration*motion.active[0];
+      if(deadline!==Infinity&&phaseTime(motion.active[0])*motion.duration+.04>deadline)continue;
+      const margin=Math.min(distance-near,reach-distance);
+      let score=Math.min(.4,margin)*1.6-startup*1.25;
+      if(i===0)score+=1.45;
+      if(!guarding&&!opening)score-=motion.duration*.42;
       if(lateral)score+=Math.abs(turn)*3;
-      if(other.staggered||other.shieldHeld)score+=i===4?.28:0;
-      if(other.manual==='L2'&&i===1)score+=.8;
+      if(guarding||other.shieldHeld)score+=i===4?.67:i===3?.21:0;
+      if(ducking){
+        if(i===1&&action.wielded)score+=.96;
+        if(i===4&&!action.wielded)score-=.92;
+        if(i===2)score+=.6;
+      }
+      if(opening){
+        // Favour a fast punish on a closing window and a heavy one if
+        // there is time. These bonuses compete with, never bypass, memory.
+        score+=other.staggered||remaining>startup+.07?motion.impulse*.87:-startup*3;
+      }
+      if(other.manual==='L1'&&lateral)score+=.86;
+      score-=memory.attackCost(action,i);
       // Estimate movement until the active phase, with a bounded lead
       // so a sudden reversal never postpones every available attack.
       if(Math.abs(radial)>.35){
-        const motion=alternative(action.wielded?action.item:null,keys[i]);
         const lead=Math.max(-.65,Math.min(.65,radial*motion.duration*motion.active[0]));
         const predicted=distance+lead;
         score-=4*Math.max(0,near-predicted,predicted-reach);
@@ -68,7 +89,7 @@ export function createSelector(){
       if(score>best){best=score;pick=i;}
     }
     if(pick<0||!action.attack(keys[pick]))return false;
-    used[pick]=action.sequence+Number(action.buffered);
+    memory.observe(action);
     return true;
   };
 }

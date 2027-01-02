@@ -130,9 +130,8 @@ for(const fps of [20,30,60]){
     assert.equal(action.mode,'attack');
     assert.equal(defense.canIntercept(enemy),false);
     const seen=new Set();
-    for(let strike=1;strike<=8;strike++){
+    for(let strike=1;strike<=12;strike++){
       assert.equal(action.sequence,strike);
-      assert.equal(Boolean(action.variant),strike%2===0);
       if(action.variant)seen.add(action.variant.key);
       const duration=action.duration;
       let frames=0;

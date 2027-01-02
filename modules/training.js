@@ -1,4 +1,5 @@
-import {advanceStrike} from './arcade.js';
+import {createCombatMemory} from './combatMemory.js';
+import {advanceStrike,phaseTime} from './arcade.js';
 import {createActions} from './actions.js';
 import {profileFor,zone,createSelector,slide} from './tactics.js';
 import {createMotor} from './locomotion.js';
@@ -26,19 +27,26 @@ function incoming(action,distance){
 export function createTraining(actor,target){
   const {player}=actor,action=target.action;
   const motor=createMotor();
-  const attack=createSelector();
+  const memory=createCombatMemory();
+  const attack=createSelector(memory);
   const options=[null,'L1','L2','R1','R2'];
-  const used=new Int32Array(5).fill(-10);
   let opening=false,retreat=0,flank=1,lastX,lastZ;
   const manual=target.defense.manual;
-  let pushed=false,watched=null,sequence=-1,decision=0,response=null;
+  let pushed=false,watched=null,sequence=-1,responded=false,response=-1;
+  function heading(dx,dz,dt=0){
+    const delta=Math.atan2(dx,dz)-player.rotation.y;
+    const angle=Math.atan2(Math.sin(delta),Math.cos(delta));
+    const turn=Math.max(-dt*4.6,Math.min(dt*4.6,angle));
+    if(dt)player.rotation.y+=turn;
+    return angle-turn;
+  }
   function defend(other,distance,aligned){
     const crowded=zone(profileFor(action),distance)==='crowded';
     const emergency=aligned&&distance<=1.33&&(crowded||distance<.94);
     // Try once per crowding episode. A miss must not loop into more pushes.
     if(distance>1.55)pushed=false;
-    if(emergency&&!pushed&&!action.manual&&(!incoming(other,distance)||decision>0)){
-      if(manual.press('R2')){pushed=true;return;}
+    if(emergency&&!pushed&&!action.manual&&(!incoming(other,distance)||responded)){
+      if(manual.press('R2')){memory.defended(4);pushed=true;return;}
     }
     if(!incoming(other,distance)){
       manual.release();
@@ -46,7 +54,8 @@ export function createTraining(actor,target){
     }
     if(watched!==other||sequence!==other.sequence){
       manual.release();
-      if(watched!==other){decision=0;used.fill(-10);}
+      const fresh=watched!==other;
+      if(fresh)responded=false;
       watched=other;
       sequence=other.sequence;
       // Mix tactics against repeated attacks, favour ducking under high arcs.
@@ -55,7 +64,7 @@ export function createTraining(actor,target){
 
       let best=-Infinity,choice=0;
       for(let i=0;i<options.length;i++){
-        let score=Math.min(5,decision-used[i]);
+        let score=fresh?0:-memory.defenseCost(i)*.63;
         if(i===0)score+=.45;
         if(i===1&&!high)score+=.24;
         if(i===2&&high)score+=.8;
@@ -64,14 +73,15 @@ export function createTraining(actor,target){
         if(i===4&&emergency)score+=.31;
         if(score>best){best=score;choice=i;}
       }
-      used[choice]=++decision;
-      response=options[choice];
+      response=choice;
     }
-    if(response===undefined||action.manual)return;
-    if(response==='R2'&&!emergency)return;
-    if(manual.press(response)){
-      if(response==='R2')pushed=true;
-      response=undefined;
+    if(response<0||action.manual)return;
+    if(response===4&&!emergency)return;
+    if(manual.press(options[response])){
+      memory.defended(response);
+      responded=true;
+      if(response===4)pushed=true;
+      response=-1;
     }
   }
   return function train(dt,opponent,tryStep){
@@ -86,18 +96,34 @@ export function createTraining(actor,target){
     target.reaction.restore();
     action.aimHeight(opponent.action);
     action.update(dt,p,p.y);
+    memory.observe(action);
     if(manual.guarding&&(!incoming(opponent.action,distance)||action.staggered))manual.release();
+    // Track only during preparation, at the normal turn rate. Commit
+    // the heading before the active sweep, even for a queued strike.
+    if(action.mode==='attack'&&action.progress<action.motion.active[0]-.08){
+      heading(dx,dz,dt);
+    }
     if(opponent.regions){
       advanceStrike(player,action,tryStep,q,target.separation);
       if(action.canChain&&!action.staggered&&!incoming(opponent.action,distance)&&
-          (action.confirmed||opponent.action.staggered||radial>.2)){
-        const delta=Math.atan2(dx,dz)-player.rotation.y;
-        attack(action,opponent.action,distance,Math.atan2(Math.sin(delta),Math.cos(delta)),radial);
+          (action.confirmed||opponent.action.staggered||radial>.2||
+           (distance<=profileFor(action)[0][2]&&
+             (opponent.action.mode==='recover'||opponent.action.manual==='guard'||
+              opponent.action.mode==='attack')))){
+        attack(action,opponent.action,distance,heading(dx,dz),radial);
       }
     }
-    if(action.mode==='ready'&&!target.reaction.active&&!action.staggered)
-      defend(opponent.action,distance,
-        dx*Math.sin(player.rotation.y)+dz*Math.cos(player.rotation.y)>.87*distance);
+    if(action.mode==='ready'&&!target.reaction.active&&!action.staggered){
+      const aligned=dx*Math.sin(player.rotation.y)+dz*Math.cos(player.rotation.y)>.87*distance;
+      // Take the initiative against a long wind-up only if the opening
+      // is wide enough to land before the incoming sweep.
+      const other=opponent.action;
+      if(aligned&&!action.manual&&incoming(other,distance)&&other.motion){
+        const available=(phaseTime(other.motion.active[0])-phaseTime(other.progress))*other.duration;
+        if(available>.17)attack(action,other,distance,heading(dx,dz),radial,available);
+      }
+      if(action.mode==='ready')defend(other,distance,aligned);
+    }
     manual.move(dt,tryStep,q);
     // A cosmetic flinch can overlap a response, just as for the player.
     const unstable=target.reaction.falling??target.reaction.active;
@@ -106,9 +132,7 @@ export function createTraining(actor,target){
     if(distance<=trainingRange&&distance>0){
       action.engage();
       if(ready){
-        const delta=Math.atan2(dx,dz)-player.rotation.y;
-        const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
-        player.rotation.y+=Math.max(-dt*4.6,Math.min(dt*4.6,turn));
+        const turn=heading(dx,dz,dt);
         if(Math.abs(turn)<.48){
           const other=opponent.action,profile=profileFor(action);
           const [,near,far]=profile[0],ideal=(near+far)*.5;

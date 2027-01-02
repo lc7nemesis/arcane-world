@@ -41,7 +41,7 @@ test('independent initial grips use the standard shield and break recovery',()=>
 });
 
 for(const fps of [20,30,60]){
-  test('eight successive colossal attacks use player timing at '+fps+' Hz',()=>{
+  test('twelve successive colossal attacks use player timing at '+fps+' Hz',()=>{
     const {player,action,train}=setup();
     const opponent={position:{x:0,y:0,z:5},action:createActions([{item:'shield'}])};
     const step=()=>train(1/fps,opponent,(actor,x,z)=>{
@@ -51,9 +51,8 @@ for(const fps of [20,30,60]){
     const distance=5-player.position.z;
     assert.ok(distance>1.5&&distance<strikeReach(0,'colossal'));
     const seen=new Set();
-    for(let i=1;i<=8;i++){
+    for(let i=1;i<=12;i++){
       assert.equal(action.sequence,i);
-      assert.equal(!!action.variant,i%2===0);
       assert.ok(action.wielded&&action.shieldHeld);
       seen.add(action.variant?.key??action.strike);
       const duration=action.duration;
