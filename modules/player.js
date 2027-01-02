@@ -17,6 +17,10 @@ import { createGait } from './gait.js';
 export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appearance = {}) {
   if(appearance.species==='ethereal')return createEthereal(THREE,scene,mesh,batchArticulatedActor);
   const beast=appearance.species==='bestial';
+  if(beast&&(appearance.wardrobe||appearance.cape)){
+    const {wardrobe,cape,...lineage}=appearance;
+    appearance=lineage;
+  }
   const mineral=appearance.species==='primordial';
   const {player,hips,head,legs,knees,feet,arms,elbows,cape,wrist,joints,finishes,sleeve,sleeveCount,setVitalLoss,tail,fingers,wardrobe,setCapeLOD}=
     mineral?createPrimordial(THREE,scene,mat,mesh):createHuman(THREE,scene,mat,mesh,surface,skin,boots,appearance);
@@ -30,7 +34,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     player.userData.anatomy=rig.anatomy;
   }
   function worldItem(item,parent){
-    if(mineral)return null;
+    if(mineral||(beast&&!equipment.has(item)))return null;
     const model=equipment.get(item).model(THREE,parent,mat,mesh);
     bakeJoint(THREE,model,finishes);
     return model;
@@ -125,7 +129,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
     detect(action,targets,onHit,equipped?.samples);
   }
   function receive(item,model){
-    if(mineral)return false;
+    if(mineral||(beast&&!equipment.has(item)))return false;
     if(equipment.get(item).category===DEFENSE)return fitShield(item,model);
     equipped=select(item,model);
     equipped.storage.place(0,false);
@@ -137,7 +141,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
   });
   let distant=false;
   function updateWardrobeLOD(distance){
-    if(!wardrobe)return;
+    if(!wardrobe&&!beast)return;
     const far=distance>(distant?13:16);
     if(far===distant)return;
     distant=far;
@@ -147,7 +151,7 @@ export function createPlayer(THREE, scene, mat, mesh, surface, skin, boots, appe
       if(g?.userData.farCount!==undefined)g.setDrawRange(0,far?g.userData.farCount:Infinity);
     });
   }
-  return {wardrobe,updateWardrobeLOD,attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
+  return {...(beast?{rings:new Set()}:{}),wardrobe,updateWardrobeLOD,attributes,setVitalLoss,weaponSamples:()=>equipped?.samples,player,rig,legs,arms,cape,joints,animate,resolve,worldItem,receive,defenseSurface,heldShield:()=>shield?.model};
 }
 
 // Keep hard attachments rigid and blend soft anatomy within each material batch.

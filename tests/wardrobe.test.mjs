@@ -32,13 +32,29 @@ test('showcase pairs each anatomy and leaves a central passage',()=>{
   for(const [i,{appearance,x,z}] of showcase.entries()){
     const key=appearance.kind??appearance.species;
     counts.set(key,(counts.get(key)??0)+1);
-    const {body,helmet,cape}=wardrobeFor(appearance);
-    bodies.add(body.id);
-    helmets.add(helmet.id);
-    if(cape)capes.add(cape.id);
+    if(appearance.species==='bestial'){
+      assert.equal(appearance.wardrobe,undefined);
+      assert.equal(wardrobeFor(appearance),null);
+    }else{
+      const {body,helmet,cape}=wardrobeFor(appearance);
+      bodies.add(body.id);
+      helmets.add(helmet.id);
+      if(cape)capes.add(cape.id);
+    }
     assert.ok(Math.abs(x)>1 && Math.abs(x)<4);
     for(const other of showcase.slice(0,i))assert.ok(Math.hypot(x-other.x,z-other.z)>2);
   }
   assert.deepEqual([...counts.values()],[2,2,2,2,2,2]);
-  assert.deepEqual([bodies.size,helmets.size,capes.size],[12,12,6]);
+  assert.deepEqual([bodies.size,helmets.size,capes.size],[4,4,2]);
+});
+
+test('Bestials reject every cosmetic slot while Humans and Titans keep the catalogue',()=>{
+  for(const model of catalog){
+    const wardrobe={[model.slot]:model.id};
+    for(const {appearance} of showcase){
+      const slots=wardrobeFor({...appearance,wardrobe});
+      if(appearance.species==='bestial')assert.equal(slots,null);
+      else assert.equal(slots[model.slot],model);
+    }
+  }
 });

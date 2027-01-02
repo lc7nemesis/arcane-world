@@ -69,6 +69,14 @@ export function beastHead(T,a,player,head,mat,mesh,form,strand,dye){
         [x*length,y*length-.094,z-.139,.003]],8,7));
     }
     coat(oval(mane,0,-.149,.096,.131,.137,.089));
+    // Swept temple locks frame the eyes without extending above the crown.
+    for(const s of [-1,1])for(let k=0;k<4;k++){
+      const x=.035+.031*k;
+      coat(strand(head,k%2?mane:auburn,[[s*x,.108,.069,.032],
+        [s*(x+.024),.148-k*.013,.052,.043],
+        [s*(x+.075),.171-k*.024,-.027,.034],
+        [s*(x+.098),.157-k*.039,-.115,.002]],6,5)).userData.trim=true;
+    }
   }
   const tip=wolf?.326:ape?.184:lion?.244:.229;
   const jaw=lion?.121:ape?.074:.096;
@@ -99,8 +107,10 @@ export function beastHead(T,a,player,head,mat,mesh,form,strand,dye){
         [.09,.02-k*.036,.049,.055],[width*.88,-.01-k*.042,.053,.051],
         [width+.05-k*.012,-.059-k*.044,.015,.002]]));
       coat(oval(cream,s*.047,-.064,tip*.76,.061,.047,tip*.25));
-      if(wolf)form(head,ivory,[[-.159,.001,.001,.296,s*.061],
-        [-.116,.011,.011,.305,s*.064],[-.079,.015,.015,.297,s*.069]],8);
+      const root=tip-.017,fx=wolf?.061:lion?.079:.071;
+      form(head,ivory,[[-.165,.001,.001,root-.012,s*fx],
+        [-.132,.009,.01,root+.004,s*fx],[-.105,.014,.013,root+.005,s*fx],
+        [-.076,.016,.016,root-.006,s*(fx+.006)]],8);
     }
     const ex=ape?.052:.068,ey=ape?.022:.016;
     if(ape)oval(cream,s*ex,.026,.124,.066,.058,.033);
@@ -126,7 +136,7 @@ export function beastHead(T,a,player,head,mat,mesh,form,strand,dye){
   if(ape)strand(head,black,[[-.059,-.086,.175,.002],[0,-.093,.193,.004],[.059,-.086,.175,.002]]);
 }
 
-// Adjust baked clothing and limb cross-sections, leaving grip sockets rigid.
+// Adjust baked torso and limb cross-sections, leaving grip sockets rigid.
 export function fitBeast(T,a,{player,waist,arms,elbows,legs,knees,feet,head}){
   const width=a.width;
   for(const node of [player,waist,...arms,...elbows,...legs,...knees,...feet]){
@@ -150,17 +160,22 @@ export function fitBeast(T,a,{player,waist,arms,elbows,legs,knees,feet,head}){
 }
 
 export function beastTail(a,hips,joint,form,mat,bake){
-  const wolf=a.kind==='wolf',ape=a.kind==='simian';
+  const wolf=a.kind==='wolf',tiger=a.kind==='tiger',ape=a.kind==='simian';
   const links=[],count=ape?10:8,length=a.tail/count;
   const fur=mat(a.fur),dark=mat(a.kind==='lion'?0x552812:0x261d16),tip=mat(a.light);
-  const radius=t=>wolf?.036+.06*Math.sin(Math.PI*t):.034-.017*t;
+  const radius=t=>wolf?.04+.066*Math.sin(Math.PI*t):
+    ape?.03-.019*t:tiger?.043-.021*t:.036-.016*t;
   for(let i=0;i<count;i++){
     const bone=joint(i?links[i-1]:hips,0,i?0:.021,i?-length:-.13);
     const w=radius(i/count),v=radius((i+1)/count);
     const m=wolf&&i>=6?tip:a.kind==='tiger'&&i%2?dark:fur;
     const tuft=i===count-1&&a.kind==='lion';
     const part=form(bone,tuft?dark:m,[[-length-.011,i===count-1?.002:v,v*.78,0],
-      [-length*.54,tuft?.055:v,tuft?.047:v,0],[.009,w,w,0]],10);
+      [-length*.54,tuft?.067:v,tuft?.058:v,0],[.009,w,w,0]],10,(p,u,f,angle)=>{
+        if(!wolf&&!tuft)return;
+        const ridge=Math.cos(5*angle+i*.36)*(tuft?.007:.004);
+        p.x+=ridge*u;p.z+=ridge*f;
+      });
     part.geometry.rotateX(Math.PI/2);
     part.userData.fur=true;
     bake(bone);

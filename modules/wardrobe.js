@@ -68,7 +68,7 @@ register('cape',[
 export const catalog=Object.freeze(entries);
 const byId=new Map(entries.map(m=>[m.id,m]));
 export function wardrobeFor(appearance){
-  if(appearance.conventionalGear===false||['primordial','ethereal'].includes(appearance.species))return null;
+  if(appearance.conventionalGear===false||['bestial','primordial','ethereal'].includes(appearance.species))return null;
   const request=appearance.wardrobe;
   if(!request)return null;
   const slots={};
