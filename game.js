@@ -1,3 +1,5 @@
+import {rim,routeY,createRoutes,destinations} from './modules/routes.js';
+import {buildGateways} from './modules/gateways.js';
 import {clearFoundation,ancientTemple,atTemple,templeSolid} from './modules/temple.js';
 import {advanceStrike} from './modules/arcade.js';
 import {createImpactFX} from './modules/impactFX.js';
@@ -25,7 +27,7 @@ import { createExchange } from './modules/exchange.js';
 import { DEFENSE, equipment } from './modules/equipment.js';
 import { createPickups, layOnPaving } from './modules/pickups.js';
 import { createMotor, deadZone, pace } from './modules/locomotion.js';
-// Arcane World V2.63.0 — Floresta Planície
+// Arcane World V2.64.0 — Floresta Planície
 
 import { createActions } from "./modules/actions.js";
 import { createPlayer } from "./modules/player.js";
@@ -184,7 +186,11 @@ function collider(o,walkable=false){o.updateWorldMatrix(true,false);if(!o.geomet
 const hitPoint=new THREE.Vector3();
 function localHit(c,x,z,pad=0){if(x<c.world.min.x-pad||x>c.world.max.x+pad||z<c.world.min.z-pad||z>c.world.max.z+pad)return false;const v=hitPoint.set(x,(c.world.min.y+c.world.max.y)*.5,z).applyMatrix4(c.inv);const e=c.inv.elements,px=pad*Math.hypot(e[0],e[8]),pz=pad*Math.hypot(e[2],e[10]);return v.x>=c.b.min.x-px&&v.x<=c.b.max.x+px&&v.z>=c.b.min.z-pz&&v.z<=c.b.max.z+pz;}
 const bridgeLevel=height(bridgeAxis,nearBank);
+function villageBounds(dx,z,pad){
+ return insidePlain(dx,z,pad)||roads.contains(dx,z,pad);
+}
 function groundY(x,z){
+ if(z>=farBank&&x<bridgeAxis+rim)return roads.ground(bridgeLevel,x-bridgeAxis,z);
  if(z>=farBank)return insidePlain(x-bridgeAxis,z)?plainY(bridgeLevel,x-bridgeAxis,z):-Infinity;
  if(z>nearBank)return bridgeFloor(bridgeLevel,x-bridgeAxis,z);
  let y=height(x,z)+.25*(1-THREE.MathUtils.smoothstep(z,198,200))*(1-THREE.MathUtils.smoothstep(Math.abs(x-center(z)),4.05,4.65));if(z<200)for(const c of floors)if(localHit(c,x,z))y=Math.max(y,c.world.max.y);return y;}
@@ -206,7 +212,7 @@ function free(x,z,actor=player){
  }
  if(z>215&&forgeClear(x,z)<18.4)return false;if(z>215&&Math.hypot(x-libraryPlot.x,z-libraryZ)<17.8)return false;if(z<200){const v=worldPoint(x,0,z);for(const m of massifCollisions){if(((v.x-m.x)/(m.rx+.34))**2+((v.z-m.z)/(m.rz+.34))**2<1.12)return false;}}if(z>=199.4&&z<=215.6&&Math.abs(x-center(z))>4.45)return false;
  if(z>=farBank){
-  if(!insidePlain(x-bridgeAxis,z,clearance))return false;
+  if(!villageBounds(x-bridgeAxis,z,clearance))return false;
  }else if(z<0||(inForest(z)?forest.margin(x,z)<=1:Math.abs(x-center(z))>=width(z)-2))return false;
  const y=groundY(x,z);if(y-actor.position.y>(actor===player&&actions.mode==='air'?0:stepHeight))return false;for(const c of solids)if((c.chunk!==undefined||z<200)&&c.world.max.y>y+.08&&c.world.min.y<y+(actor===player?2.15:(actor.userData.anatomy.stature??2.15)+(actor.userData.anatomy.hover??0))&&localHit(c,x,z,clearance))return false;return true;}
 function mineralTexture(seed,rock){
@@ -373,6 +379,7 @@ if(cinematicProbe){stone.envMap=cinematicProbe.texture;stone.envMapIntensity=.55
 const backdrop=strip(-850,1050,120,96,()=>850,groundMat);backdrop.position.y=-4;
 cutBackdrop(backdrop.geometry,worldPoint(bridgeAxis,0,nearBank),worldPoint(bridgeAxis,0,farBank));
 clearFoundation(backdrop,worldPoint(bridgeAxis+templeEdge,templeBase(bridgeLevel),station));
+clearFoundation(backdrop,worldPoint(bridgeAxis+rim-27,routeY(bridgeLevel),station),15,29,29);
 scene.add(backdrop);
 const heritageArt=carvings(THREE,mesh,rockTex,cinematicProbe?.texture||null);
 const roadLine=[];
@@ -605,7 +612,7 @@ function cameraBlocked(x,y,z){
   }
   return false;
  }
- if(z>=farBank&&!insidePlain(x-bridgeAxis,z,.2))return true;
+ if(z>=farBank&&!villageBounds(x-bridgeAxis,z,.2))return true;
  if(z>=farBank&&templeSolid(x-bridgeAxis,z,.23))return true;
  if(z>=farBank&&hitsSentinel(x-bridgeAxis,z,.23))return true;
  if(z>=farBank&&plainGroup?.userData.ruins&&hitsRuins(plainGroup.userData.ruins,x-bridgeAxis,z,.23,y-.23))return true;
@@ -806,6 +813,7 @@ const bridgeResources={
    yield* buildRuins(THREE,plainGroup,crossingAssets,mineral);
    const horizon=buildHorizon(THREE,plainGroup,crossingAssets);
    buildFoothills(THREE,plainGroup,crossingAssets,horizon);
+   buildGateways(THREE,plainGroup,crossingAssets);
    yield* sanctuary.place(plainGroup,crossingAssets);yield;
    yield* placeEquipment();
    attachLandscape(plainGroup);
@@ -840,6 +848,8 @@ const bridgeResources={
  }
 };
 const crossing=passage(bridgeResources);
+// No placeholder landscapes. Register the actual builders here when available.
+const roads=createRoutes({...bridgeResources,destinations});
 function updatePassage(p){
  const visible=p.z>nearBank-115&&p.z<farBank+115;
  if(visible&&!bridgeGroup){
@@ -852,6 +862,7 @@ function updatePassage(p){
  if(p.z<nearBank-1||activeRegion===0)return;
  crossing.update(p.x-bridgeAxis,p.y-deckY(bridgeLevel,p.z),p.z);
  activeRegion=crossing.region;
+ if(activeRegion===2)roads.update(p.x-bridgeAxis,p.z);
 }
 const gorgeColor=new THREE.Color(0xa3b0b4);
 const forestFogColor=new THREE.Color(0x66776a), originalFogColor=new THREE.Color(0xa5b5c0);
@@ -893,10 +904,11 @@ function blendCaveFog(dark){
 function updateForestFog(dt){forestWind.value+=dt;const z=player.position.z,t=activeRegion!==0;const dark=cave.darkness;const forestFade=t?THREE.MathUtils.smoothstep(z,207.5,215):0;scene.fog.color.copy(originalFogColor).lerp(forestFogColor,forestFade);scene.background=t?scene.fog.color:skyTex;scene.fog.near=THREE.MathUtils.lerp(80,25,forestFade);scene.fog.far=THREE.MathUtils.lerp(800,72,forestFade);ambient.intensity=THREE.MathUtils.lerp(1.55,.025,dark);sun.intensity=THREE.MathUtils.lerp(2.85,.015,dark);if(tunnel)tunnel.visible=activeRegion===0||Math.abs(z-207.5)<190;camera.getWorldDirection(fogForward);fogHiddenCount=0;const ax=Math.abs(fogForward.x),ay=Math.abs(fogForward.y),az=Math.abs(fogForward.z);
  blendCaveFog(dark);
  if(z>nearBank-45){
-  const haze=mist(z);
+  const routeFog=activeRegion===2?roads.fog(player.position.x-bridgeAxis,z):0;
+  const haze=Math.max(mist(z),routeFog);
   scene.fog.color.lerp(gorgeColor,.54*THREE.MathUtils.smoothstep(z,nearBank-45,nearBank)+.46*haze);
   scene.fog.near-=20*haze;
-  scene.fog.far-=48*haze;
+  scene.fog.far-=48*haze+14*routeFog;
  }
  if(t)forestFrustum.setFromProjectionMatrix(forestProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
  for(const chunk of chunks.values()){
@@ -1434,6 +1446,6 @@ for(const _ of bridgeResources.load(activeRegion)){
 player.position.set(bridgeAxis,groundY(bridgeAxis,spawnZ),spawnZ);
 player.rotation.y=yaw=0;
 updatePassage(player.position);
-document.querySelector('#version').textContent='V2.63.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
+document.querySelector('#version').textContent='V2.64.0';loading.classList.add('hidden');renderer.setAnimationLoop(frame);notify('Arcane World — Biblioteca Sagrada e Forja');
 }
 start().catch(e=>{console.error(e);loading.querySelector('p').textContent='Não foi possível iniciar: '+e.message;});

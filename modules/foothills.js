@@ -1,9 +1,11 @@
+import {rim,section,routeY,split,gate} from './routes.js';
+import {station} from './sentinel.js';
 import {templeEdge,templeBase,plainWidth,plainLength,farBank,worldEnd} from './passage.js';
 
 // Stitch the exposed U-shaped rim to the first ridge. The playable grid
 // has 2.5 m cells. Copy its actual edge attributes, including shading.
 export function foothillData(tiles,ridge,{axis,level,noise}){
-  const positions=[],indices=[],colors=[],uv=[],blend=[],seam=[];
+  const positions=[],indices=[],road=[],colors=[],uv=[],blend=[],seam=[];
   const nx=plainWidth/2.5,nz=plainLength/2.5,wing=20;
   const cols=nx+2*wing,stride=cols+1;
   const rows=[0,.38,1.1,2.3,3.8,6,9,13,18,24,30];
@@ -41,8 +43,8 @@ export function foothillData(tiles,ridge,{axis,level,noise}){
     colors[colors.length-3]*=1-.23*mix;
     colors[colors.length-1]*=1+.34*mix;
   }
-  function cell(a,b){
-    indices.push(a,b,a+1,b,b+1,a+1);
+  function cell(a,b,list=indices){
+    list.push(a,b,a+1,b,b+1,a+1);
   }
   function lateral(i){
     const n=Math.abs(i-cols/2)-nx/2;
@@ -58,7 +60,14 @@ export function foothillData(tiles,ridge,{axis,level,noise}){
       if(inner)edge(i-wing,j);
       else{
         const x=lateral(i);
-        slope(x,z,Math.abs(x-axis)-width);
+        const d=Math.abs(x-axis)-width,row=Math.abs(z-station)/2.5;
+        if(x<axis+rim&&row<7){
+          const shifted=station+Math.sign(z-station)*section(d,row);
+          if(row<=3){
+            const crest=row===0&&d>split?Math.min(1.6,(d-split)*.18,Math.max(0,Math.abs(d-gate)-4)*.16):0;
+            vertex(x,routeY(level)+crest,shifted,.84,crest?.88:0);
+          }else slope(x,shifted,d);
+        }else slope(x,z,d);
       }
     }
   }
@@ -66,7 +75,11 @@ export function foothillData(tiles,ridge,{axis,level,noise}){
   for(let j=0;j<nz;j++)for(const side of [0,1]){
     const start=j*(wing+1)*2+side*(wing+1);
     const next=j===nz-1?rear+side*(wing+nx):start+2*(wing+1);
-    for(let i=0;i<wing;i++)cell(start+i,next+i);
+    for(let i=0;i<wing;i++){
+      const row=Math.abs(farBank+(j+.5)*2.5-station);
+      const roadCell=side===0&&row<5&&(row>2.5||axis+rim-lateral(i)<=split);
+      cell(start+i,next+i,roadCell?road:indices);
+    }
   }
   // Complete lateral expansion before following the irregular depth of
   // the ridge. Adjacent strips then cannot fold back over one another.
@@ -88,7 +101,9 @@ export function foothillData(tiles,ridge,{axis,level,noise}){
       if(i<cols)cell(a,a+stride);
     }
   }
-  return {positions,indices,colors,uv,blend,seam,stride};
+  const landCount=indices.length;
+  indices.push(...road);
+  return {positions,indices,colors,uv,blend,seam,stride,landCount};
 }
 
 export function buildFoothills(T,group,assets,horizon){
@@ -140,7 +155,34 @@ export function buildFoothills(T,group,assets,horizon){
         #include <opaque_fragment>`);
   };
   g.addEventListener('dispose',()=>material.dispose());
-  const mesh=new T.Mesh(g,material);
+  g.addGroup(0,data.landCount,0);
+  g.addGroup(data.landCount,data.indices.length-data.landCount,1);
+  // Blend the ground itself into the bank so the mist never meets the
+  // paving in a straight line. Use the same fog colour as the bridge.
+  const paving=group.children[0].material[1];
+  for(const finish of [material,paving]){
+    const compile=finish.onBeforeCompile;
+    finish.customProgramCacheKey=()=>finish===material?'routeHills':'routePaving';
+    finish.onBeforeCompile=shader=>{
+      compile.call(finish,shader);
+      shader.uniforms.routeStart={value:assets.axis+rim-gate};
+      shader.vertexShader='uniform float routeStart; varying float bankMist;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          float along=routeStart-position.x;
+          bankMist=smoothstep(0.,15.,along)*(1.-smoothstep(20.,30.,along))
+            *(1.-smoothstep(13.,17.5,abs(position.z-${station.toFixed(1)})));
+        `);
+      shader.fragmentShader='varying float bankMist;\n'+shader.fragmentShader.replace(
+        '#include <fog_fragment>',`
+          #include <fog_fragment>
+          #ifdef USE_FOG
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,bankMist*.89);
+          #endif
+        `);
+    };
+  }
+  const mesh=new T.Mesh(g,[material,paving]);
   mesh.name='Village foothills';mesh.receiveShadow=true;
   group.add(mesh);
 }

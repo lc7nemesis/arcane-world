@@ -1,3 +1,5 @@
+import {rim,routeY,inner,outer,split} from '../modules/routes.js';
+import {station} from '../modules/sentinel.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {foothillData} from '../modules/foothills.js';
@@ -15,7 +17,7 @@ const tiles=[0,1].map(tile=>{
     color:{getX:()=>.83},uv:{getX:x,getY:z}
   }};
 });
-const {positions:p,indices,seam,stride,blend}=foothillData(tiles,toe,{axis,level,noise});
+const {positions:p,indices,seam,stride,blend,landCount}=foothillData(tiles,toe,{axis,level,noise});
 
 test('all three village edges and the mountain toe share exact seam positions',()=>{
   assert.equal(seam.length,81);
@@ -56,4 +58,23 @@ test('the existing side apron supports the entire temple without a second terrai
     if(x===80)rows.add(z);
   }
   assert.equal(rows.size,11);
+});
+
+test('both road strips remain at the threshold level and follow the physical fork',()=>{
+  const path=indices.slice(landCount);
+  assert.ok(path.length>0);
+  const ends=new Set();
+  for(let i=0;i<path.length;i+=3){
+    let d=0,z=0;
+    for(const k of path.slice(i,i+3)){
+      assert.ok(Math.abs(p[k*3+1]-routeY(level))<1e-6);
+      const depth=rim-(p[k*3]-axis),offset=p[k*3+2]-station;
+      d+=depth/3;
+      z+=offset/3;
+      if(depth===24)ends.add(Math.sign(offset));
+    }
+    assert.ok(Math.abs(z)<=outer(d)+1e-6);
+    if(d>split)assert.ok(Math.abs(z)>=inner(d)-1e-6);
+  }
+  assert.deepEqual([...ends].sort(),[-1,1]);
 });

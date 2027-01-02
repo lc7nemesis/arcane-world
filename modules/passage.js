@@ -32,6 +32,10 @@ export const templeEdge=plainWidth/2;
 export const templeBase=level=>naturalY(level,templeEdge,farBank+20);
 export function plainY(level,x,z){
   const y=naturalY(level,x,z);
+  if(x < -plainWidth/2+2.5){
+    const blend=smooth((-plainWidth/2+2.5-x)/2.5)*smooth((7.5-Math.abs(z-farBank-20))/2.5);
+    return y+(naturalY(level,-plainWidth/2,farBank+20)-y)*blend;
+  }
   if(x<=templeEdge-5)return y;
   const span=Math.abs(z-farBank-20);
   const width=smooth((15-span)/2.5);
@@ -89,7 +93,7 @@ export function passage({load,release,schedule,failed,initialRegion=1}){
 
 // Advance one terrain batch per scheduled frame. Cancellation closes the
 // generator, including the cleanup of any partially constructed chunk.
-function stream(task,schedule,done,fail){
+export function stream(task,schedule,done,fail){
   let cancelled=false;
   function advance(){
     if(cancelled)return;

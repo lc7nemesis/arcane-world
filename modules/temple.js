@@ -18,16 +18,16 @@ export function templeSolid(dx,z,pad){
 }
 // The coarse backdrop is in world coordinates. Lower only high vertices
 // of triangles crossing the foundation or its last 10 m of paving.
-export function clearFoundation(backdrop,threshold){
+export function clearFoundation(backdrop,threshold,width=11.5,front=10,back=30){
  const {geometry,position}=backdrop,p=geometry.attributes.position,index=geometry.index.array;
  const ceiling=threshold.y-position.y-1;
  for(let i=0;i<index.length;i+=3){
   const a=index[i],b=index[i+1],c=index[i+2];
   // After the valley bend logical +X points along world -Z.
-  if(Math.min(p.getX(a),p.getX(b),p.getX(c))>threshold.x+11.5||
-     Math.max(p.getX(a),p.getX(b),p.getX(c))<threshold.x-11.5||
-     Math.min(p.getZ(a),p.getZ(b),p.getZ(c))>threshold.z+10||
-     Math.max(p.getZ(a),p.getZ(b),p.getZ(c))<threshold.z-30)continue;
+  if(Math.min(p.getX(a),p.getX(b),p.getX(c))>threshold.x+width||
+     Math.max(p.getX(a),p.getX(b),p.getX(c))<threshold.x-width||
+     Math.min(p.getZ(a),p.getZ(b),p.getZ(c))>threshold.z+front||
+     Math.max(p.getZ(a),p.getZ(b),p.getZ(c))<threshold.z-back)continue;
   for(let n=i;n<i+3;n++){
    const k=index[n];
    if(p.getY(k)>ceiling)p.setY(k,ceiling);
